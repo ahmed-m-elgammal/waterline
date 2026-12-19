@@ -32,12 +32,37 @@ static func cells_between(room_def: Dictionary) -> int:
 
 ## How long a cage stands at the stop before it goes up again. Short enough that a pair must move when
 ## it comes, long enough that a pair standing there can board without racing.
-static func dwell_ticks(room_def: Dictionary, rules: Dictionary) -> int:
-	return maxi(8, int(window_ticks(room_def, rules) / 2))
+##
+## A MINIMUM DWELL, NOT A FORMULA FOR ONE. The dwell a room earns from its walk is right for most of
+## them and too short for the small ones: a two-cell walk is a twelve-tick window, an eight-tick dwell,
+## under three seconds, and a cage nobody can see is not a cage. So the floor lifts those and leaves
+## every room that already stands long enough exactly as it was.
+##
+## THE WALK IS PRICED AT FOUR TICKS A CELL, so every expression that multiplies a walk is multiplying by
+## four as well. `max(3 * walk, 30)` reads like "three times the walk, floored at thirty" and means
+## "three times a number that is already four times the cells", which put the bindery's cage at 204
+## ticks, sixty-eight seconds. The only number in this derivation that means what it says is the floor.
+## If you want a floor, write a floor.
+const MIN_DWELL_TICKS := 30
 
-## The window this room should use: its own override, or the walk priced at the slowest acceptable pace
-## and multiplied by one and a half.
+## The dwell this room should stand: the one its walk earns, or the floor.
+static func dwell_ticks(room_def: Dictionary, rules: Dictionary) -> int:
+	return maxi(MIN_DWELL_TICKS, _earned_dwell(room_def, rules))
+
+## The window is twice the dwell: a cage stands, and then the gap before the next one is as long again,
+## so a pair who miss one can see the next coming rather than learn by refusal.
 static func window_ticks(room_def: Dictionary, rules: Dictionary) -> int:
+	if (room_def.get("crossing", {}) as Dictionary).is_empty():
+		return 0
+	return 2 * dwell_ticks(room_def, rules)
+
+## What the walk earns before the floor: half a window, and a window is the walk at the slowest
+## acceptable pace times one and a half. A room may author its own window, and that override is what its
+## dwell is derived from, so window = 2 x dwell holds for an override too.
+static func _earned_dwell(room_def: Dictionary, rules: Dictionary) -> int:
+	return maxi(8, int(_earned_window(room_def, rules) / 2))
+
+static func _earned_window(room_def: Dictionary, rules: Dictionary) -> int:
 	var crossing: Dictionary = room_def.get("crossing", {})
 	if crossing.is_empty():
 		return 0

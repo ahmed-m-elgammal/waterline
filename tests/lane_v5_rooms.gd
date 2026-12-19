@@ -147,7 +147,12 @@ func _t_each_room_asks_something_new(h, reg) -> void:
 	var weir: Dictionary = reg.get_def("room.long_weir")
 	var span: int = (weir["crossing"]["surface_cells"] as Array).size()
 	var window := CrossingWindow.window_ticks(weir, reg.rules())
-	h.check(span > window, "the long weir's crossing outlasts one tide, so holding it costs a cage", "span %d cells, window %d ticks" % [span, window])
+	# Priced in ticks, not cells. Comparing a cell count to a tick count is the same category error that
+	# made the ending a reaction test in the first place, and it happened to pass here by luck: 42 cells
+	# against a 36-tick window. The claim is about time, so the span is priced at the pace the sim walks.
+	var pace := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
+	var crossing_ticks := span * pace
+	h.check(crossing_ticks > window, "the long weir's crossing outlasts one tide, so holding it costs a cage", "%d cells is %d ticks against a %d-tick window" % [span, crossing_ticks, window])
 
 # --- the standing pool: acting is the mistake ---------------------------------
 func _t_standing_pool(h, reg) -> void:

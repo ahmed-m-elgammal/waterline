@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 278
+const EXPECTED_CHECKS := 283
 
 var passed := 0
 var failed := 0
@@ -76,6 +76,7 @@ func _initialize() -> void:
 	_t_the_landing_is_legible()
 	_t_a_drop_does_not_kill_another_channel()
 	_t_brake_without_a_gate()
+	_t_cadence_is_a_floor_not_a_formula()
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
 	_t_meta_has_no_purchasable_power()
@@ -762,6 +763,40 @@ func _t_brake_without_a_gate() -> void:
 	check(bool(sim.state.brake().get("held", false)) and str(sim.state.data["brake"]["gate"]) == "", "a crossing brake steadies the span, not a gate")
 	sim.step(window + 4)
 	check(bool(sim.state.data["actors"]["under"].get("lift_missed", false)), "and it still costs the lift")
+
+## The cadence: a floor on the dwell, and a window twice it. The floor exists because a two-cell walk is
+## an eight-tick dwell and a cage nobody can see is not a cage. The ceiling exists because the mistake
+## that produced a floor once produced it by multiplying a walk that is already priced at four ticks a
+## cell, which put the bindery's cage at 204 ticks. Both numbers are pinned here so neither can drift
+## back in quietly.
+func _t_cadence_is_a_floor_not_a_formula() -> void:
+	print("[the cadence is a floor and a doubled dwell]")
+	var reg := _reg()
+	var rules: Dictionary = reg.rules()
+	var too_short: Array = []
+	var too_long: Array = []
+	var wrong_window: Array = []
+	var counted := 0
+	for room in reg.of_type("room"):
+		var rd: Dictionary = room
+		if (rd.get("crossing", {}) as Dictionary).is_empty():
+			continue
+		counted += 1
+		var dwell := CrossingWindow.dwell_ticks(rd, rules)
+		var window := CrossingWindow.window_ticks(rd, rules)
+		if dwell < CrossingWindow.MIN_DWELL_TICKS:
+			too_short.append("%s %d" % [str(rd.get("id", "")), dwell])
+		if dwell > 60:
+			too_long.append("%s %d" % [str(rd.get("id", "")), dwell])
+		if window != 2 * dwell:
+			wrong_window.append("%s %d/%d" % [str(rd.get("id", "")), window, dwell])
+	check(counted >= 5, "most rooms have a crossing to price", str(counted))
+	check(too_short.is_empty(), "no cage stands for less than the floor", str(too_short))
+	check(too_long.is_empty(), "no cage stands for longer than a minute", str(too_long))
+	check(wrong_window.is_empty(), "every window is twice its dwell", str(wrong_window))
+	# The room the floor was argued over: thirty ticks, sixty window, exactly what the ruling asked for.
+	var weir := CrossingWindow.window_ticks(reg.get_def("room.long_weir"), rules)
+	check(weir == 60, "the long weir's window is sixty ticks", str(weir))
 
 func _t_under_intent_cannot_require_a_surface_id() -> void:
 	print("[no under intent may require a surface identifier]")
