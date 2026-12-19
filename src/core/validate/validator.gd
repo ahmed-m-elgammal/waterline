@@ -351,27 +351,47 @@ func _check_semantics() -> void:
 			surface_walls[str((g as Dictionary).get("surface_cell", []))] = true
 		var entry: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [])
 		var surface_reach := _reachable(entry, surface_layer.get("grid", [0, 0]), surface_walls)
+		# A mouth may legitimately sit behind another channel's gate, so this is a fixpoint rather than a
+		# single walk: open every gate whose own shaft mouth is already in reach, recompute, repeat. What
+		# is left unreachable is a room no sequence can work. L6's guard, in the validator so a broken
+		# room cannot be built rather than only measured.
+		var gate_cells: Dictionary = {}
+		for g in reg.for_room("gate", rid4):
+			gate_cells[str((g as Dictionary).get("surface_cell", []))] = str((g as Dictionary).get("id", ""))
+		var mouth_of_channel: Dictionary = {}
 		for sh in reg.for_room("shaft", rid4):
-			var mouth: Array = (sh as Dictionary).get("surface_cell", [])
-			if surface_reach.has(str(mouth)):
-				continue
-			# Is it circular, or is it a chain? If opening this shaft's own gate is what makes its mouth
-			# reachable, the room asks the player to open a channel in order to reach the shaft that
-			# opens it, which no sequence can satisfy. If another channel's gate is in the way, that is a
-			# dependency a designer may have meant, and it is named rather than refused.
-			var own_gate := ""
+			var mo: Array = (sh as Dictionary).get("surface_cell", [])
+			if mo.size() == 2:
+				mouth_of_channel[int((sh as Dictionary).get("channel", -1))] = [int(mo[0]), int(mo[1])]
+		var open_cells: Dictionary = {}
+		var changed := true
+		var rounds := 0
+		var seen_cells: Dictionary = {}
+		while changed and rounds < 32:
+			rounds += 1
+			changed = false
+			var passable: Dictionary = surface_walls.duplicate()
+			for gkey in open_cells.keys():
+				passable.erase(str(gkey))
+			seen_cells = _reachable(entry, surface_layer.get("grid", [0, 0]), passable)
 			for g in reg.for_room("gate", rid4):
-				if int((g as Dictionary).get("channel", -1)) == int((sh as Dictionary).get("channel", -2)):
-					own_gate = str((g as Dictionary).get("id", ""))
-			var with_own: Dictionary = surface_walls.duplicate()
-			if not own_gate.is_empty():
-				with_own.erase(str(reg.get_def(own_gate).get("surface_cell", [])))
-			if surface_reach.has(str(mouth)) or _reachable(entry, surface_layer.get("grid", [0, 0]), with_own).has(str(mouth)):
-				# A warning until the three rooms that have this are fixed: the defect is real and named
-				# with the cell, but fixing it is the owning lane's design work, not a one-cell move.
-				_room_warning("shaft_mouth_circular", rid4, "the mouth of '%s' at %s can only be reached through its own channel's gate, so no sequence opens it" % [str((sh as Dictionary).get("id", "")), str(mouth)])
-			else:
-				_room_warning("shaft_mouth_behind_another_gate", rid4, "the mouth of '%s' at %s sits behind another channel's gate" % [str((sh as Dictionary).get("id", "")), str(mouth)])
+				var gkey2 := str((g as Dictionary).get("surface_cell", []))
+				if open_cells.has(gkey2):
+					continue
+				var mouth: Array = mouth_of_channel.get(int((g as Dictionary).get("channel", -1)), [])
+				if mouth.is_empty():
+					continue
+				if seen_cells.has(str(mouth)):
+					open_cells[gkey2] = true
+					changed = true
+		for sh2 in reg.for_room("shaft", rid4):
+			var mouth2: Array = (sh2 as Dictionary).get("surface_cell", [])
+			if mouth2.size() != 2:
+				continue
+			var mkey := str([int(mouth2[0]), int(mouth2[1])])
+			if seen_cells.has(mkey) or gate_cells.has(mkey):
+				continue
+			_room_warning("shaft_mouth_unreachable", rid4, "the mouth of '%s' at %s never comes into reach, so no sequence opens its channel" % [str((sh2 as Dictionary).get("id", "")), mkey])
 		var under_walls: Dictionary = {}
 		for b in under_layer.get("blocked", []):
 			under_walls[str(b)] = true
@@ -384,6 +404,19 @@ func _check_semantics() -> void:
 			for sid in station_cells.keys():
 				if not under_reach.has(str(station_cells[sid])):
 					_add("error", "station_unreachable", "room/%s" % rid4, "station '%s' at %s cannot be reached from the start station %s" % [str(sid), str(station_cells[sid]), start_station])
+
+	# A crossing block must say whether the crossing is physical. A silent absence is how every shipped
+	# room ended up with a lift that never ran while every test stayed green: the flag was optional, so
+	# nobody set it, and nothing noticed for a whole night.
+	for room in reg.of_type("room"):
+		var rid5 := str(room.get("id", ""))
+		var crossing5: Dictionary = room.get("crossing", {})
+		if crossing5.is_empty():
+			continue
+		if not crossing5.has("physical"):
+			_add("error", "crossing_physical_undeclared", "room/%s" % rid5, "a crossing block must declare physical, true or false")
+		elif not bool(crossing5.get("physical", false)) and str(crossing5.get("physical_reason", "")).is_empty():
+			_add("error", "crossing_physical_without_reason", "room/%s" % rid5, "a crossing that is not physical needs a written reason")
 
 	# A room with no crossing has no lift window at all, and that must be visible rather than deriving to
 	# nothing quietly: the window question simply does not apply there, and a designer should be told.

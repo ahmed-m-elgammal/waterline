@@ -8,55 +8,343 @@
       "tier": 3,
       "layers": {
         "surface": {
-          "grid": [25, 15],
-          "blocked": [[0,0],[24,0],[0,14],[24,14],[9,0],[9,1],[9,3],[9,4],[9,5],[9,7],[9,8],[9,9],[9,10],[9,11],[9,12],[9,13],[9,14],[17,0],[17,1],[17,2],[17,3],[17,5],[17,6],[17,7],[17,8],[17,9],[17,10],[17,11],[17,13],[17,14],[4,4],[4,5],[13,12],[14,12],[21,8],[21,9],[10,10],[11,10],[12,10],[13,10],[14,10],[15,10]]
+          "grid": [
+            25,
+            15
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              24,
+              0
+            ],
+            [
+              0,
+              14
+            ],
+            [
+              24,
+              14
+            ],
+            [
+              9,
+              0
+            ],
+            [
+              9,
+              1
+            ],
+            [
+              9,
+              3
+            ],
+            [
+              9,
+              4
+            ],
+            [
+              9,
+              5
+            ],
+            [
+              9,
+              7
+            ],
+            [
+              9,
+              8
+            ],
+            [
+              9,
+              9
+            ],
+            [
+              9,
+              10
+            ],
+            [
+              9,
+              11
+            ],
+            [
+              9,
+              12
+            ],
+            [
+              9,
+              13
+            ],
+            [
+              9,
+              14
+            ],
+            [
+              17,
+              0
+            ],
+            [
+              17,
+              1
+            ],
+            [
+              17,
+              2
+            ],
+            [
+              17,
+              3
+            ],
+            [
+              17,
+              5
+            ],
+            [
+              17,
+              6
+            ],
+            [
+              17,
+              7
+            ],
+            [
+              17,
+              8
+            ],
+            [
+              17,
+              9
+            ],
+            [
+              17,
+              10
+            ],
+            [
+              17,
+              11
+            ],
+            [
+              17,
+              13
+            ],
+            [
+              17,
+              14
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              13,
+              12
+            ],
+            [
+              14,
+              12
+            ],
+            [
+              21,
+              8
+            ],
+            [
+              21,
+              9
+            ],
+            [
+              10,
+              10
+            ],
+            [
+              11,
+              10
+            ],
+            [
+              12,
+              10
+            ],
+            [
+              13,
+              10
+            ],
+            [
+              14,
+              10
+            ],
+            [
+              15,
+              10
+            ]
+          ]
         },
         "under": {
-          "grid": [25, 15],
-          "blocked": [[0,0],[24,0],[0,14],[24,14],[9,1],[9,2],[9,3],[9,4],[9,7],[9,8],[9,9],[9,10],[9,11],[9,12],[9,13],[14,4],[14,5],[19,11],[19,12]],
+          "grid": [
+            25,
+            15
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              24,
+              0
+            ],
+            [
+              0,
+              14
+            ],
+            [
+              24,
+              14
+            ],
+            [
+              9,
+              1
+            ],
+            [
+              9,
+              2
+            ],
+            [
+              9,
+              3
+            ],
+            [
+              9,
+              4
+            ],
+            [
+              9,
+              7
+            ],
+            [
+              9,
+              8
+            ],
+            [
+              9,
+              9
+            ],
+            [
+              9,
+              10
+            ],
+            [
+              9,
+              11
+            ],
+            [
+              9,
+              12
+            ],
+            [
+              9,
+              13
+            ],
+            [
+              14,
+              4
+            ],
+            [
+              14,
+              5
+            ],
+            [
+              19,
+              11
+            ],
+            [
+              19,
+              12
+            ]
+          ],
           "stations": [
             {
               "id": "st.north",
-              "cell": [4, 3],
+              "cell": [
+                4,
+                3
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.mid",
-              "cell": [12, 7],
+              "cell": [
+                12,
+                7
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.south",
-              "cell": [20, 10],
+              "cell": [
+                20,
+                10
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.lantern_stair.echo_fork",
-              "cell": [4, 9],
+              "cell": [
+                4,
+                9
+              ],
               "kind": "tool_bay"
             },
             {
               "id": "st.lantern_stair.drag_hook",
-              "cell": [22, 3],
+              "cell": [
+                22,
+                3
+              ],
               "kind": "tool_bay"
             }
           ]
         }
       },
       "doors": {
-        "surface_entry": [1, 1],
-        "under_entry": [1, 13],
-        "landing": [23, 1]
+        "surface_entry": [
+          1,
+          1
+        ],
+        "under_entry": [
+          1,
+          13
+        ],
+        "landing": [
+          23,
+          1
+        ]
       },
-      "repairs": ["repair.lantern_stair.rail", "repair.lantern_stair.lamp"],
+      "repairs": [
+        "repair.lantern_stair.rail",
+        "repair.lantern_stair.lamp"
+      ],
       "art_ref": "art.lantern_stair.tiles",
       "fixture_clearance": 2,
       "notes": "The long stair: three channels, three bays, two checkpoints. The span at [9,6] is the crossing and the only other way between the two west bays is the gap at [9,2]. The Lane glass rack stands at [11,13] and the lane fork is [11,8]: five cells apart in a straight line, fifteen cells of walking round the end of the east counter at [16,10], and no line of sight between them. The whole approach is inside the east bay, so no crossing can shorten it and holding the brake cannot make a pinned read worth less. The brake sits at the middle bay, so a long hold still fights the gate the pair still needs.",
       "crossing": {
-        "surface_cells": [[9,6]],
+        "surface_cells": [
+          [
+            9,
+            6
+          ]
+        ],
         "under_brake_station": "st.mid",
         "under_lift_exit_station": "st.north",
-        "under_lift_detour_stations": ["st.mid", "st.north"]
+        "under_lift_detour_stations": [
+          "st.mid",
+          "st.north"
+        ],
+        "physical": true
       },
       "under_start_station": "st.mid",
       "channels_demanded": 3
