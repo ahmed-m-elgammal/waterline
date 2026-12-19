@@ -231,11 +231,25 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 			"walking": _own_walk(state.data["actors"]["surface"])["walking"],
 			"steps_left": _own_walk(state.data["actors"]["surface"])["steps_left"]},
 		"landing_state": _landing_state(state),
+		# The landing's name travels with the landing. place_lantern takes a node, and until this was
+		# here no projection carried one: a client that reads only its own screen could stand on the
+		# landing, see landing_state say "open", and still have no word to hang the lantern with. Every
+		# walker in src/replay was handed the node from room content, which is how it went unnoticed.
+		# A name for a place the surface can already see is not information about the other player.
 		"doors": {"surface_entry": (room_def.get("doors", {}).get("surface_entry", []) as Array).duplicate(),
-			"landing": (room_def.get("doors", {}).get("landing", []) as Array).duplicate()},
+			"landing": (room_def.get("doors", {}).get("landing", []) as Array).duplicate(),
+			"landing_node": str(room_def.get("doors", {}).get("landing_node", ""))},
 		"gates": [],
 		"shafts": [],
 		"repairs": [],
+		# How many channels this room asks for, and how many the pair have opened. The surface is the
+		# layer that opens gates and its screen already carries every gate with its channel number; what
+		# was missing is only the room's own demand. Without it the surface can see an open way to the
+		# landing and have no reason to work a second channel, and the lantern's refusal is the first
+		# and only thing that ever says so, after everything else is done. The under side may not carry
+		# this: the diver's judgement is whether their partner has done their part, and a number there
+		# would answer it. The lint refuses 'channel' on the under projection for exactly that reason.
+		"channels": {"held": int(state.channels_held()), "required": int(state.channels_required())},
 		"lanterns": _canonical_lanterns(state, room_def) if not live_only else _current_lantern(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),

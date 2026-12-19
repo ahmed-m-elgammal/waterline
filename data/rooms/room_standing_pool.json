@@ -189,7 +189,7 @@
         "repair.standing_pool.sill"
       ],
       "art_ref": "art.standing_pool.tiles",
-      "notes": "The pool that must be left standing. One repair, and it can only be worked while there is still water in the room: the sill has to be set wet and shored before the last of it goes. Water only ever leaves, so the pair who keep working past the mark lose the thing they came for, and the room never says so until the repair goes out again.",
+      "notes": "The pool that must be left standing, as far as the geometry can still say it. One repair, and the question is when to stop draining: the spillway is the one gate this room lets you open too wide, and a pair who open it to dry the room fast spend the water they needed to reach the sill with. The sill used to want a floor under the water as well, 0.24, so a slow pair lost the only checkpoint in the room for good and the room never said so; the floor is gone, and what a pair lose now is time and the walk, not the run. The room is three channels and a demand of two, so the spillway is a choice and never a requirement.",
       "crossing": {
         "surface_cells": [
           [

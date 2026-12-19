@@ -617,14 +617,33 @@ func _check_semantics() -> void:
 		var rid_r := str(room.get("id", ""))
 		for r in reg.for_room("repair", rid_r):
 			var rep: Dictionary = r
-			if not (rep.get("by", []) as Array).has("under"):
-				continue
-			if str(rep.get("under_station", "")).is_empty():
+			var by_r: Array = rep.get("by", [])
+			if by_r.has("under") and str(rep.get("under_station", "")).is_empty():
 				_room_warning("repair_without_under_station", rid_r, "repair '%s' may be committed by the under layer but names no under_station, so the diver can only learn by refusal" % str(rep.get("id", "")))
-			if (rep.get("by", []) as Array).has("surface") and not rep.has("surface_cell"):
-				# An error, since every room now names where its surface player stands to work a repair.
-				# What it does not prove: that the cell is reachable, or that standing there is enough.
+			# The surface half. This used to sit inside the under guard above, after a `continue` for
+			# every repair the under layer could not take, so the rule could not fire for exactly the
+			# repairs it was written for: a surface-only checkpoint with no place to stand passed
+			# validation, and split_lock's cill was committable from anywhere in the room while the
+			# rule read green. A rule that is only reachable for some of its inputs is the same shape
+			# as everything else in this project that only worked because nothing walked to it.
+			# What it does not prove: that the cell is reachable, or that standing there is enough.
+			if by_r.has("surface") and not rep.has("surface_cell"):
 				_add("error", "repair_without_surface_cell", "room/%s" % rid_r, "repair '%s' may be committed by the surface layer but names no surface_cell, so it can be committed from anywhere in the room" % str(rep.get("id", "")))
+
+	# NO WINDOW THAT CLOSES FOR GOOD. A repair that wants the water at or above a number wants a
+	# window, and the water only ever falls: there is no inflow in the sim and no effect that raises it.
+	# So the lower edge of a band is not a difficulty, it is a one-way door. A pair who are still
+	# walking when the water passes it lose that checkpoint for the rest of the run, nothing is said to
+	# either of them, and the room keeps accepting their actions while it can never be finished: the
+	# lantern's "the work isn't finished yet" is the only feedback and it never changes. Both rooms that
+	# had one (choke, standing_pool) were found by playing, not by reading.
+	# What it does not prove: that a room with only water_at_most is finishable. That is the play's job.
+	# To relax this rule, give the water a way back first: a repeatable way to raise it, visible to the
+	# surface. A one-shot water.set on a repair is not that, because a repair commits once.
+	for r in reg.of_type("repair"):
+		var req_w: Dictionary = r.get("requires", {})
+		if req_w.has("water_at_least"):
+			_add("error", "repair_window_closes_for_good", "repair/%s" % str(r.get("id", "")), "requires water at least %s and the water only falls, so a slow pair lose this checkpoint for the rest of the run with nothing said and the room can never be finished: use water_at_most alone, or give the water a way back" % str(req_w.get("water_at_least")))
 
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):

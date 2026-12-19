@@ -170,6 +170,14 @@ class Surface extends RefCounted:
 				if int(me[0]) != int(where[0]) or int(me[1]) != int(where[1]):
 					var step := Nav.step(me, where, v.get("grid", [0, 0]), _passable(v))
 					if step.is_empty():
+						# The repair is dry and this player can see it, and there is no way to it right
+						# now: the room's one door is shut. A player who stops here is not waiting for
+						# anything the room will do on its own, and the choke is where this showed up:
+						# the surface stood west of a throat that had fallen shut and asked for the same
+						# walk three hundred times. The only verb that opens a way is the plumb, so a
+						# player who cannot walk works the channel the way needs. Found by playing the
+						# choke; the room was finishable and the walker was not.
+						_work_a_shaft(loop, v, me, _wanted_channel(v, me))
 						return
 					_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(step[0]), int(step[1])]})
 					return
@@ -213,28 +221,16 @@ class Surface extends RefCounted:
 				return int(gate_channel[key])
 		return -1
 
-	## A gate that has begun to open is a way through: the room's own refusal is the authority on
-	## whether you may stand on it, so the planner treats a started sluice as passable and lets the
-	## walk be refused if it is wrong. Without this the surface can be boxed in by a wall whose only
-	## crossings are gate cells, and it will stand still while the other side waits for it.
+	## What the surface can walk on, as the projection reports it. The projection already puts a gate
+	## cell into `blocked` while it is under its walk threshold and takes it out when it is over, and a
+	## crossing cell while the span is shut, so re-opening anything here is the walker overruling the
+	## one accessor the game keeps its walk rule in. It used to re-open every gate at 0.55 or better,
+	## and the choke is where that failed: the sluice at [6,7] is a gate standing in a wall cell, it
+	## opens to 1.00, and the walker planned a route straight through the wall and spent the rest of the
+	## run being refused. A gate in a wall is a sluice, not a door, and only the room's blocked list
+	## knows the difference.
 	func _passable(v: Dictionary) -> Array:
-		var started := {}
-		for g in v.get("gates", []):
-			# A gate is a way through when it is open enough to stand on, not when it has merely
-			# started. The room's own walk rule is the authority and it refuses anything less; a
-			# player that plans through a half-open sluice just collects rejections.
-			if float((g as Dictionary).get("open", 0.0)) >= 0.55:
-				var c: Array = (g as Dictionary).get("cell", [])
-				if c.size() == 2:
-					started["%d,%d" % [int(c[0]), int(c[1])]] = true
-		var out: Array = []
-		for b in v.get("blocked", []):
-			if typeof(b) != TYPE_ARRAY or (b as Array).size() != 2:
-				continue
-			if started.has("%d,%d" % [int(b[0]), int(b[1])]):
-				continue
-			out.append(b)
-		return out
+		return (v.get("blocked", []) as Array).duplicate()
 
 	func _work_a_shaft(loop, v: Dictionary, me: Array, hint: int, force_new: bool = false, forced: Dictionary = {}) -> bool:
 		var shaft: Dictionary = forced if not forced.is_empty() else _pick_shaft(v, me, hint, force_new)
@@ -274,6 +270,23 @@ class Surface extends RefCounted:
 		if lantern_done or gave_up:
 			finished = true
 			return
+		# The room is held, not merely open. The surface can read the count now, so a surface that has
+		# not held it does not have to walk to the door and be refused to find out: it works the channel
+		# it has not opened. Before this the east channel in bindery was opened at tick 359, after the
+		# landing at 189 and only because the lantern said no.
+		var need := int((v.get("channels", {}) as Dictionary).get("required", 0))
+		var have := int((v.get("channels", {}) as Dictionary).get("held", 0))
+		if OS.get_environment("REPLAY_TRACE") == "1" and tick % 20 < 5:
+			print("HELD t=%d need=%d have=%d heading=%s" % [tick, need, have, heading_to])
+		if need > 0 and have < need and heading_to == "":
+			if _work_a_shaft(loop, v, me, _wanted_channel(v, me), true):
+				return
+			# force_new only offers a channel this player has never dropped for. A channel whose plumb
+			# landed and whose gate never moved is a dead channel, and it has to be re-armed or the
+			# surface oscillates between the shaft mouth and the door. That is bindery: the east plumb
+			# landed, the diver was elsewhere, and the surface walked to the landing and back.
+			if _work_a_shaft(loop, v, me, _wanted_channel(v, me)):
+				return
 		# A player who has been refused and has set off for a channel keeps going. Turning back to the
 		# landing after every step is how a pair ends up refused sixty times while standing still.
 		if heading_to != "":
