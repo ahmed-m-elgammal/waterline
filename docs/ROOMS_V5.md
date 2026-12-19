@@ -120,6 +120,15 @@ shipped.
 tick catch), and one dry sluice that moves no water and exists because the lantern counts the channels
 the pair held. The water only leaves through the clapper, so there is no way to wait the room out.
 
+**Three faults this build avoided, named because each is a fault rather than a feature.** A gate that
+shuts under a body steps them to the first neighbour that cannot close under them, not back to their
+stable cell, because the stable cell is the gate cell itself when they walked onto it; the span bug in
+a new costume, and the test found the obvious version before it shipped. The validator refuses a close
+rate at or above what the drive at that station can add in a tick, because such a gate can never open
+and that is a room nobody can win rather than a hard one. And the dry sluice that moves no water
+exists on purpose, because the lantern counts channels held: without it the room could be finished by
+one player being attentive and the other waiting, which is the pair the second test plays.
+
 **The test.** A pair who keep the rhythm (drop, land, grip, turn, drop again before the catch dies)
 bring the water to the mark in three or four cycles, wedge the gate, cross and hang. A pair who take
 one turn each and then stop move some water, watch the gate shut, and never come near the mark: the
