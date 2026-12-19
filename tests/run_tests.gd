@@ -21,12 +21,14 @@ const Fitting := preload("res://src/econ/fitting.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const ClockRules := preload("res://src/core/clock_rules.gd")
 const ProjectionLint := preload("res://src/view/projection_lint.gd")
+const Facts := preload("res://src/ending/facts.gd")
+const WorldState := preload("res://src/sim/world_state.gd")
 const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 270
+const EXPECTED_CHECKS := 272
 
 var passed := 0
 var failed := 0
@@ -54,6 +56,7 @@ func _initialize() -> void:
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
 	_t_a_room_a_diver_cannot_finish_fails_the_build()
+	_t_the_ending_reads_the_stamp_not_the_promise()
 	_t_the_surface_perceives_the_cage_and_nothing_else()
 	_t_a_landing_you_cannot_leave_from_fails_the_build()
 	_t_the_screen_draws_what_the_projection_says()
@@ -1040,6 +1043,23 @@ func _t_a_room_a_diver_cannot_finish_fails_the_build() -> void:
 ## The cage is a thing in the building, so the surface perceives it. What the surface must never be told
 ## is heldness, the diver's read or the diver's choice: those are facts about a person, and the cage is a
 ## fact about the room. A surface player who infers the sacrifice from three empty cages is playing well.
+## The ledger carries three numbers for a hold: what the hand asked for, what the brake was promised, and
+## when it actually came off. A clause that reads the promise instead of the stamp fires "one of you kept
+## holding" on a pair whose holder gave up after three ticks.
+func _t_the_ending_reads_the_stamp_not_the_promise() -> void:
+	print("[the ending reads the stamp, not the promise]")
+	var state := WorldState.new()
+	state.initialize_session("room.shaft_nine", "pair.facts", "sess.facts")
+	state.note_act({"tick": 70, "actor": "under", "verb": "hold_brake", "ok": true,
+		"hold": {"asked_until": 310, "release": 310, "ended_at": 73}})
+	state.note_act({"tick": 108, "actor": "surface", "verb": "walk", "ok": true})
+	var facts := Facts.of(state)
+	check(not bool(facts.get("someone_held_after_the_other_stopped", true)), "a hold released at 73 with the surface acting at 108 is not a stay", str(facts.get("someone_held_after_the_other_stopped")))
+	state.note_act({"tick": 120, "actor": "under", "verb": "hold_brake", "ok": true,
+		"hold": {"asked_until": 400, "release": 400, "ended_at": 130}})
+	var facts2 := Facts.of(state)
+	check(bool(facts2.get("someone_held_after_the_other_stopped", false)), "a hold still down after the surface stopped is a stay", str(facts2.get("someone_held_after_the_other_stopped")))
+
 func _t_the_surface_perceives_the_cage_and_nothing_else() -> void:
 	print("[the surface perceives the cage and nothing else]")
 	var reg := _reg()

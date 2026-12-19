@@ -71,10 +71,16 @@ static func of(state) -> Dictionary:
 
 	# Unfinished, and one of them was still acting after the other had stopped. Both halves are
 	# recorded acts; the gap between them is not evidence and is not read.
+	#
+	# It reads ended_at, not release. release is the promise and ended_at is when the hand actually came
+	# off; a clause that reads the promise fires "one of you kept holding" on a pair whose holder gave up
+	# after three ticks, which is the ledger fault L1 fixed, still live in the clause that reads it.
 	var after := false
 	if not finished and surface_last >= 0:
 		for a in holds:
-			if int(((a as Dictionary)["hold"] as Dictionary).get("release", 0)) > surface_last:
+			var hold_after: Dictionary = (a as Dictionary)["hold"]
+			var let_go := int(hold_after.get("ended_at", hold_after.get("release", 0)))
+			if let_go > surface_last:
 				after = true
 
 	return {

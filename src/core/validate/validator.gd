@@ -430,7 +430,13 @@ func _check_semantics() -> void:
 			cur = cells_c[best]
 			remaining.erase(best)
 		if remaining.is_empty():
+			# The grip the room actually plays with, not the rules' default. Every clutch carries its own
+			# grip_ticks and play reads that; the default is only what an authoring lane gets when it says
+			# nothing, so a rule that reads the default measures a game nobody plays.
 			var grip := int((reg.rules().get("clutch", {}) as Dictionary).get("default_grip_ticks", 400))
+			for cl in reg.for_room("clutch", rid_c):
+				var own := int((cl as Dictionary).get("grip_ticks", grip))
+				grip = mini(grip, own)
 			var ticks_c := total * _walk_price_per_cell()
 			if ticks_c > grip:
 				_add("error", "room_not_completable_by_a_diver", "room/%s" % rid_c, "the round over %d bays is %d cells, %d ticks at the slowest pace, and a catch lasts %d: catches expire before the round is done, so no diver can hold this room" % [bays.size(), total, ticks_c, grip])
