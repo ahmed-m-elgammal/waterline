@@ -50,7 +50,17 @@ static func of(state) -> Dictionary:
 		if act.has("hold"):
 			holds.append(act)
 
-	var finished := bool(state.crossing_complete())
+	# FINISHED IS NOT THE LIFT. This read crossing_complete alone, and a room with no crossing block can
+	# never latch it, so low_market, slackwater_weir and tide_weir told a pair who had finished and hung
+	# their lantern that "it did not land". Three of fourteen rooms, and two of them are the short rooms a
+	# new pair meet first. A room is finished when the pair held it and left their lamp in it; the crossing
+	# is one way to get there and not the definition of arriving.
+	var room_id := str(state.data.get("room", ""))
+	var lamp_hung := false
+	for l in state.data.get("lanterns", []):
+		if str((l as Dictionary).get("room", "")) == room_id:
+			lamp_hung = true
+	var finished := bool(state.crossing_complete()) or (bool(state.room_held()) and lamp_hung)
 	var span := int(state.span_cleared_tick())
 
 	# Someone stayed past the crossing. Two numbers have to agree for that to be true: what they asked
