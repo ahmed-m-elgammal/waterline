@@ -10,7 +10,7 @@
       "layers": {
         "surface": {
           "grid": [14, 8],
-          "blocked": [[0,0],[13,0],[0,7],[13,7],[4,1],[4,2],[4,3],[4,5],[4,6],[4,7],[8,1],[8,2],[8,3],[8,5],[8,6],[8,7],[11,1],[11,2],[11,3],[11,5],[11,6]]
+          "blocked": [[0,0],[13,0],[0,7],[13,7],[4,1],[4,2],[4,3],[4,5],[4,6],[4,7],[8,1],[8,2],[8,3],[8,5],[8,6],[8,7],[11,1],[11,2],[11,3],[11,5],[11,6],[12,2],[13,3]]
         },
         "under": {
           "grid": [14, 8],
@@ -47,7 +47,7 @@
       "doors": {
         "surface_entry": [1, 1],
         "under_entry": [1, 6],
-        "landing": [12, 1]
+        "landing": [13, 2]
       },
       "repairs": ["repair.pump_hall.sump", "repair.pump_hall.pump"],
       "art_ref": "art.shaft_nine.tiles",
@@ -58,7 +58,7 @@
         "under_lift_detour_stations": ["st.mid", "st.high", "st.brake", "st.stair"],
         "physical": true
       },
-      "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does. The brake shaft mouth at [12,7] is reached from the low bay along the bottom, so channel 4 can be selected with every gate shut.",
+      "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does. The brake shaft mouth at [12,7] is reached from the low bay along the bottom, so channel 4 can be selected with every gate shut. The landing is [12,3], inside the brake bay and off the span at [12,1], so it can only be reached while the brake is held. The landing is [13,2], a niche behind the span at [12,1] and walled off from the gate-3 side, so the only way in is across the span.",
       "under_start_station": "st.brake",
       "channels_demanded": 4
     },
@@ -113,7 +113,7 @@
       "layers": {
         "surface": {
           "grid": [10, 7],
-          "blocked": [[0,0],[9,0],[0,6],[9,6],[5,1],[5,2],[5,4],[5,5],[5,6]]
+          "blocked": [[0,0],[9,0],[0,6],[9,6],[5,1],[5,2],[5,4],[5,5],[5,6],[9,2]]
         },
         "under": {
           "grid": [10, 7],
@@ -140,7 +140,7 @@
       "doors": {
         "surface_entry": [1, 1],
         "under_entry": [1, 5],
-        "landing": [8, 1]
+        "landing": [9, 1]
       },
       "repairs": ["repair.weir_walk.board"],
       "art_ref": "art.shaft_nine.tiles",
@@ -151,7 +151,7 @@
         "under_lift_detour_stations": ["st.far", "st.stair"],
         "physical": true
       },
-      "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held. Deliberate: the brake station and the lift exit are also the only two bays, so the under player has nowhere to stand that is not a bay or the way out. That is the tightest version of the sacrifice in the game, and this is the room that teaches the cost fastest.",
+      "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held. Deliberate: the brake station and the lift exit are also the only two bays, so the under player has nowhere to stand that is not a bay or the way out. That is the tightest version of the sacrifice in the game, and this is the room that teaches the cost fastest. The landing is [8,2], past the span at [7,1] and [8,1], and [6,1] is wall so the span is the only way east. The landing is [9,1], a niche at the east end behind the span at [7,1] and [8,1], so the only way in is across the span.",
       "under_start_station": "st.far",
       "channels_demanded": 2
     }
