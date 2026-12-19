@@ -1,0 +1,327 @@
+extends RefCounted
+## Validates a loaded registry against the schema docs and the linkage rules.
+## Owns: the validation report. May read: registry. May write: nothing.
+## Public: validate(registry) -> Array of {severity, code, where, message}.
+## This is what CI runs, and what the greybox refuses to boot without.
+
+const DefRegistry := preload("res://src/core/defs/def_registry.gd")
+
+var reg
+var issues: Array = []
+
+func validate(registry) -> Array:
+	reg = registry
+	issues = []
+	for e in reg.errors:
+		issues.append(e)
+	_check_schema_docs()
+	for id in reg.defs.keys():
+		_check_def(reg.defs[id], str(reg.sources.get(id, "")))
+	_check_semantics()
+	return issues
+
+func error_count() -> int:
+	var n := 0
+	for i in issues:
+		if str(i.get("severity", "error")) == "error":
+			n += 1
+	return n
+
+func _add(severity: String, code: String, where: String, message: String) -> void:
+	issues.append({"severity": severity, "code": code, "where": where, "message": message})
+
+func _check_schema_docs() -> void:
+	for t in reg.def_types.keys():
+		var spec = reg.def_types[t]
+		if typeof(spec) != TYPE_DICTIONARY or not spec.has("fields"):
+			_add("error", "bad_def_type", "def_types/%s" % t, "def type must be an object with a fields map")
+	for op in reg.effect_ops.keys():
+		var spec = reg.effect_ops[op]
+		if typeof(spec) != TYPE_DICTIONARY or not spec.has("params"):
+			_add("error", "bad_effect_op", "effect_ops/%s" % op, "effect op must be an object with a params map")
+	for verb in reg.intents.keys():
+		var spec = reg.intents[verb]
+		if typeof(spec) != TYPE_DICTIONARY:
+			_add("error", "bad_intent", "intents/%s" % verb, "intent must be an object")
+			continue
+		var layers = spec.get("layers", [])
+		if typeof(layers) != TYPE_ARRAY or layers.is_empty():
+			_add("error", "bad_intent_layers", "intents/%s" % verb, "layers must be a non-empty array")
+			continue
+		for l in layers:
+			if not ["surface", "under"].has(str(l)):
+				_add("error", "bad_intent_layer", "intents/%s" % verb, "unknown layer '%s'" % str(l))
+
+func _check_def(d: Dictionary, where: String) -> void:
+	var id := str(d.get("id", ""))
+	var t := str(d.get("type", ""))
+	if not reg.def_types.has(t):
+		_add("error", "unknown_type", where, "'%s' has type '%s' which is not in def_types" % [id, t])
+		return
+	var spec: Dictionary = reg.def_types[t].get("fields", {})
+	for fname in spec.keys():
+		var fspec: Dictionary = spec[fname]
+		var required := bool(fspec.get("required", false))
+		if not d.has(fname):
+			if required:
+				_add("error", "missing_field", where, "'%s' (%s) is missing required field '%s'" % [id, t, fname])
+			continue
+		_check_value(d[fname], fspec, "%s.%s" % [id, fname], where)
+	for fname in d.keys():
+		if ["id", "type", "doc", "notes"].has(str(fname)):
+			continue
+		if not spec.has(fname):
+			_add("error", "unknown_field", where, "'%s' (%s) has field '%s' that the schema does not define" % [id, t, str(fname)])
+
+func _check_value(value, spec: Dictionary, label: String, where: String) -> void:
+	var kind := str(spec.get("kind", "string"))
+	match kind:
+		"string":
+			if typeof(value) != TYPE_STRING:
+				_add("error", "bad_kind", where, "%s must be a string" % label)
+		"int":
+			if typeof(value) != TYPE_INT:
+				_add("error", "bad_kind", where, "%s must be an int" % label)
+			else:
+				_check_range(int(value), spec, label, where)
+		"float":
+			if typeof(value) != TYPE_FLOAT and typeof(value) != TYPE_INT:
+				_add("error", "bad_kind", where, "%s must be a number" % label)
+			else:
+				_check_range(float(value), spec, label, where)
+		"bool":
+			if typeof(value) != TYPE_BOOL:
+				_add("error", "bad_kind", where, "%s must be a bool" % label)
+		"enum":
+			if typeof(value) != TYPE_STRING:
+				_add("error", "bad_kind", where, "%s must be a string" % label)
+			elif not spec.get("values", []).has(str(value)):
+				_add("error", "bad_enum", where, "%s is '%s', allowed: %s" % [label, str(value), str(spec.get("values", []))])
+		"id_ref":
+			if typeof(value) != TYPE_STRING:
+				_add("error", "bad_kind", where, "%s must be a string id" % label)
+				return
+			var target := str(value)
+			if not reg.has_def(target):
+				_add("error", "unresolved_ref", where, "%s points at '%s' which no def defines" % [label, target])
+			elif str(spec.get("of", "")) != "" and reg.def_type(target) != str(spec.get("of")):
+				_add("error", "wrong_ref_type", where, "%s points at '%s' of type '%s', expected '%s'" % [label, target, reg.def_type(target), str(spec.get("of"))])
+		"id_list":
+			if typeof(value) != TYPE_ARRAY:
+				_add("error", "bad_kind", where, "%s must be an array of ids" % label)
+				return
+			for item in value:
+				_check_value(item, {"kind": "id_ref", "of": str(spec.get("of", ""))}, label, where)
+		"list":
+			if typeof(value) != TYPE_ARRAY:
+				_add("error", "bad_kind", where, "%s must be an array" % label)
+				return
+			var allowed = spec.get("of_enum", [])
+			if typeof(allowed) == TYPE_ARRAY and not allowed.is_empty():
+				for item in value:
+					if not allowed.has(str(item)):
+						_add("error", "bad_enum", where, "%s contains '%s', allowed: %s" % [label, str(item), str(allowed)])
+		"dict":
+			if typeof(value) != TYPE_DICTIONARY:
+				_add("error", "bad_kind", where, "%s must be an object" % label)
+				return
+			var fields = spec.get("fields", null)
+			if typeof(fields) == TYPE_DICTIONARY:
+				for sub in fields.keys():
+					var sspec: Dictionary = fields[sub]
+					if not value.has(sub):
+						if bool(sspec.get("required", false)):
+							_add("error", "missing_field", where, "%s is missing '%s'" % [label, sub])
+						continue
+					_check_value(value[sub], sspec, "%s.%s" % [label, sub], where)
+		"cell":
+			if typeof(value) != TYPE_ARRAY or value.size() != 2 or typeof(value[0]) != TYPE_INT or typeof(value[1]) != TYPE_INT:
+				_add("error", "bad_cell", where, "%s must be [x, y] ints" % label)
+		"point_list":
+			if typeof(value) != TYPE_ARRAY:
+				_add("error", "bad_kind", where, "%s must be an array of [x,y]" % label)
+				return
+			for item in value:
+				if typeof(item) != TYPE_ARRAY or item.size() != 2:
+					_add("error", "bad_cell", where, "%s contains a non-cell entry" % label)
+		"cost_list":
+			if typeof(value) != TYPE_ARRAY:
+				_add("error", "bad_kind", where, "%s must be an array of {currency, amount}" % label)
+				return
+			for item in value:
+				if typeof(item) != TYPE_DICTIONARY:
+					_add("error", "bad_cost", where, "%s has a non-object cost" % label)
+					continue
+				if not item.has("currency") or not item.has("amount"):
+					_add("error", "bad_cost", where, "%s cost needs currency and amount" % label)
+					continue
+				_check_value(item["currency"], {"kind": "id_ref", "of": "currency"}, label + ".currency", where)
+				if typeof(item["amount"]) != TYPE_INT or int(item["amount"]) < 0:
+					_add("error", "bad_cost", where, "%s cost amount must be an int >= 0" % label)
+		"effect_list":
+			if typeof(value) != TYPE_ARRAY:
+				_add("error", "bad_kind", where, "%s must be an array of effects" % label)
+				return
+			for item in value:
+				_check_effect(item, label, where)
+		_:
+			_add("error", "unknown_kind", where, "%s uses unknown schema kind '%s'" % [label, kind])
+
+func _check_range(value, spec: Dictionary, label: String, where: String) -> void:
+	if spec.has("min") and float(value) < float(spec["min"]):
+		_add("error", "out_of_range", where, "%s is %s, min is %s" % [label, str(value), str(spec["min"])])
+	if spec.has("max") and float(value) > float(spec["max"]):
+		_add("error", "out_of_range", where, "%s is %s, max is %s" % [label, str(value), str(spec["max"])])
+
+func _check_effect(effect, label: String, where: String) -> void:
+	if typeof(effect) != TYPE_DICTIONARY:
+		_add("error", "bad_effect", where, "%s has a non-object effect" % label)
+		return
+	var op := str(effect.get("op", ""))
+	if op == "":
+		_add("error", "bad_effect", where, "%s has an effect with no op" % label)
+		return
+	if not reg.effect_ops.has(op):
+		_add("error", "unknown_effect_op", where, "%s uses effect op '%s' which is not in effect_ops" % [label, op])
+		return
+	var params: Dictionary = reg.effect_ops[op].get("params", {})
+	for pname in params.keys():
+		var pspec: Dictionary = params[pname]
+		if not effect.has(pname):
+			if bool(pspec.get("required", false)):
+				_add("error", "missing_effect_param", where, "%s effect '%s' is missing param '%s'" % [label, op, pname])
+			continue
+		_check_value(effect[pname], pspec, "%s.%s.%s" % [label, op, pname], where)
+	for pname in effect.keys():
+		if pname == "op":
+			continue
+		if not params.has(pname):
+			_add("error", "unknown_effect_param", where, "%s effect '%s' has param '%s' the op does not define" % [label, op, str(pname)])
+
+func _check_semantics() -> void:
+	var rules: Array = reg.of_type("session_rule")
+	if rules.size() != 1:
+		_add("error", "session_rule_count", "data/rules", "exactly one session_rule must exist, found %d" % rules.size())
+
+	# Every room's machinery must resolve inside the room, and every channel must be complete.
+	for room in reg.of_type("room"):
+		_check_room(room)
+
+	# Repairs named by a room must exist and point back at that room.
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		for rep_id in room.get("repairs", []):
+			var rep: Dictionary = reg.get_def(str(rep_id))
+			if rep.is_empty():
+				continue
+			if str(rep.get("room", "")) != rid:
+				_add("error", "repair_room_mismatch", "room/%s" % rid, "repair '%s' belongs to room '%s'" % [str(rep_id), str(rep.get("room", ""))])
+
+	# Meta tree must be acyclic and refer only to meta nodes.
+	for node in reg.of_type("meta"):
+		_check_meta(node, [])
+
+	# Town seed must have the keys the store reads.
+	if reg.town_seed.is_empty():
+		_add("error", "missing_town_seed", "data/town", "no town seed document (schema waterline.town/1) found")
+	else:
+		for k in ["repairs", "lanterns", "wallet"]:
+			if not reg.town_seed.has(k):
+				_add("error", "bad_town_seed", "data/town", "town seed is missing '%s'" % k)
+
+func _check_room(room: Dictionary) -> void:
+	var rid := str(room.get("id", ""))
+	var layers: Dictionary = room.get("layers", {})
+	var surf: Dictionary = layers.get("surface", {})
+	var under: Dictionary = layers.get("under", {})
+	var sgrid: Array = surf.get("grid", [0, 0])
+	var ugrid: Array = under.get("grid", [0, 0])
+	var stations: Array = under.get("stations", [])
+
+	# Stations must be inside the under grid and unique.
+	var station_ids: Array = []
+	for st in stations:
+		var sid := str(st.get("id", ""))
+		if station_ids.has(sid):
+			_add("error", "duplicate_station", "room/%s" % rid, "station '%s' defined twice" % sid)
+		station_ids.append(sid)
+		_check_cell_inside(st.get("cell", []), ugrid, "room/%s station %s" % [rid, sid])
+
+	var doors: Dictionary = room.get("doors", {})
+	_check_cell_inside(doors.get("surface_entry", []), sgrid, "room/%s surface_entry" % rid)
+	_check_cell_inside(doors.get("under_entry", []), ugrid, "room/%s under_entry" % rid)
+	_check_cell_inside(doors.get("landing", []), sgrid, "room/%s landing" % rid)
+
+	# Channels: each gate needs a shaft and a clutch on the same channel, in the same room.
+	var gate_channels: Dictionary = {}
+	for g in reg.for_room("gate", rid):
+		var ch := int(g.get("channel", -1))
+		if gate_channels.has(ch):
+			_add("error", "duplicate_channel", "room/%s" % rid, "channel %d is used by both '%s' and '%s'" % [ch, str(gate_channels[ch]), str(g.get("id", ""))])
+		gate_channels[ch] = str(g.get("id", ""))
+		_check_cell_inside(g.get("surface_cell", []), sgrid, "gate/%s surface_cell" % str(g.get("id", "")))
+		if not station_ids.has(str(g.get("under_station", ""))):
+			_add("error", "unknown_station", "gate/%s" % str(g.get("id", "")), "under_station '%s' is not a station of room '%s'" % [str(g.get("under_station", "")), rid])
+	for s in reg.for_room("shaft", rid):
+		var ch := int(s.get("channel", -1))
+		if not gate_channels.has(ch):
+			_add("error", "orphan_shaft", "shaft/%s" % str(s.get("id", "")), "channel %d has no gate in room '%s', so the plumb selects nothing" % [ch, rid])
+		_check_cell_inside(s.get("surface_cell", []), sgrid, "shaft/%s surface_cell" % str(s.get("id", "")))
+		if not station_ids.has(str(s.get("under_station", ""))):
+			_add("error", "unknown_station", "shaft/%s" % str(s.get("id", "")), "under_station '%s' is not a station of room '%s'" % [str(s.get("under_station", "")), rid])
+	for c in reg.for_room("clutch", rid):
+		var ch := int(c.get("channel", -1))
+		if not gate_channels.has(ch):
+			_add("error", "orphan_clutch", "clutch/%s" % str(c.get("id", "")), "channel %d has no gate in room '%s', so the clutch turns nothing" % [ch, rid])
+		if not station_ids.has(str(c.get("under_station", ""))):
+			_add("error", "unknown_station", "clutch/%s" % str(c.get("id", "")), "under_station '%s' is not a station of room '%s'" % [str(c.get("under_station", "")), rid])
+	for ch in gate_channels.keys():
+		var has_shaft := false
+		var has_clutch := false
+		for s in reg.for_room("shaft", rid):
+			if int(s.get("channel", -1)) == int(ch):
+				has_shaft = true
+		for c in reg.for_room("clutch", rid):
+			if int(c.get("channel", -1)) == int(ch):
+				has_clutch = true
+		if not has_shaft:
+			_add("error", "channel_no_shaft", "room/%s" % rid, "channel %d has a gate but no shaft: the surface cannot select it" % int(ch))
+		if not has_clutch:
+			_add("error", "channel_no_clutch", "room/%s" % rid, "channel %d has a gate but no clutch: the under layer cannot drive it" % int(ch))
+
+	# Every clutch station needs a drive, or the under player can feel the catch and do nothing.
+	var drive_stations: Array = []
+	for d in reg.for_room("drive", rid):
+		drive_stations.append(str(d.get("under_station", "")))
+	for c in reg.for_room("clutch", rid):
+		if not drive_stations.has(str(c.get("under_station", ""))):
+			_add("warning", "station_no_drive", "room/%s" % rid, "station '%s' has a clutch but no drive wheel" % str(c.get("under_station", "")))
+
+	if reg.for_room("repair", rid).is_empty():
+		_add("warning", "room_no_repair", "room/%s" % rid, "room has no repair, so nothing about it persists")
+
+func _check_cell_inside(cell, grid: Array, label: String) -> void:
+	if typeof(cell) != TYPE_ARRAY or cell.size() != 2:
+		_add("error", "bad_cell", label, "cell must be [x, y]")
+		return
+	if grid.size() != 2:
+		_add("error", "bad_grid", label, "layer grid must be [w, h]")
+		return
+	if int(cell[0]) < 0 or int(cell[1]) < 0 or int(cell[0]) >= int(grid[0]) or int(cell[1]) >= int(grid[1]):
+		_add("error", "cell_outside_grid", label, "cell %s is outside the %s grid" % [str(cell), str(grid)])
+
+func _check_meta(node: Dictionary, trail: Array) -> void:
+	var nid := str(node.get("id", ""))
+	if trail.has(nid):
+		_add("error", "meta_cycle", "meta/%s" % nid, "requires chain loops: %s" % str(trail))
+		return
+	for req_id in node.get("requires", []):
+		var req: Dictionary = reg.get_def(str(req_id))
+		if req.is_empty():
+			continue
+		if str(req.get("type", "")) != "meta":
+			_add("error", "meta_requires_non_meta", "meta/%s" % nid, "requires '%s' of type '%s'" % [str(req_id), str(req.get("type", ""))])
+			continue
+		var next := trail.duplicate()
+		next.append(nid)
+		_check_meta(req, next)

@@ -1,0 +1,170 @@
+# WATERLINE module contract
+
+Version 1, 19 Dec 2026. This file is the boundary. If a lane needs to cross one of these lines, it
+asks the architect; it does not cross quietly. Every rule below is enforced by something in the repo
+(validation, a test, or a one-way call), not by good intentions.
+
+## The spine, in one paragraph
+
+One `WorldState` per session is the only truth. The surface screen and the under screen are both
+**projections** of it, and the projection functions decide what each side is allowed to know. The
+simulation is tick-based and deterministic: intents in, state changes out, no physics engine, no
+frame-rate dependence. Everything a designer would tune lives in `data/`. Everything a lane builds
+hangs off one of five module boundaries below.
+
+## Layer 0: who owns what
+
+| Module | Owns | Directory |
+| --- | --- | --- |
+| **Architect (not a lane)** | schema, loader, validator, effect vocabulary, projection firewall, greybox, tests, CI | `src/core/`, `src/view/projection.gd`, `src/greybox/`, `tests/`, `tools/`, `project.godot`, `data/core/`, `data/rules/` |
+| **L1 World and linkage** | the two layers, the plumb/clutch/wheel/brake linkage, the tick | `src/sim/` |
+| **L2 Economy and tools** | wallets, costs, purchases, tool use | `src/econ/` |
+| **L3 Meta and persistence** | town state, profile, meta tree | `src/meta/` |
+| **L4 Networking and matchmaking** | peers, sessions, pairing, replication | `src/net/` |
+| **L5 Room content pipeline** | room geometry, fittings, art refs, authoring workflow | `data/rooms/`, `data/art/`, `src/content/` |
+
+Nothing else exists. A lane that needs a new directory says so first.
+
+## Hard rules (these are the ones that stop five different games)
+
+1. **One state, two projections.** No lane may read `WorldState.data` to draw or to answer a
+   question. Screens read `Projection.surface(state, reg)` or `Projection.under(state, reg)`. If you
+   need a new field on a screen, you add it to the projection and you say which side may see it.
+   A test (`tests/run_tests.gd`, "projection firewall") fails the build if the surface view learns
+   about clutches, torque, brakes or the under player, or if the under view learns about channels,
+   shafts, gates, doors or surface cells.
+2. **Only the sim writes state.** L2 and L3 expose functions the sim calls; they do not reach into
+   `WorldState.data` from anywhere else. Every mutation goes through a `WorldState` method.
+3. **Data, not code.** A new room, gate, shaft, clutch, drive, repair, tool, currency, unlock, meta
+   node or art ref is a JSON def. If you find yourself typing a number that a designer would want to
+   tune, it belongs in `data/`.
+4. **Every def has `id`, `type`, and typed effects.** `grants` and `effects` are lists of ops from
+   `data/core/effect_ops.json` with typed params. An unknown op or a mistyped param fails CI.
+5. **Nothing in `src/core/` changes without the architect.** The schema, the effect vocabulary and
+   the validator are the contract; a lane editing them changes every other lane's game.
+6. **Intents are stamped by the connection, never by the payload.** `session.submit(layer, intent)`
+   sets `actor` from the connection. A client cannot claim to be the other layer.
+7. **Both layers are required, as a fact.** `drop_plumb` exists only for the surface and only
+   selects a channel. `turn_wheel` exists only for the under layer and only transmits torque to a
+   clutch that has already caught. Two tests assert that either layer alone leaves the room flooded.
+   Do not add a verb, tool, or effect that lets one layer open a gate by itself.
+
+## Public interfaces
+
+### Registry and validation (architect)
+```gdscript
+const DefRegistry := preload("res://src/core/defs/def_registry.gd")
+var reg := DefRegistry.new()
+reg.load_all("res://data")          # Array of load errors; [] on success
+reg.of_type("gate")                 # Array[Dictionary]
+reg.get_def("gate.shaft_nine.west") # Dictionary, {} if missing
+reg.has_def(id) -> bool
+reg.def_type(id) -> String
+reg.rules() -> Dictionary           # the single session_rule def
+reg.for_room("clutch", room_id)     # Array[Dictionary]
+reg.town_seed -> Dictionary
+
+const Validator := preload("res://src/core/validate/validator.gd")
+var v := Validator.new()
+v.validate(reg)                     # Array of {severity, code, where, message}
+v.error_count() -> int
+```
+
+### Effects (architect)
+```gdscript
+const EffectRunner := preload("res://src/core/effects/effect_runner.gd")
+EffectRunner.apply(state, effect, ctx)          # {op, ok, detail}
+EffectRunner.apply_all(state, effects, ctx)     # Array of the above
+# ctx = {"town": TownStore|null, "profile": ProfileStore|null}
+```
+
+### State and sim (L1)
+```gdscript
+const WorldSim := preload("res://src/sim/world_sim.gd")
+var sim := WorldSim.new(reg, town_store, profile_store)
+sim.start_session(room_id, pair_id, session_id)
+sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 4})   # {ok, verb, actor, detail|reason, tick}
+sim.step(ticks)          # advance the authoritative tick
+sim.state                # WorldState
+sim.room_id              # String
+
+# WorldState methods (the only way in):
+state.water(room) / state.set_water(room, v) / state.add_water(room, d)
+state.gate(id) / state.add_gate_open(id, amount)
+state.shaft(id) / state.clutch(id) / state.clutch_at(station) / state.drive_at(station)
+state.wallet(scope) / state.balance(scope, cur) / state.wallet_add(scope, cur, n)
+state.inventory_add(tool, n) / state.inventory_take(tool, n) / state.inventory_count(tool)
+state.repair(id) / state.add_lantern(room, node)
+state.push_event(name, note, visible_to) / state.events_for(layer)
+state.snapshot() / state.hash()
+```
+
+### Projection (architect)
+```gdscript
+const Views := preload("res://src/view/projection.gd")
+Views.surface(state, reg) -> Dictionary
+Views.under(state, reg)   -> Dictionary
+Views.for_layer(state, reg, "surface"|"under")
+```
+Surface gets: grid, blocked, water, your cell, doors, gates (channel, open), shafts (channel, loaded,
+travel), repairs, lanterns, events. Under gets: grid, blocked, pressure, your station, lift state,
+brake held, stations (caught, feel, torque), repairs, events. Neither gets the other's list.
+
+### Economy and tools (L2)
+```gdscript
+const Economy := preload("res://src/econ/economy.gd")
+Economy.can_afford(state, costs, reg) -> bool
+Economy.charge(state, costs, reg) -> {ok, reason}
+Economy.purchase(state, def_id, reg) -> {ok, reason}          # tool or unlock def
+Economy.use_tool(state, tool_id, reg, ctx, actor) -> {ok, reason}
+```
+Wallet scope is resolved from the currency def (`pair`, `town`, `profile`), never passed in by hand.
+
+### Meta and persistence (L3)
+```gdscript
+const TownStore := preload("res://src/meta/town_store.gd")
+TownStore.new(path) / load_or_seed() / save()
+commit(repair_id, room, tick) / has_repair(id) / committed_in_room(room)
+add_lantern(room, node, tick) / wallet() / set_wallet_currency(cur, n) / pairs_seen() / bump_pairs()
+
+const ProfileStore := preload("res://src/meta/profile_store.gd")
+ProfileStore.new(path) / load() / save() / add_meta(node) / add_unlock(id) / unlocked_meta(node) / wallet()
+
+const Progression := preload("res://src/meta/progression.gd")
+Progression.new(reg, profile) / nodes() / is_available(node_id) / next_tier() / owned()
+```
+Buying a meta node goes through `Economy.purchase` so costs and grants live in one place.
+
+### Networking (L4)
+```gdscript
+const Session := preload("res://src/net/session.gd")
+Session.Loopback.new(reg, town, profile)
+  .start(room, pair_id, session_id) / .submit(layer, intent) / .tick(n) / .view(layer) / .state_hash()
+Session.PairQueue.new()
+  .request(peer_id) -> {ok, position} / .try_pair(rules) -> {pair_id, surface_peer, under_peer, min_wait_ticks}
+```
+A real implementation must keep those three calls (`start`, `submit`, `view`) and must keep the
+actor stamping. Replication may send deltas; it may not send projections to the wrong layer.
+
+### Content pipeline (L5)
+```gdscript
+const RoomBuilder := preload("res://src/content/room_builder.gd")
+RoomBuilder.cells(room_def, "surface"|"under") / is_walkable(room_def, layer, cell)
+RoomBuilder.stations(room_def) / landing(room_def)
+```
+
+## What a lane must ask for, not take
+
+- a new field on either projection
+- a new effect op, intent verb, or def type
+- a new module or directory
+- anything that lets one layer complete a room alone
+- a change to a shipped def's id (ids are referenced across files and in saves)
+- a change to `data/core/*` or `data/rules/*`
+
+## What a lane may do freely
+
+- add defs of an existing type, in its own data file
+- add functions inside its own module directory
+- add tests to `tests/` (append a `_t_*` function and one call in `_initialize`)
+- add art refs and wire them to defs

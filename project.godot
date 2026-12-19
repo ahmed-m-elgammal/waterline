@@ -1,0 +1,20 @@
+; Waterline. Godot 4.7.2-stable. See README.md for the five minute tour.
+config_version=5
+
+[application]
+
+config/name="Waterline"
+config/description="Two strangers, one drowned town, neither can finish alone."
+run/main_scene="res://scenes/greybox.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1360
+window/size/viewport_height=560
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

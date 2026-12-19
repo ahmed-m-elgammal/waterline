@@ -1,0 +1,17 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {"id": "meta.first_light", "type": "meta", "title": "First light", "tier": 0,
+     "requires": [], "costs": [{"currency": "signal", "amount": 10}],
+     "grants": [{"op": "tool.grant", "tool": "tool.brass_lamp", "amount": 1}],
+     "art_ref": "art.lantern"},
+    {"id": "meta.steady_hand", "type": "meta", "title": "Steady hand", "tier": 1,
+     "requires": ["meta.first_light"], "costs": [{"currency": "signal", "amount": 25}],
+     "grants": [{"op": "unlock.grant", "unlock": "unlock.winch_bay"}],
+     "art_ref": "art.drive_wheel"},
+    {"id": "meta.bridge_brake", "type": "meta", "title": "Bridge brake", "tier": 1,
+     "requires": [], "costs": [{"currency": "signal", "amount": 15}],
+     "grants": [{"op": "event.emit", "event": "meta.brake_known", "note": "the under player can now hold the bridge brake"}],
+     "art_ref": "art.clutch"}
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "schema": "waterline.schema/1",
+  "version": 1,
+  "doc": "The closed vocabulary of typed effects. Every grants/effects list in every def is validated against this file. A designer can compose any of these; adding a NEW op is a code change in src/core/effects/effect_runner.gd and a line here.",
+  "effect_ops": {
+    "wallet.grant": {"params": {
+      "wallet": {"kind": "enum", "required": true, "values": ["pair", "town", "profile"]},
+      "currency": {"kind": "id_ref", "required": true, "of": "currency"},
+      "amount": {"kind": "int", "required": true, "min": 0}
+    }},
+    "wallet.charge": {"params": {
+      "wallet": {"kind": "enum", "required": true, "values": ["pair", "town", "profile"]},
+      "currency": {"kind": "id_ref", "required": true, "of": "currency"},
+      "amount": {"kind": "int", "required": true, "min": 0}
+    }},
+    "unlock.grant": {"params": {
+      "unlock": {"kind": "id_ref", "required": true, "of": "unlock"}
+    }},
+    "tool.grant": {"params": {
+      "tool": {"kind": "id_ref", "required": true, "of": "tool"},
+      "amount": {"kind": "int", "min": 1}
+    }},
+    "tool.consume": {"params": {
+      "tool": {"kind": "id_ref", "required": true, "of": "tool"},
+      "amount": {"kind": "int", "min": 1}
+    }},
+    "meta.unlock": {"params": {
+      "node": {"kind": "id_ref", "required": true, "of": "meta"}
+    }},
+    "repair.commit": {"params": {
+      "repair": {"kind": "id_ref", "required": true, "of": "repair"}
+    }},
+    "water.set": {"params": {
+      "room": {"kind": "id_ref", "required": true, "of": "room"},
+      "value": {"kind": "float", "required": true, "min": 0.0, "max": 1.0}
+    }},
+    "gate.open": {"params": {
+      "gate": {"kind": "id_ref", "required": true, "of": "gate"},
+      "amount": {"kind": "float", "required": true, "min": 0.0, "max": 1.0}
+    }},
+    "event.emit": {"params": {
+      "event": {"kind": "string", "required": true},
+      "note": {"kind": "string"}
+    }},
+    "lantern.place": {"params": {
+      "room": {"kind": "id_ref", "required": true, "of": "room"},
+      "node": {"kind": "string", "required": true}
+    }}
+  }
+}

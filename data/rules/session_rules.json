@@ -1,0 +1,20 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "rules.default",
+      "type": "session_rule",
+      "tick_hz": 10,
+      "pair_size": 2,
+      "water": {"initial": 1.0, "drain_scale": 0.02, "repair_threshold": 0.08},
+      "shaft": {"default_travel_ticks": 8},
+      "clutch": {"default_grip_ticks": 400},
+      "drive": {"default_torque_per_turn": 0.25},
+      "brake": {"hold_ticks": 20, "lift_window_ticks": 30, "missed_lift_penalty": 1},
+      "lantern": {"max_per_landing": 3},
+      "pairing": {"mode": "pair_queue", "min_wait_ticks": 30},
+      "phases": ["descend", "work", "crossing", "meeting", "lantern"],
+      "auto_commit_repairs": false
+    }
+  ]
+}

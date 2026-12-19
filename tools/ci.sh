@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Waterline CI. One command, same steps locally and on the runner.
+#   GODOT=/path/to/godot tools/ci.sh
+# Fails the build on invalid data, a failing test, or a greybox that cannot boot.
+set -euo pipefail
+GODOT="${GODOT:-godot}"
+cd "$(dirname "$0")/.."
+
+echo "== godot =="
+"$GODOT" --version
+
+echo "== data validation =="
+"$GODOT" --headless --path . --script res://src/cli/validate_data.gd
+
+echo "== tests =="
+"$GODOT" --headless --path . --script res://tests/run_tests.gd
+
+echo "== greybox boots and runs the proof =="
+"$GODOT" --headless --path . res://scenes/greybox.tscn --quit-after 400 -- --ci --fresh
+
+echo "== ci ok =="

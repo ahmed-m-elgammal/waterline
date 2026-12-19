@@ -1,0 +1,37 @@
+{
+  "schema": "waterline.defs/1",
+  "doc": "Everything mechanical in Shaft Nine. A third channel means a gate, a shaft and a clutch with channel 3 here. No GDScript changes.",
+  "defs": [
+    {"id": "gate.shaft_nine.west", "type": "gate", "room": "room.shaft_nine", "channel": 1,
+     "surface_cell": [5, 0], "under_station": "st.west", "drain_rate": 0.9, "max_open": 1.0, "open_ticks": 12, "art_ref": "art.sluice"},
+    {"id": "gate.shaft_nine.east", "type": "gate", "room": "room.shaft_nine", "channel": 2,
+     "surface_cell": [9, 0], "under_station": "st.east", "drain_rate": 0.9, "max_open": 1.0, "open_ticks": 12, "art_ref": "art.sluice"},
+
+    {"id": "shaft.shaft_nine.north", "type": "shaft", "room": "room.shaft_nine", "surface_cell": [3, 1],
+     "under_station": "st.west", "channel": 1, "travel_ticks": 8, "art_ref": "art.plumb"},
+    {"id": "shaft.shaft_nine.south", "type": "shaft", "room": "room.shaft_nine", "surface_cell": [7, 2],
+     "under_station": "st.east", "channel": 2, "travel_ticks": 8, "art_ref": "art.plumb"},
+
+    {"id": "clutch.shaft_nine.west", "type": "clutch", "room": "room.shaft_nine", "under_station": "st.west",
+     "channel": 1, "grip_ticks": 400, "art_ref": "art.clutch"},
+    {"id": "clutch.shaft_nine.east", "type": "clutch", "room": "room.shaft_nine", "under_station": "st.east",
+     "channel": 2, "grip_ticks": 400, "art_ref": "art.clutch"},
+
+    {"id": "drive.shaft_nine.west", "type": "drive", "room": "room.shaft_nine", "under_station": "st.west",
+     "torque_per_turn": 0.25, "torque_decay": 0.05, "max_torque": 1.0, "art_ref": "art.drive_wheel"},
+    {"id": "drive.shaft_nine.east", "type": "drive", "room": "room.shaft_nine", "under_station": "st.east",
+     "torque_per_turn": 0.25, "torque_decay": 0.05, "max_torque": 1.0, "art_ref": "art.drive_wheel"},
+
+    {"id": "repair.shaft_nine.stair", "type": "repair", "room": "room.shaft_nine",
+     "requires": {"water_at_most": 0.08},
+     "by": ["surface", "under"],
+     "grants": [
+       {"op": "wallet.grant", "wallet": "pair", "currency": "salvage", "amount": 40},
+       {"op": "wallet.grant", "wallet": "profile", "currency": "signal", "amount": 15},
+       {"op": "wallet.grant", "wallet": "town", "currency": "chit", "amount": 10},
+       {"op": "repair.commit", "repair": "repair.shaft_nine.stair"},
+       {"op": "event.emit", "event": "repair.committed", "note": "the stair is dry"}
+     ],
+     "permanent": true, "art_ref": "art.sluice"}
+  ]
+}

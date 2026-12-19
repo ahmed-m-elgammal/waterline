@@ -1,0 +1,9 @@
+{
+  "schema": "waterline.town/1",
+  "town_id": "town.waterline",
+  "doc": "Fresh install town. Repairs recorded here are inherited by every pair after. The store writes user://town_state.json; this file is only the seed.",
+  "repairs": {},
+  "lanterns": [],
+  "wallet": {"chit": 0},
+  "pairs_seen": 0
+}

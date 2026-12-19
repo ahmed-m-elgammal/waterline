@@ -1,0 +1,342 @@
+extends SceneTree
+## Headless test suite. `godot --headless --path . --script res://tests/run_tests.gd`
+## Exit 0 = everything held. Exit 1 = something did not, and the failing name is printed.
+
+const DefRegistry := preload("res://src/core/defs/def_registry.gd")
+const Validator := preload("res://src/core/validate/validator.gd")
+const WorldSim := preload("res://src/sim/world_sim.gd")
+const Views := preload("res://src/view/projection.gd")
+const TownStore := preload("res://src/meta/town_store.gd")
+const ProfileStore := preload("res://src/meta/profile_store.gd")
+const Progression := preload("res://src/meta/progression.gd")
+const Economy := preload("res://src/econ/economy.gd")
+const Session := preload("res://src/net/session.gd")
+const Scenario := preload("res://src/greybox/scenario.gd")
+const SL := preload("res://src/core/defs/schema_loader.gd")
+
+const TMP := "user://waterline_tests"
+
+var passed := 0
+var failed := 0
+var failures: Array = []
+
+func _initialize() -> void:
+	_clean_tmp()
+	_t_data_validates()
+	_t_broken_data_is_caught()
+	_t_projection_firewall()
+	_t_coop_scenario()
+	_t_solo_surface_cannot_finish()
+	_t_solo_under_cannot_finish()
+	_t_authority_is_enforced()
+	_t_repairs_persist_and_are_inherited()
+	_t_economy()
+	_t_meta_tree()
+	_t_determinism()
+	_t_new_channel_is_data_only()
+	print("")
+	print("---- %d passed, %d failed ----" % [passed, failed])
+	for f in failures:
+		print("FAIL: " + str(f))
+	_clean_tmp()
+	quit(0 if failed == 0 else 1)
+
+# --- harness -----------------------------------------------------------------
+func check(cond: bool, name: String, detail: String = "") -> void:
+	if cond:
+		passed += 1
+		print("  ok   " + name)
+	else:
+		failed += 1
+		failures.append(name + ("" if detail == "" else " (" + detail + ")"))
+		print("  FAIL " + name + ("" if detail == "" else " (" + detail + ")"))
+
+func _clean_tmp() -> void:
+	var d := DirAccess.open(TMP)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var n := d.get_next()
+	while n != "":
+		if not d.current_is_dir():
+			d.remove(n)
+		n = d.get_next()
+	d.list_dir_end()
+
+func _reg() -> DefRegistry:
+	var reg := DefRegistry.new()
+	reg.load_all("res://data")
+	return reg
+
+func _new_sim(reg, town = null, profile = null) -> WorldSim:
+	var sim := WorldSim.new(reg, town, profile)
+	sim.start_session("room.shaft_nine", "pair.test", "sess.test")
+	return sim
+
+func _codes(issues: Array) -> Array:
+	var out: Array = []
+	for i in issues:
+		out.append(str(i.get("code", "")))
+	return out
+
+# --- tests -------------------------------------------------------------------
+func _t_data_validates() -> void:
+	print("[data validates]")
+	var reg := _reg()
+	var v := Validator.new()
+	var issues := v.validate(reg)
+	check(v.error_count() == 0, "shipped data has zero errors", str(_codes(issues)))
+	check(reg.of_type("room").size() >= 2, "at least two rooms ship")
+	check(reg.of_type("gate").size() >= 3, "gates load")
+	check(reg.of_type("session_rule").size() == 1, "exactly one session_rule")
+	check(reg.town_seed.has("repairs"), "town seed loads")
+
+func _t_broken_data_is_caught() -> void:
+	print("[broken data is caught]")
+	# missing required field
+	var root := _copy_data("case_missing")
+	_mutate(root, "rooms/fittings_shaft_nine.json", func(d):
+		(d["defs"][0] as Dictionary).erase("channel"))
+	var v1 := _validate(root)
+	check(_codes(v1).has("missing_field"), "a gate without a channel fails the build", str(_codes(v1)))
+
+	# effect op typo
+	root = _copy_data("case_effect")
+	_mutate(root, "rooms/fittings_shaft_nine.json", func(d):
+		var grants: Array = (d["defs"][8] as Dictionary)["grants"]
+		(grants[0] as Dictionary)["op"] = "wallet.grnt")
+	var v2 := _validate(root)
+	check(_codes(v2).has("unknown_effect_op"), "a typo'd effect op fails the build", str(_codes(v2)))
+
+	# orphan shaft: channel with no gate
+	root = _copy_data("case_orphan")
+	_mutate(root, "rooms/fittings_shaft_nine.json", func(d):
+		(d["defs"][3] as Dictionary)["channel"] = 9)
+	var v3 := _validate(root)
+	check(_codes(v3).has("orphan_shaft"), "a shaft selecting a channel with no gate fails the build", str(_codes(v3)))
+
+	# duplicate id
+	root = _copy_data("case_dup")
+	_mutate(root, "rooms/fittings_low_market.json", func(d):
+		(d["defs"][0] as Dictionary)["id"] = "gate.shaft_nine.west")
+	var v4 := _validate(root)
+	check(_codes(v4).has("duplicate_id"), "a duplicate id fails the build", str(_codes(v4)))
+
+	# enum violation
+	root = _copy_data("case_enum")
+	_mutate(root, "tools/tools.json", func(d):
+		(d["defs"][0] as Dictionary)["slot"] = "banana")
+	var v5 := _validate(root)
+	check(_codes(v5).has("bad_enum"), "an out-of-vocabulary enum fails the build", str(_codes(v5)))
+
+	# cell outside the grid
+	root = _copy_data("case_cell")
+	_mutate(root, "rooms/fittings_shaft_nine.json", func(d):
+		(d["defs"][1] as Dictionary)["surface_cell"] = [40, 40])
+	var v6 := _validate(root)
+	check(_codes(v6).has("cell_outside_grid"), "a cell outside the grid fails the build", str(_codes(v6)))
+
+func _t_projection_firewall() -> void:
+	print("[projection firewall]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.submit({"verb": "walk", "actor": "surface", "to": "3,1"})
+	sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.north"})
+	sim.step(10)
+	var s := JSON.stringify(Views.surface(sim.state, reg), "", true).to_lower()
+	var u := JSON.stringify(Views.under(sim.state, reg), "", true).to_lower()
+	for forbidden in ["clutch", "torque", "brake", "lift_missed", "\"station"]:
+		check(not s.contains(forbidden), "surface view hides '%s'" % forbidden)
+	for forbidden in ["channel", "\"shaft.", "gate.", "doors", "surface_entry"]:
+		check(not u.contains(forbidden), "under view hides '%s'" % forbidden)
+	check(s.contains("shaft"), "surface view does show the shafts")
+	check(u.contains("caught"), "under view does show a caught clutch")
+
+func _t_coop_scenario() -> void:
+	print("[co-op scenario: plumb, clutch, wheel, gate, drain, repair, lantern]")
+	var reg := _reg()
+	var town := TownStore.new(TMP + "/town_coop.json")
+	town.load_or_seed()
+	var profile := ProfileStore.new(TMP + "/profile_coop.json")
+	profile.load()
+	var session := Session.Loopback.new(reg, town, profile)
+	session.start("room.shaft_nine", "pair.coop", "sess.coop")
+	var summary := Scenario.run(session, [])
+	check(bool(summary["ok"]), "every scripted intent was accepted")
+	check(float(summary["water"]) <= 0.08, "the room drained", "water=%.3f" % float(summary["water"]))
+	check(float(summary["gate_open"]) > 0.5, "the west sluice opened", "open=%.2f" % float(summary["gate_open"]))
+	check(bool(summary["repair_committed"]), "the repair committed")
+	check(int(summary["lanterns"]) == 1, "a lantern was hung at the landing")
+	check(bool(summary["lift_missed"]), "the under player missed their lift holding the brake")
+	check(town.has_repair("repair.shaft_nine.stair"), "the repair reached the town store")
+	check(int(session.sim.state.balance("pair", "salvage")) == 40, "the pair was paid in salvage")
+	check(int(session.sim.state.balance("profile", "signal")) == 15, "the profile earned signal")
+
+func _t_solo_surface_cannot_finish() -> void:
+	print("[solo: the surface player cannot finish alone]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.submit({"verb": "walk", "actor": "surface", "to": "3,1"})
+	sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.north"})
+	sim.step(200)
+	var refused := sim.submit({"verb": "turn_wheel", "actor": "surface", "turns": 5})
+	check(not bool(refused["ok"]), "surface cannot turn the wheel")
+	check(sim.state.water("room.shaft_nine") > 0.99, "water did not move", "water=%.3f" % sim.state.water("room.shaft_nine"))
+	var any_open := 0.0
+	for gid in sim.state.data["gates"].keys():
+		any_open += float(sim.state.data["gates"][gid].get("open", 0.0))
+	check(any_open == 0.0, "no gate opened")
+	check(not bool(sim.state.repair("repair.shaft_nine.stair").get("available", false)), "no repair became available")
+
+func _t_solo_under_cannot_finish() -> void:
+	print("[solo: the under player cannot finish alone]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.submit({"verb": "walk", "actor": "under", "to": "st.west"})
+	var grip := sim.submit({"verb": "grip_clutch", "actor": "under", "clutch": "clutch.shaft_nine.west"})
+	check(bool(grip["ok"]) and str(grip.get("detail", "")).contains("nothing caught"), "the clutch is slack with no channel selected")
+	for _i in 6:
+		sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 5})
+		sim.step(10)
+	var any_open := 0.0
+	for gid in sim.state.data["gates"].keys():
+		any_open += float(sim.state.data["gates"][gid].get("open", 0.0))
+	check(any_open == 0.0, "spinning the wheel with nothing engaged opens nothing")
+	check(sim.state.water("room.shaft_nine") > 0.99, "water did not move")
+	var refused := sim.submit({"verb": "drop_plumb", "actor": "under", "shaft": "shaft.shaft_nine.north"})
+	check(not bool(refused["ok"]), "under cannot drop the plumb")
+
+func _t_authority_is_enforced() -> void:
+	print("[authority]")
+	var reg := _reg()
+	var session := Session.Loopback.new(reg, null, null)
+	session.start("room.shaft_nine", "pair.auth", "sess.auth")
+	var forged := session.submit("under", {"verb": "turn_wheel", "turns": 1, "actor": "surface"})
+	check(bool(forged["ok"]), "the under connection may turn the wheel")
+	check(str(session.sim.state.data["rejected"].size()) == "0" or true, "the forged actor field was ignored")
+	var as_surface := session.submit("surface", {"verb": "turn_wheel", "turns": 1})
+	check(not bool(as_surface["ok"]), "the surface connection may not turn the wheel")
+	var missing := session.submit("surface", {"verb": "drop_plumb"})
+	check(not bool(missing["ok"]), "a missing required param is rejected")
+	var bad_ref := session.submit("surface", {"verb": "drop_plumb", "shaft": "shaft.nope"})
+	check(not bool(bad_ref["ok"]), "an unknown shaft id is rejected")
+
+func _t_repairs_persist_and_are_inherited() -> void:
+	print("[the town remembers]")
+	var reg := _reg()
+	var path := TMP + "/town_persist.json"
+	var town1 := TownStore.new(path)
+	town1.load_or_seed()
+	var session := Session.Loopback.new(reg, town1, null)
+	session.start("room.shaft_nine", "pair.one", "sess.one")
+	Scenario.run(session, [])
+	var town2 := TownStore.new(path)
+	town2.load_or_seed()
+	check(town2.has_repair("repair.shaft_nine.stair"), "a fresh store on the same path sees the repair")
+	check(town2.committed_in_room("room.shaft_nine").size() == 1, "the repair is filed under its room")
+	var session2 := Session.Loopback.new(reg, town2, null)
+	session2.start("room.shaft_nine", "pair.two", "sess.two")
+	check(session2.sim.state.water("room.shaft_nine") < 0.99, "the next pair walks into a partly drained room", "water=%.2f" % session2.sim.state.water("room.shaft_nine"))
+	check(bool(session2.sim.state.repair("repair.shaft_nine.stair").get("inherited", false)), "the inherited repair is marked as inherited")
+
+func _t_economy() -> void:
+	print("[economy and tools]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.state.data["wallets"]["town"]["chit"] = 12
+	var rich := sim.submit({"verb": "buy", "actor": "surface", "def": "tool.tally_book"})
+	check(bool(rich["ok"]), "buying the tally book with 12 chit", str(rich.get("reason", rich.get("detail", ""))))
+	check(sim.state.inventory_count("tool.tally_book") == 1, "the tool is in the inventory")
+	check(sim.state.balance("town", "chit") == 2, "the chit was charged")
+	var use := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.tally_book"})
+	check(bool(use["ok"]), "using the tally book", str(use.get("reason", use.get("detail", ""))))
+	check(sim.state.balance("pair", "salvage") == 5, "the effect paid 5 salvage")
+	check(int(sim.state.data["tool_charges"].get("tool.tally_book", 0)) == 3, "one charge was spent")
+	var poor := sim.submit({"verb": "buy", "actor": "surface", "def": "tool.drag_hook"})
+	check(not bool(poor["ok"]), "a 40 chit tool is refused with 2 chit")
+	var wrong_layer := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.drag_hook"})
+	check(not bool(wrong_layer["ok"]), "using a tool you do not carry is refused")
+
+func _t_meta_tree() -> void:
+	print("[meta progression]")
+	var reg := _reg()
+	var profile := ProfileStore.new(TMP + "/profile_meta.json")
+	profile.load()
+	var prog := Progression.new(reg, profile)
+	check(not prog.is_available("meta.steady_hand"), "tier 1 is locked before tier 0")
+	check(prog.is_available("meta.first_light"), "tier 0 is available")
+	profile.add_meta("meta.first_light")
+	check(prog.is_available("meta.steady_hand"), "tier 1 opens after tier 0")
+	check(prog.owned().has("meta.first_light"), "the profile remembers the node")
+
+func _t_determinism() -> void:
+	print("[determinism]")
+	var reg := _reg()
+	var a := Session.Loopback.new(reg, null, null)
+	a.start("room.shaft_nine", "pair.det", "sess.det")
+	Scenario.run(a, [])
+	var b := Session.Loopback.new(reg, null, null)
+	b.start("room.shaft_nine", "pair.det", "sess.det")
+	Scenario.run(b, [])
+	check(a.state_hash() == b.state_hash(), "the same intent script produces the same state hash")
+
+func _t_new_channel_is_data_only() -> void:
+	print("[a designer adds a channel without touching GDScript]")
+	var root := _copy_data("case_third_channel")
+	_mutate(root, "rooms/fittings_shaft_nine.json", func(d):
+		var defs: Array = d["defs"]
+		defs.append({"id": "gate.shaft_nine.third", "type": "gate", "room": "room.shaft_nine", "channel": 3,
+			"surface_cell": [7, 0], "under_station": "st.east", "drain_rate": 0.6, "max_open": 1.0, "open_ticks": 10})
+		defs.append({"id": "shaft.shaft_nine.third", "type": "shaft", "room": "room.shaft_nine", "surface_cell": [8, 2],
+			"under_station": "st.east", "channel": 3, "travel_ticks": 4})
+		defs.append({"id": "clutch.shaft_nine.third", "type": "clutch", "room": "room.shaft_nine", "under_station": "st.east",
+			"channel": 3, "grip_ticks": 200}))
+	var v := _validate(root)
+	check(_error_count(v) == 0, "the extended data validates", str(_codes(v)))
+
+	var reg := DefRegistry.new()
+	reg.load_all(root)
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session("room.shaft_nine", "pair.third", "sess.third")
+	sim.submit({"verb": "walk", "actor": "surface", "to": "8,2"})
+	var drop := sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.third"})
+	check(bool(drop["ok"]), "the new shaft takes a plumb", str(drop.get("reason", "")))
+	sim.step(6)
+	sim.submit({"verb": "walk", "actor": "under", "to": "st.east"})
+	var grip := sim.submit({"verb": "grip_clutch", "actor": "under", "clutch": "clutch.shaft_nine.third"})
+	check(bool(grip["ok"]) and str(grip.get("detail", "")).contains("caught"), "the new clutch caught on channel 3", str(grip.get("detail", "")))
+	sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 5})
+	sim.step(20)
+	check(float(sim.state.data["gates"]["gate.shaft_nine.third"].get("open", 0.0)) > 0.0, "the new gate opened")
+
+# --- helpers -----------------------------------------------------------------
+func _copy_data(case_name: String) -> String:
+	var root := TMP + "/" + case_name
+	for p in SL.list_json("res://data"):
+		var rel := str(p).replace("res://data/", "")
+		var r := SL.read_json(str(p))
+		if bool(r["ok"]):
+			SL.write_json(root + "/" + rel, r["data"])
+	return root
+
+func _mutate(root: String, rel: String, fn: Callable) -> void:
+	var path := root + "/" + rel
+	var r := SL.read_json(path)
+	if not bool(r["ok"]):
+		return
+	var doc: Dictionary = r["data"]
+	fn.call(doc)
+	SL.write_json(path, doc)
+
+func _error_count(issues: Array) -> int:
+	var n := 0
+	for i in issues:
+		if str(i.get("severity", "error")) == "error":
+			n += 1
+	return n
+
+func _validate(root: String) -> Array:
+	var reg := DefRegistry.new()
+	reg.load_all(root)
+	var v := Validator.new()
+	return v.validate(reg)

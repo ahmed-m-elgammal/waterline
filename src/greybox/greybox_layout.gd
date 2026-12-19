@@ -1,0 +1,74 @@
+extends RefCounted
+## Rectangles from a projection. No state access, no registry access: it can only draw what it was handed,
+## which is how the greybox proves the firewall holds.
+
+static func _c(hex: String, fallback: Color) -> Color:
+	if hex == "":
+		return fallback
+	return Color.from_string(hex, fallback)
+
+static func panel(view: Dictionary, origin: Vector2, cell: float) -> Array:
+	var out: Array = []
+	var pal: Dictionary = view.get("palette", {})
+	var stone_dry := _c(str(pal.get("stone_dry", "")), Color(0.35, 0.33, 0.28))
+	var stone_wet := _c(str(pal.get("stone_wet", "")), Color(0.18, 0.23, 0.25))
+	var water_deep := _c(str(pal.get("water_deep", "")), Color(0.04, 0.12, 0.16))
+	var water_shallow := _c(str(pal.get("water_shallow", "")), Color(0.11, 0.29, 0.36))
+	var brass := _c(str(pal.get("brass", "")), Color(0.66, 0.51, 0.24))
+	var lamp := _c(str(pal.get("lamp", "")), Color(0.91, 0.77, 0.42))
+
+	var grid: Array = view.get("grid", [0, 0])
+	var w := int(grid[0])
+	var h := int(grid[1])
+	var blocked: Array = view.get("blocked", [])
+	var water := float(view.get("water", view.get("pressure", 0.0)))
+
+	for y in h:
+		for x in w:
+			var is_blocked := false
+			for b in blocked:
+				if int(b[0]) == x and int(b[1]) == y:
+					is_blocked = true
+			var rect := Rect2(origin + Vector2(float(x) * cell, float(y) * cell), Vector2(cell - 1.0, cell - 1.0))
+			out.append({"rect": rect, "color": stone_wet if is_blocked else stone_dry, "kind": "blocked" if is_blocked else "floor"})
+			if not is_blocked and water > 0.01:
+				var tint := water_deep.lerp(water_shallow, clampf(1.0 - water, 0.0, 1.0))
+				tint.a = clampf(0.25 + water * 0.55, 0.0, 0.9)
+				out.append({"rect": rect, "color": tint, "kind": "water"})
+
+	if view.get("layer", "") == "surface":
+		for g in view.get("gates", []):
+			var cellpos: Array = g.get("cell", [0, 0])
+			var base := origin + Vector2(float(cellpos[0]) * cell, float(cellpos[1]) * cell)
+			out.append({"rect": Rect2(base, Vector2(cell - 1.0, cell - 1.0)), "color": brass.darkened(0.35), "kind": "gate_frame"})
+			var opening := clampf(float(g.get("open", 0.0)), 0.0, 1.0)
+			if opening > 0.0:
+				out.append({"rect": Rect2(base + Vector2(0.0, (cell - 1.0) * (1.0 - opening)), Vector2(cell - 1.0, (cell - 1.0) * opening)), "color": brass, "kind": "gate_open"})
+		for s in view.get("shafts", []):
+			var sc: Array = s.get("cell", [0, 0])
+			var srect := Rect2(origin + Vector2(float(sc[0]) * cell + cell * 0.25, float(sc[1]) * cell + cell * 0.25), Vector2(cell * 0.5, cell * 0.5))
+			var scol := lamp if bool(s.get("loaded", false)) else brass.darkened(0.1)
+			out.append({"rect": srect, "color": scol, "kind": "shaft"})
+		var doors: Dictionary = view.get("doors", {})
+		var landing: Array = doors.get("landing", [])
+		if landing.size() == 2:
+			out.append({"rect": Rect2(origin + Vector2(float(landing[0]) * cell, float(landing[1]) * cell), Vector2(cell - 1.0, cell - 1.0)), "color": lamp.darkened(0.15), "kind": "landing"})
+	else:
+		for st in view.get("stations", []):
+			var stc: Array = st.get("cell", [0, 0])
+			var r := Rect2(origin + Vector2(float(stc[0]) * cell + cell * 0.15, float(stc[1]) * cell + cell * 0.15), Vector2(cell * 0.7, cell * 0.7))
+			var col := brass if bool(st.get("caught", false)) else Color(0.28, 0.28, 0.30)
+			out.append({"rect": r, "color": col, "kind": "station_taut" if bool(st.get("caught", false)) else "station_slack"})
+			if float(st.get("torque", 0.0)) > 0.0:
+				out.append({"rect": r.grow(-cell * 0.18), "color": lamp, "kind": "torque"})
+
+	var you: Dictionary = view.get("you", {})
+	if view.get("layer", "") == "surface":
+		var yc: Array = you.get("cell", [0, 0])
+		out.append({"rect": Rect2(origin + Vector2(float(yc[0]) * cell + cell * 0.3, float(yc[1]) * cell + cell * 0.3), Vector2(cell * 0.4, cell * 0.4)), "color": Color(0.95, 0.95, 0.9), "kind": "you"})
+	else:
+		for st in view.get("stations", []):
+			if str(st.get("id", "")) == str(you.get("station", "")):
+				var sc2: Array = st.get("cell", [0, 0])
+				out.append({"rect": Rect2(origin + Vector2(float(sc2[0]) * cell + cell * 0.35, float(sc2[1]) * cell + cell * 0.35), Vector2(cell * 0.3, cell * 0.3)), "color": Color(0.95, 0.95, 0.9), "kind": "you"})
+	return out

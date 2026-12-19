@@ -1,0 +1,133 @@
+extends RefCounted
+## The one authoritative state for one session. Both layers are projections of this.
+## Owns: water, gates, shafts, clutches, drives, brake, actors, repairs, wallets, inventory, events.
+## May read: nothing external. May write: only through its own methods (lanes must not poke `data` directly).
+## Public: the helpers below, snapshot(), hash().
+
+var data: Dictionary = {}
+
+func _init() -> void:
+	data = {
+		"tick": 0,
+		"session_id": "",
+		"pair_id": "",
+		"room": "",
+		"water": {},
+		"gates": {},
+		"shafts": {},
+		"clutches": {},
+		"drives": {},
+		"brake": {"held": false, "gate": "", "ticks_left": 0, "held_ticks": 0},
+		"actors": {
+			"surface": {"cell": [0, 0], "lift": "waiting"},
+			"under": {"station": "", "lift": "waiting", "lift_missed": false}
+		},
+		"selected_channel": {},
+		"repairs": {},
+		"wallets": {"pair": {}, "town": {}, "profile": {}},
+		"inventory": {},
+		"tool_charges": {},
+		"unlocked": [],
+		"meta": [],
+		"lanterns": [],
+		"events": [],
+		"rejected": []
+	}
+
+# --- water -------------------------------------------------------------------
+func water(room: String) -> float:
+	return float(data["water"].get(room, 1.0))
+
+func set_water(room: String, value: float) -> void:
+	data["water"][room] = clampf(value, 0.0, 1.0)
+
+func add_water(room: String, delta: float) -> void:
+	set_water(room, water(room) + delta)
+
+# --- machinery ---------------------------------------------------------------
+func gate(id: String) -> Dictionary:
+	return data["gates"].get(id, {})
+
+func add_gate_open(id: String, amount: float) -> void:
+	if not data["gates"].has(id):
+		return
+	var g: Dictionary = data["gates"][id]
+	var cap := float(g.get("max_open", 1.0))
+	g["open"] = clampf(float(g.get("open", 0.0)) + amount, 0.0, cap)
+
+func shaft(id: String) -> Dictionary:
+	return data["shafts"].get(id, {})
+
+func clutch(id: String) -> Dictionary:
+	return data["clutches"].get(id, {})
+
+func drive_at(station: String) -> Dictionary:
+	for id in data["drives"].keys():
+		if str(data["drives"][id].get("station", "")) == station:
+			return data["drives"][id]
+	return {}
+
+## A station can hold more than one clutch (one per channel it serves). Prefer the one that has
+## actually caught, because that is the one the wheel takes load from.
+func clutch_at(station: String) -> Dictionary:
+	var first: Dictionary = {}
+	for id in data["clutches"].keys():
+		var c: Dictionary = data["clutches"][id]
+		if str(c.get("station", "")) == station:
+			if first.is_empty():
+				first = c
+			if bool(c.get("caught", false)):
+				return c
+	return first
+
+# --- wallets / inventory -----------------------------------------------------
+func wallet(scope: String) -> Dictionary:
+	if not data["wallets"].has(scope):
+		data["wallets"][scope] = {}
+	return data["wallets"][scope]
+
+func balance(scope: String, currency: String) -> int:
+	return int(wallet(scope).get(currency, 0))
+
+func wallet_add(scope: String, currency: String, amount: int) -> void:
+	wallet(scope)[currency] = max(0, balance(scope, currency) + amount)
+
+func inventory_add(tool: String, amount: int = 1) -> void:
+	data["inventory"][tool] = int(data["inventory"].get(tool, 0)) + amount
+
+func inventory_take(tool: String, amount: int = 1) -> bool:
+	var have := int(data["inventory"].get(tool, 0))
+	if have < amount:
+		return false
+	data["inventory"][tool] = have - amount
+	return true
+
+func inventory_count(tool: String) -> int:
+	return int(data["inventory"].get(tool, 0))
+
+# --- repairs / lanterns / events --------------------------------------------
+func repair(id: String) -> Dictionary:
+	if not data["repairs"].has(id):
+		data["repairs"][id] = {"available": false, "committed": false, "inherited": false}
+	return data["repairs"][id]
+
+func add_lantern(room: String, node: String) -> void:
+	data["lanterns"].append({"room": room, "node": node, "tick": int(data["tick"])})
+
+func push_event(name: String, note: String = "", visible_to: Array = ["surface", "under"]) -> void:
+	data["events"].append({"tick": int(data["tick"]), "name": name, "note": note, "visible_to": visible_to})
+	if data["events"].size() > 200:
+		data["events"] = data["events"].slice(data["events"].size() - 200)
+
+func events_for(layer: String) -> Array:
+	var out: Array = []
+	for e in data["events"]:
+		if e["visible_to"].has(layer):
+			out.append(e)
+	return out
+
+func snapshot() -> Dictionary:
+	return data.duplicate(true)
+
+func hash() -> String:
+	return JSON.stringify(data, "", true).sha256_text()

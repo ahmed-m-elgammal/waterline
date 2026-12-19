@@ -1,0 +1,15 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {"id": "unlock.lamp_kit", "type": "unlock", "title": "Lamp kit",
+     "description": "A brass lamp that burns the damp off one landing. Surface or under.",
+     "costs": [{"currency": "salvage", "amount": 20}],
+     "grants": [{"op": "tool.grant", "tool": "tool.brass_lamp", "amount": 1}],
+     "art_ref": "art.lantern"},
+    {"id": "unlock.winch_bay", "type": "unlock", "title": "Winch bay",
+     "description": "Opens the under-side winch bay and issues a drag hook.",
+     "costs": [{"currency": "chit", "amount": 40}],
+     "grants": [{"op": "tool.grant", "tool": "tool.drag_hook", "amount": 1}],
+     "art_ref": "art.drive_wheel"}
+  ]
+}
