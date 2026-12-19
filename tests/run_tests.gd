@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 355
+const EXPECTED_CHECKS := 362
 
 var passed := 0
 var failed := 0
@@ -89,6 +89,7 @@ func _initialize() -> void:
 	_t_the_record_knows_whether_they_rode()
 	_t_the_gate_approach_fits_the_grip()
 	_t_the_cage_waits_for_the_other_side_where_it_matters()
+	_t_no_way_out_while_the_other_side_is_out()
 	_t_the_weight_says_when_it_is_spent()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
@@ -1188,6 +1189,41 @@ func _t_the_cage_waits_for_the_other_side_where_it_matters() -> void:
 		guard += 1
 	var rode: Dictionary = wsim.submit({"verb": "walk", "actor": "under", "to": exit})
 	check(bool(rode.get("ok", false)), "and once they are across, the cage rises", str(rode.get("reason", "")))
+
+## THE STAIRS ARE THE SAME DOOR. The cage was gated and the stairs were not, so in long_weir a diver who
+## missed the lift climbed out and left the surface on the near side of a span nobody could hold: the gate
+## did not stop the ascent, it only stopped one way of making it. The room asks one question of every exit,
+## and this proves the question is asked at both. In a room where the surface can reach the landing unaided
+## nothing changes, because there the diver leaving first is fine.
+func _t_no_way_out_while_the_other_side_is_out() -> void:
+	print("[no way out while the other side is out]")
+	var reg := _reg()
+	for room_id in ["room.long_weir", "room.shaft_nine"]:
+		var room: Dictionary = reg.get_def(room_id)
+		var behind := CrossingWindow.landing_behind_the_span(room)
+		var sim := WorldSim.new(reg, null, null)
+		sim.start_session(room_id, "pair.exit", "sess.exit")
+		var crossing: Dictionary = room["crossing"]
+		var brake := str(crossing["under_brake_station"])
+		var exit := str(crossing["under_lift_exit_station"])
+		sim.submit({"verb": "walk", "actor": "under", "to": brake})
+		_arrive(sim, "under")
+		# Let the cage come and go without them, so the only way out left is the stairs.
+		var guard := 0
+		while str(sim.state.actor("under")["lift"]) != "missed" and guard < 900:
+			sim.step(1)
+			guard += 1
+		check(str(sim.state.actor("under")["lift"]) == "missed", "%s: the cage goes up without the diver, so the stairs are the only way out" % room_id)
+		var landing: Array = (room.get("doors", {}) as Dictionary).get("landing", [])
+		var scell: Array = sim.state.actor("surface")["cell"]
+		var surface_out: bool = not (scell.size() == 2 and landing.size() == 2 and int(scell[0]) == int(landing[0]) and int(scell[1]) == int(landing[1]))
+		check(surface_out, "%s: the surface is still on the near side" % room_id)
+		var climb: Dictionary = sim.submit({"verb": "walk", "actor": "under", "to": exit})
+		if behind:
+			check(not bool(climb.get("ok", false)), "%s: the diver cannot climb out while the surface is out" % room_id, str(climb.get("detail", "")))
+			check(str(climb.get("reason", "")).contains("cannot leave yet"), "%s: and the refusal is about leaving, not about the cage" % room_id, str(climb.get("reason", "")))
+		else:
+			check(bool(climb.get("ok", false)), "%s: where the surface can reach the landing unaided, the stairs stay open" % room_id, str(climb.get("reason", "")))
 
 ## The weight's own condition. A dropped weight whose catch has let go is spent, and the shaft is the
 ## thing that knows it. Without this the surface cannot tell "I have not dropped it yet" from "I dropped it

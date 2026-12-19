@@ -688,21 +688,21 @@ func _walk_under(dest: String) -> Dictionary:
 	if here != brake_station:
 		return _reject("walk", "under", "the way up starts at %s" % brake_station)
 	if lift == "available":
-		# THE CAGE WILL NOT RISE WHILE THE OTHER SIDE IS STILL OUT. Riding up is one-way in a held room,
-		# and in a room whose landing is only reachable across the span that deadlocks the pair: the span
-		# needs the brake, the brake needs a diver at it, and the only diver is at the top. So the lift
-		# refuses, in the room's own words, and the gate is the other side's position rather than the
-		# clock: in a room where the surface can cross unaided they are already at the landing and the
-		# diver rides first without a word.
-		var landing_cell: Array = (_room_def().get("doors", {}) as Dictionary).get("landing", [])
-		var surface_cell: Array = state.actor("surface").get("cell", [])
-		if CrossingWindow.landing_behind_the_span(_room_def()) and not landing_cell.is_empty() and not _same_cell(surface_cell, landing_cell):
-			return _reject("walk", "under", "the cage will not rise while the other side is still out: they have not reached the landing")
+		var refuse_ride := _exit_refusal()
+		if not refuse_ride.is_empty():
+			return _reject("walk", "under", refuse_ride)
 		state.set_actor("under", {"lift": "riding"})
 		_begin_walk("under", [{"cell": _station_cell(exit), "station": exit}])
 		return _ok("walk", "under", "you step into the lift")
 	if lift != "missed":
 		return _reject("walk", "under", "the lift isn't ready")
+	# THE STAIRS ARE THE SAME DOOR. Gating the cage alone left the way out open: a diver who had missed
+	# the lift climbed out, and the surface was left on the near side of a span nobody could hold. The
+	# question a room asks is not "may the cage rise", it is "may this player leave", and it is the same
+	# question at the top of the stairs.
+	var refuse_climb := _exit_refusal()
+	if not refuse_climb.is_empty():
+		return _reject("walk", "under", refuse_climb)
 	var stairs: Array = (crossing.get("under_lift_detour_stations", []) as Array).duplicate()
 	stairs.push_back(exit)
 	var steps: Array = []
@@ -713,6 +713,25 @@ func _walk_under(dest: String) -> Dictionary:
 		from = _station_cell(str(stop))
 	_begin_walk("under", steps)
 	return _ok("walk", "under", "you start up the stairs")
+
+## MAY THIS PLAYER LEAVE? One answer for every way out of the room.
+##
+## In a room whose landing is only reachable across the span, leaving is one-way and it deadlocks the pair:
+## the span needs the brake, the brake needs a diver at it, and the only diver is at the top. So no exit
+## opens for either player until both are across. The gate is the other side's position and not the clock,
+## and in a room where the surface can reach the landing unaided there is no gate at all: the surface is
+## already there and the diver leaves first without a word.
+##
+## Returns the refusal, or "" when the way out is open.
+func _exit_refusal() -> String:
+	if not CrossingWindow.landing_behind_the_span(_room_def()):
+		return ""
+	var landing: Array = (_room_def().get("doors", {}) as Dictionary).get("landing", [])
+	if landing.is_empty():
+		return ""
+	if _same_cell(state.actor("surface").get("cell", []), landing):
+		return ""
+	return "you cannot leave yet: the other side is still out"
 
 func _advance_walk(actor: String) -> void:
 	var you: Dictionary = state.actor(actor)
