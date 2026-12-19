@@ -45,6 +45,8 @@ tests/                headless suite; lane-owned tests are discovered automatica
 docs/                 MODULE_CONTRACT.md (the boundary), DATA_SCHEMA.md (how to add content)
 ```
 
+Changes start from the [lane briefs](docs/LANES.md) and [skill index](skills/README.md).
+
 ## The five invariants
 
 1. One `WorldState` per session. Both screens are projections of it; the projection decides what
