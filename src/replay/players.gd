@@ -661,7 +661,11 @@ class Under extends RefCounted:
 				# Let go the moment a cage is at hand, not only when one is coming: a cage that arrives
 				# while the hands are on the brake goes up without them, and waiting for the hold to
 				# expire is how a player who meant to ride ends up on the stairs every time.
-				if (cage == "swaying" or cage == "open") and bool(p.get("release_for_cage", true)):
+				# Not while there is still work to do: a pair who let go of the brake to catch a cage
+				# before the room is finished are choosing the ride over the crossing, and the other
+				# side is left on a span that just closed under them. The hold is for the room first;
+				# the cage is for afterwards.
+				if (cage == "swaying" or cage == "open") and bool(p.get("release_for_cage", true)) and bool(done):
 					_submit(loop, {"verb": "release_brake"})
 					return true
 				return true

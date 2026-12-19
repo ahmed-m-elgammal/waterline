@@ -168,6 +168,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var lifts_late := 0
 	var lifts_boarded := 0
 	var open_at_brake := 0
+	var brake_ticks := 0
+	var brake_ticks_surface_idle := 0
 	var actions_at_last_lift := 0
 	# What is still standing when the surface reaches the landing. This is the number that says whether
 	# the climb costs: repairs committed and every gate's opening at the tick the surface stops there.
@@ -228,6 +230,11 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 				landing_snapshot = {"tick": tick, "repairs_committed": done, "gates": gates_now,
 					"water": float(loop.sim.state.water(room)),
 					"repairs_total": reg.for_room("repair", room).size()}
+		if bool(loop.sim.state.brake().get("held", false)):
+			brake_ticks += 1
+			var svb: Dictionary = loop.view("surface")
+			if not bool(svb.get("you", {}).get("walking", false)):
+				brake_ticks_surface_idle += 1
 		var uvz: Dictionary = loop.view("under")
 		var cage_z := str(uvz.get("you", {}).get("cage", ""))
 		cage_states[cage_z] = true
@@ -332,6 +339,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"under_actions": under.actions,
 		"rejects": surface.rejects + under.rejects,
 		"rejected_tail": (st.data["rejected"] as Array).slice(maxi(0, (st.data["rejected"] as Array).size() - 6)),
+		"rejected_all": (st.data["rejected"] as Array).duplicate(true),
 		"tide": tide,
 		"window_ticks": window_ticks,
 		"events": (st.data["events"] as Array).duplicate(true),
@@ -347,6 +355,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"lifts_late": lifts_late,
 		"lifts_boarded": lifts_boarded,
 		"open_at_brake": open_at_brake,
+		"brake_ticks": brake_ticks,
+		"brake_ticks_surface_idle": brake_ticks_surface_idle,
 		"harness_fault": harness_fault,
 		"under_verbs": under.verb_counts.duplicate(),
 		"exit_walk_tick": under.exit_walk_tick,
