@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 96
+const CHECKS := 94
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -333,22 +333,21 @@ func _t_letting_go_early_is_not_a_stay(h, reg, stayed: Dictionary) -> void:
 	h.check(not bool(early["facts"]["someone_stayed_past_the_crossing"]), "a hold given up before the crossing is not a stay")
 	h.check(str(early.get("ending", "")) != "ending.stayed", "and the ending it earned is withdrawn", str(early.get("ending", "")))
 
-## The ending the game was missing. One of them lets go while the other is still out on the span, the
-## span shuts, and the one on it is put back and has to walk round. The plain crossing would say nobody
-## held anything past the moment it was needed, which is true and is the wrong thing to tell two people
-## when one of them is standing on the wrong side of a gap. The copy says what happened, never why, and
-## never who: the record does not know either, so the ending does not pretend to.
+## THE ENDING THIS TEST USED TO PLAY IS NOW UNREACHABLE, and that is the ruling rather than a gap.
+## ending.span_closed needed a span that shut under a body: one player lets go while the other is out on
+## the bridge, the bridge drops, and the one on it is put back and has to walk round. The brake cannot be
+## released while the span is weighted, so a bridge no longer falls out from under a player, and no run can
+## earn this ending. The copy is still in data/endings/endings.json and the endings lane decides whether to
+## re-author it against a rule that can happen or drop it; what this asserts is that play can no longer
+## make it, which is the fact the suite should hold on to.
 func _t_the_span_closed_under_somebody(h, reg) -> void:
 	print("[the span closed under somebody]")
 	var played := _play(reg, {"hold": 4, "span": true, "span_path": ["8,0", "10,0"], "finish": true})
 	var sim: Variant = played["sim"]
-	h.check(sim.state.span_forced(), "the record knows the span was shut under somebody rather than walked off", str(sim.state.span_cleared_tick()))
+	h.check(not sim.state.span_forced(), "the bridge does not shut under somebody any more", str(sim.state.span_cleared_tick()))
 	var rec := Ending.record(sim.state, reg)
-	h.check(str(rec.get("ending", "")) == "ending.span_closed", "a span that shut under somebody is its own ending", str(rec.get("ending", "")))
-	h.check(bool(rec["facts"]["the_span_closed_under_somebody"]) and bool(rec["facts"]["finished"]), "and the record shows both the crossing and the shut span")
-	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "nobody stayed, so it is not the stay")
-	var text := " ".join(rec["lines"]).to_lower()
-	h.check(not text.contains("you let") and not text.contains("gave up") and not text.contains("fault"), "the copy does not blame whoever let go", text)
+	h.check(str(rec.get("ending", "")) != "ending.span_closed", "and no run can earn the ending that needed it", str(rec.get("ending", "")))
+	h.check(not bool(rec["facts"]["the_span_closed_under_somebody"]), "the fact is false, not merely unused")
 
 ## Nine endings is a set, so it has to behave like one: every whole record earns exactly one, and the
 ## only overlaps are the two that are deliberate. The town's scale outranks the room's, so the last
@@ -407,13 +406,15 @@ func _t_a_hold_the_cage_carried(h, reg) -> void:
 ## promised, not what was asked, but when the hand actually came off.
 func _t_breaking_the_promise(h, reg) -> void:
 	print("[the promise can be broken, and the record stamps when]")
-	var played := _play(reg, {"hold": 30, "span": true, "span_path": ["8,0"], "stop": true, "finish": false, "cage_away": false, "release_after": 3})
+	# The promise is broken with nobody on the bridge, which is the only time the hand may come off. The
+	# case where somebody is on it is refused outright and proved in run_tests.
+	var played := _play(reg, {"hold": 30, "span": true, "span_path": [], "stop": true, "finish": false, "cage_away": false, "release_after": 3})
 	var sim: Variant = played["sim"]
 	var row := _hold_row({"account": Ending.account(sim.state)})
 	h.check(not row.is_empty() and int(row["held"].get("ended_at", -1)) > int(row["held"]["asked_until"]) - 30, "the record stamps the tick the promise was broken", str(row.get("held", {})))
 	h.check(int(row["held"].get("ended_at", -1)) == int(played["hold_tick"]) + 3, "and it is the tick the hand came off, not the tick it had asked for", str(row.get("held", {})))
 	h.check(int(row["held"].get("committed_until", 0)) > int(row["held"].get("ended_at", 0)), "and the commitment they broke is still in the record beside it", str(row.get("held", {})))
-	h.check(sim.state.span_forced(), "and the span shut under the surface, because that is what breaking it does")
+	h.check(not sim.state.span_forced(), "and no span shut under anybody, because nobody was on it when the hand came off")
 
 ## The rider and the holder had different crossings, so they get different accounts. The rider waited
 ## for the cage, took it, and left; the other one came the rest of the way on foot. The ending says

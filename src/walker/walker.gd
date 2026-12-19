@@ -156,10 +156,13 @@ class Player extends RefCounted:
 					learned.erase("loaded_since|" + sid0)
 			_check_drops()
 		if layer == "under":
+			# THE FOUR STATES, by their names. The player read the old two-state words and both are gone:
+			# "loaded" is weighted and "clear" is cleared, so a diver holding for a partner never saw the
+			# crossing finish and held until it gave up on its own patience.
 			var sp0 := str(view.get("span", "no span"))
-			if sp0 == "loaded":
+			if sp0 == "weighted":
 				learned["saw_load"] = true
-			elif sp0 == "clear" and bool(learned.get("saw_load", false)):
+			elif sp0 == "cleared" and bool(learned.get("saw_load", false)):
 				learned["crossed"] = true
 			_feel_the_cage()
 			# "That sluice is already open" is about the catch that was holding when it was said. A
@@ -782,7 +785,7 @@ class Player extends RefCounted:
 			"hold":
 				# One hold, ended by the cue. The duration handed to the verb is only the patience: the
 				# hold is released the moment the span reads clear, and abandoned if it never does.
-				if str(view.get("span", "no span")) == "clear":
+				if str(view.get("span", "no span")) == "cleared":
 					goal = {}
 					return {"verb": "release_brake"}
 				if not bool(view.get("brake", {}).get("held", false)):

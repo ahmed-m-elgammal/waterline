@@ -254,14 +254,20 @@ static func _span_state(state, room_def: Dictionary) -> String:
 		return "no span"
 	if _on_the_span(state, cells):
 		return "weighted"
-	var brake: Dictionary = state.brake()
-	var cleared_at := int(state.span_cleared_tick())
-	# Cleared belongs to the hold that produced it. A crossing stamped before this hold began is an
-	# earlier crossing, and reading it as this one's would tell the under player to let go of a brake
-	# that has not carried anybody yet: in the greybox, at tick 152, the field said "cleared" while the
-	# surface was walking out to a span the brake was holding for the first time.
-	if cleared_at >= 0 and (not bool(brake.get("held", false)) or cleared_at > int(brake.get("since", -1))):
+	# CLEARED MEANS THE SURFACE REACHED THE LANDING. It used to fire on the first moment a body stopped
+	# standing on a crossing cell, which counted being pushed back by an expiring hold as a crossing: the
+	# field said "the crossing is done" with the surface standing exactly where it started, and the diver
+	# went and stood at a door that would not open. A stamp from the past plus a body on the landing is the
+	# crossing; a stamp alone is only the fact that somebody once stood on the span.
+	var landing: Array = (room_def.get("doors", {}) as Dictionary).get("landing", [])
+	var here: Array = state.actor("surface").get("cell", [])
+	# A clear that was forced is not a crossing at all: it is a body put back off a span that shut under
+	# it. span_forced() is the record's own distinction and this reads it, so a stamp from a push-back can
+	# never become "cleared" even if the surface later stands on the landing for another reason.
+	if int(state.span_cleared_tick()) >= 0 and not state.span_forced() and landing.size() == 2 and here.size() == 2 \
+			and int(here[0]) == int(landing[0]) and int(here[1]) == int(landing[1]):
 		return "cleared"
+	var brake: Dictionary = state.brake()
 	if bool(brake.get("held", false)):
 		return "open"
 	return "shut"
