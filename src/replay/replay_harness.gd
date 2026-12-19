@@ -12,6 +12,7 @@ const Session := preload("res://src/net/session.gd")
 const TownStore := preload("res://src/meta/town_store.gd")
 const Players := preload("res://src/replay/players.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
+const Ending := preload("res://src/ending/ending.gd")
 
 const USER_ROOT := "user://replay"
 
@@ -337,6 +338,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"timeline": timeline,
 		"cage_states": cage_states.keys(),
 		"lift_log": lift_log,
+		"ending": Ending.record(loop.sim.state, reg),
 		"landing_tick": landing_tick,
 		"landing_snapshot": landing_snapshot,
 		"holds_overlapping_arrival": holds_overlapping,

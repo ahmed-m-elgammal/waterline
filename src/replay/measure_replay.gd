@@ -198,6 +198,7 @@ func _run_close_rate(h, args: Dictionary) -> void:
 		var holding := 0
 		var standing := 0
 		var standing_total := 0
+		var endings := {}
 		var open_at_brake := 0
 		var gates_open := 0
 		var gates_all := 0
@@ -234,6 +235,10 @@ func _run_close_rate(h, args: Dictionary) -> void:
 						holding += 1
 					elif where == brake_st or kinds.get(where, "") == "drive_bay":
 						at_bay += 1
+			var endrec: Dictionary = rec.get("ending", {})
+			if not endrec.is_empty():
+				var eid := str(endrec.get("ending", ""))
+				endings[eid] = int(endings.get(eid, 0)) + 1
 			open_at_brake += int(rec.get("open_at_brake", 0))
 			var snap: Dictionary = rec.get("landing_snapshot", {})
 			if not snap.is_empty():
@@ -250,7 +255,7 @@ func _run_close_rate(h, args: Dictionary) -> void:
 		lines.append("%-20s %-10s %-6s %-6s %-6s %-8s %-8s %-7s %s" % [str(rid).replace("room.", ""),
 			("%d/%d" % [done, seeds]), ("%d" % avg) if done > 0 else ("longer than %d" % clock),
 			str(cages), str(rode), str(missed), str(at_bay), ("%d/%d" % [holding, open_at_brake]),
-			(("%d of %d repairs, %d of %d gates still walkable (min %.2f)" % [standing, standing_total, gates_open, gates_all, gates_min]) if standing_total > 0 else "no landing reached")])
+			(("%d of %d repairs, %d of %d gates still walkable (min %.2f)" % [standing, standing_total, gates_open, gates_all, gates_min]) if standing_total > 0 else "no landing reached") + (" | endings %s" % str(endings) if not endings.is_empty() else "")])
 	print("\n".join(lines))
 
 ## What the stairs cost: a pair that takes them at every lift, against the session clock. The target
