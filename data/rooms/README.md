@@ -72,7 +72,14 @@ Rules the validator and the lane test hold:
   place a player learns who should have tried, so keep the two layers' checkpoints on places a
   player can see;
 - **a lantern wants every checkpoint of the room banked.** With a ladder, "the work isn't finished
-  yet" means all three. Any staging path that hangs a lantern has to bank the ladder first.
+  yet" means all three, and that is deliberate: a room that reads done with its middle checkpoint
+  unbanked is the illegible finish this game spent a night removing, and the middle checkpoint is the
+  one that requires the handoff. The rule is load-bearing in four staging paths that all hang a
+  lantern, `src/greybox/scenario.gd`, `tests/run_tests.gd`, `tests/lane_endings.gd` and the replay
+  players, each of which banks the ladder before the lantern. Relaxing the rule to "the finishing
+  checkpoint only" is one line in the sim and would make the handoff optional, so it is a design
+  decision and not a fix; if it is ever taken, those four paths keep working and the game gets
+  quieter.
 
 ## The rule a room must pass: no cycles
 
