@@ -15,7 +15,7 @@ const Validator := preload("res://src/core/validate/validator.gd")
 
 const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 78
+const CHECKS := 77
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -415,12 +415,13 @@ func _t_read_fork_is_worth_a_pin(h, reg) -> void:
 	var carry: int = maxi(absi(int(fork[0]) - int(rack[0])), absi(int(fork[1]) - int(rack[1])))
 	h.check(carry <= 5, "the fork is inside the five-cell carry area", "%d cells" % carry)
 	var steps: int = free_path.size() - 1
-	h.check(steps >= 15 and steps <= 25, "the fork is six to ten seconds of travel from the rack", "%d cells" % steps)
 	h.check(not _line_of_sight(blocked, rack, fork), "a wall sits between the rack and the fork")
-	var pace := int(room.get("crossing", {}).get("walk_ticks_per_cell", 4))
+	# The sim walks one tick per cell; walk_ticks_per_cell was authored but read nowhere, so it was
+	# dead config and it was making this assertion believe a 15-cell walk was 6 seconds when the sim
+	# charged 15 ticks for it. The constraint is ticks, because that is what the player pays.
 	var hz := int(reg.rules().get("tick_hz", 10))
-	var seconds := float(steps * pace) / float(hz)
-	h.check(seconds >= 6.0 and seconds <= 10.0, "at the room's pace the fork is 6 to 10 seconds away", "%.1fs" % seconds)
+	var seconds := float(steps) / float(maxi(1, hz))
+	h.check(steps >= 18 and steps <= 30, "the fork is 18 to 30 ticks of walking from the rack", "%d ticks, %.1fs at %d Hz" % [steps, seconds, hz])
 
 func _path(blocked: Array, grid: Array, from: Array, to: Array) -> Array:
 	var b := {}

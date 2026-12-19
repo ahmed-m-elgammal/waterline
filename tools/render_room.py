@@ -75,6 +75,7 @@ def main(rid, out):
     R = room_defs(rid)
     gates = related(rid, "gate")
     shafts = related(rid, "shaft")
+    fixtures = related(rid, "fixture")
 
     S, PAD, TOP = 36, 28, 64
     sw, sh = f["surface_grid"]
@@ -87,7 +88,7 @@ def main(rid, out):
     legend = [("wall", (52, 58, 64)), ("floor", (78, 86, 92)), ("gate", (168, 120, 40)),
               ("span (brake held)", (36, 86, 120)), ("shaft mouth", (86, 170, 110)),
               ("entry", (240, 240, 240)), ("landing", (232, 196, 106)),
-              ("brake station", (200, 90, 70)), ("lift exit", (232, 196, 106))]
+              ("brake station", (200, 90, 70)), ("lift exit", (232, 196, 106)), ("fixture", (200, 200, 140))]
     note = "lift window %d ticks, from the room facts file, not from this script" % f["lift_window_ticks"]
 
     probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
@@ -124,6 +125,13 @@ def main(rid, out):
             if t in sc:
                 dr.ellipse((b[0] + 7, b[1] + 7, b[2] - 7, b[3] - 7), fill=(86, 170, 110))
                 dr.text((b[0] + 11, b[1] + 10), "s%d" % sc[t]["channel"], font=f_md, fill=(10, 25, 15))
+    for fx in fixtures:
+        if str(fx.get("layer", "")) != "surface":
+            continue
+        c = fx["cell"]
+        b = box(c[0], c[1], oy)
+        dr.rectangle((b[0] + 4, b[1] + 4, b[2] - 4, b[3] - 4), outline=(200, 200, 140), width=2)
+        dr.text((b[0] + 2, b[1] + 13), str(fx.get("label", "")).split(" ")[0][:7], font=f_sm, fill=(220, 220, 160))
     for name, cc, col in (("in", R["doors"]["surface_entry"], (240, 240, 240)),
                           ("out", R["doors"]["landing"], (232, 196, 106))):
         b = box(cc[0], cc[1], oy)
@@ -166,11 +174,20 @@ def main(rid, out):
         if path:
             dr.line([(PAD + c[0] * S + S // 2, oy2 + c[1] * S + S // 2) for c in path],
                     fill=(232, 196, 106), width=3)
+            # The walk costs one tick a cell in the sim; the window is derived at the slowest pace a
+            # deliberate player is given, which is a different number and lives in the rules. Stating
+            # the walk in ticks here would be the stale-number bug again, so it is stated in cells.
             dr.text((PAD, oy2 + uh * S + 10),
-                    "brake to lift: %d cells, %d ticks at %d a cell, window %d" % (
-                        f["brake_to_exit_cells"], f["brake_to_exit_cells"] * ticks["slowest_ticks_per_action"],
-                        ticks["slowest_ticks_per_action"], f["lift_window_ticks"]),
+                    "brake to lift: %d cells; lift window %d ticks (derived: %d cells x %d ticks a deliberate action x 1.5)" % (
+                        f["brake_to_exit_cells"], f["lift_window_ticks"], f["brake_to_exit_cells"],
+                        ticks["slowest_ticks_per_action"]),
                     font=f_md, fill=(232, 196, 106))
+    for fx in fixtures:
+        if str(fx.get("layer", "")) != "under":
+            continue
+        c = fx["cell"]
+        b = box(c[0], c[1], oy2)
+        dr.rectangle((b[0] + 4, b[1] + 4, b[2] - 4, b[3] - 4), outline=(200, 200, 140), width=2)
     for sid, st in stations.items():
         c = st["cell"]
         b = box(c[0], c[1], oy2)
