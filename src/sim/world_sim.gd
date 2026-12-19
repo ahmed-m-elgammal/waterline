@@ -13,11 +13,14 @@ const EffectRunner := preload("res://src/core/effects/effect_runner.gd")
 const Economy := preload("res://src/econ/economy.gd")
 
 var reg
-var state
+var state: WorldState
 var rules: Dictionary = {}
 var room_id: String = ""
 var ctx: Dictionary = {}
 var last_reject: String = ""
+var crossing: Dictionary = {}
+
+const WALK_NEIGHBORS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
 func _init(registry, town_store = null, profile_store = null) -> void:
 	reg = registry
@@ -27,27 +30,33 @@ func _init(registry, town_store = null, profile_store = null) -> void:
 func start_session(room: String, pair_id: String, session_id: String) -> void:
 	room_id = room
 	state = WorldState.new()
-	state.data["room"] = room
-	state.data["pair_id"] = pair_id
-	state.data["session_id"] = session_id
-	var room_def: Dictionary = reg.get_def(room)
+	state.initialize_session(room, pair_id, session_id)
+	last_reject = ""
+	crossing = {}
+	var room_def := _room_def()
 	if room_def.is_empty():
 		last_reject = "unknown room '%s'" % room
 		return
+	var authored_crossing: Dictionary = room_def.get("crossing", {})
+	if bool(authored_crossing.get("physical", false)):
+		crossing = authored_crossing
+	state.set_crossing_cells(authored_crossing.get("surface_cells", []), not crossing.is_empty())
 	var doors: Dictionary = room_def.get("doors", {})
-	state.data["actors"]["surface"]["cell"] = (doors.get("surface_entry", [0, 0]) as Array).duplicate()
+	var entry: Array = doors.get("surface_entry", [0, 0])
+	state.set_actor("surface", {"cell": entry.duplicate(), "stable_cell": entry.duplicate()})
 	var stations: Array = room_def.get("layers", {}).get("under", {}).get("stations", [])
-	if not stations.is_empty():
-		state.data["actors"]["under"]["station"] = str(stations[0].get("id", ""))
+	if crossing.is_empty() and not stations.is_empty():
+		state.set_actor("under", {"station": str(stations[0].get("id", ""))})
+	else:
+		state.set_actor("under", {"cell": (doors.get("under_entry", [0, 0]) as Array).duplicate()})
 
 	var w := float(rules.get("water", {}).get("initial", 1.0))
 	if ctx.get("town") != null:
 		w = maxf(0.05, w - 0.35 * float(ctx["town"].committed_in_room(room).size()))
 	state.set_water(room, w)
-	state.data["selected_channel"][room] = -1
 
 	for g in reg.for_room("gate", room):
-		state.data["gates"][str(g["id"])] = {
+		state.set_fitting("gates", str(g["id"]), {
 			"open": 0.0,
 			"max_open": float(g.get("max_open", 1.0)),
 			"channel": int(g.get("channel", 0)),
@@ -56,9 +65,9 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 			"walk_open_at": float(g.get("walk_open_at", 0.0)),
 			"surface_cell": g.get("surface_cell", [0, 0]).duplicate(),
 			"station": str(g.get("under_station", ""))
-		}
+		})
 	for s in reg.for_room("shaft", room):
-		state.data["shafts"][str(s["id"])] = {
+		state.set_fitting("shafts", str(s["id"]), {
 			"channel": int(s.get("channel", 0)),
 			"surface_cell": s.get("surface_cell", [0, 0]).duplicate(),
 			"station": str(s.get("under_station", "")),
@@ -66,140 +75,143 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 			"travel_left": 0,
 			"loaded": false,
 			"landed": false
-		}
+		})
 	for c in reg.for_room("clutch", room):
-		state.data["clutches"][str(c["id"])] = {
+		state.set_fitting("clutches", str(c["id"]), {
 			"channel": int(c.get("channel", 0)),
 			"station": str(c.get("under_station", "")),
 			"grip_ticks": int(c.get("grip_ticks", int(rules.get("clutch", {}).get("default_grip_ticks", 400)))),
 			"grip_left": 0,
 			"caught": false
-		}
+		})
 	for d in reg.for_room("drive", room):
-		state.data["drives"][str(d["id"])] = {
+		state.set_fitting("drives", str(d["id"]), {
 			"station": str(d.get("under_station", "")),
 			"torque": 0.0,
 			"torque_per_turn": float(d.get("torque_per_turn", float(rules.get("drive", {}).get("default_torque_per_turn", 0.25)))),
 			"decay": float(d.get("torque_decay", 0.05)),
 			"max_torque": float(d.get("max_torque", 1.0))
-		}
+		})
 	# Persistent wallets are seeded into the session, then written back through EffectRunner.
 	if ctx.get("town") != null:
 		for cur in ctx["town"].wallet().keys():
-			state.data["wallets"]["town"][str(cur)] = int(ctx["town"].wallet()[cur])
+			state.wallet_add("town", str(cur), int(ctx["town"].wallet()[cur]))
 	if ctx.get("profile") != null:
 		for cur in ctx["profile"].wallet().keys():
-			state.data["wallets"]["profile"][str(cur)] = int(ctx["profile"].wallet()[cur])
+			state.wallet_add("profile", str(cur), int(ctx["profile"].wallet()[cur]))
 	for r in reg.for_room("repair", room):
-		var rec: Dictionary = state.repair(str(r["id"]))
+		var rid := str(r["id"])
+		state.repair(rid)
 		if ctx.get("town") != null and ctx["town"].has_repair(str(r["id"])):
-			rec["committed"] = true
-			rec["inherited"] = true
+			state.set_repair(rid, {"committed": true, "inherited": true})
 	if ctx.get("town") != null:
-		for l in ctx["town"].lanterns_in_room(room):
-			var rec: Dictionary = l
-			if str(rec.get("node", "")) != _landing_node():
-				continue  # a row from an older canonical set is ignored, never rendered
-			state.data["lanterns"].append({"room": str(rec.get("room", "")), "node": str(rec.get("node", ""))})
+		var landing_node := _landing_node()
+		for lantern in ctx["town"].lanterns_in_room(room):
+			if str(lantern["node"]) == landing_node:
+				state.add_lantern(room, landing_node)
 		ctx["town"].bump_pairs()
-	var crossing: Dictionary = room_def.get("crossing", {})
-	if not crossing.is_empty():
-		for cell in crossing.get("surface_cells", []):
-			state.data["crossing_cells"].append((cell as Array).duplicate())
-	state.push_event("session.started", "pair %s enters %s" % [pair_id, room])
+	state.push_event("session.started", "the room opens")
 
 # --- tick --------------------------------------------------------------------
 func step(ticks: int = 1) -> void:
+	if state == null:
+		return
 	for _i in ticks:
 		_tick()
 
 func _tick() -> void:
-	state.data["tick"] = int(state.data["tick"]) + 1
+	state.advance_tick()
 	_advance_shafts()
 	_resolve_clutches()
 	_transmit_torque()
-	_apply_brake()
+	if crossing.is_empty():
+		_apply_legacy_brake()
 	_drain()
 	_check_repairs()
+	if not crossing.is_empty():
+		_advance_lift()
+		_advance_walk("surface")
+		_advance_walk("under")
+		if bool(state.brake().get("held", false)) and state.tick() >= int(state.brake()["release_tick"]):
+			state.set_brake({"held": false})
+			if state.is_crossing_cell(state.actor("surface")["cell"]):
+				_interrupt_surface_walk()
 
 func _advance_shafts() -> void:
-	for sid in state.data["shafts"].keys():
-		var s: Dictionary = state.data["shafts"][sid]
-		if not bool(s.get("loaded", false)):
+	for sid in state.fittings("shafts").keys():
+		var s := state.shaft(sid)
+		if not bool(s["loaded"]):
 			continue
-		s["travel_left"] = int(s["travel_left"]) - 1
-		if int(s["travel_left"]) <= 0:
-			s["loaded"] = false
-			s["landed"] = true
-			state.data["selected_channel"][room_id] = int(s["channel"])
-			state.push_event("channel.selected", "the plumb landed and pulled channel %d" % int(s["channel"]), ["surface"])
+		var left := int(s["travel_left"]) - 1
+		if left > 0:
+			state.set_fitting("shafts", sid, {"travel_left": left})
+			continue
+		state.set_fitting("shafts", sid, {"travel_left": 0, "loaded": false, "landed": true})
+		state.select_channel(room_id, int(s["channel"]))
+		state.push_event("channel.selected", "the plumb landed and pulled channel %d" % int(s["channel"]), ["surface"])
 
 func _resolve_clutches() -> void:
-	var sel := int(state.data["selected_channel"].get(room_id, -1))
-	for cid in state.data["clutches"].keys():
-		var c: Dictionary = state.data["clutches"][cid]
-		var is_this_channel := sel >= 0 and int(c["channel"]) == sel
-		if is_this_channel:
-			if not bool(c.get("caught", false)):
-				c["caught"] = true
-				c["grip_left"] = int(c["grip_ticks"])
+	var sel := state.selected_channel(room_id)
+	var selection_tick := state.selection_tick()
+	for cid in state.fittings("clutches").keys():
+		var c := state.clutch(cid)
+		if sel >= 0 and int(c["channel"]) == sel:
+			if int(c.get("selection_tick", -1)) != selection_tick:
+				state.set_fitting("clutches", cid, {"caught": true, "grip_left": int(c["grip_ticks"]), "selection_tick": selection_tick})
 				state.push_event("clutch.caught", "a clutch caught at %s" % str(c["station"]), ["under"])
-			else:
-				c["grip_left"] = int(c["grip_left"]) - 1
-				if int(c["grip_left"]) <= 0:
-					c["caught"] = false
-					state.push_event("clutch.released", "the clutch let go at %s" % str(c["station"]), ["under"])
-		elif bool(c.get("caught", false)):
-			c["caught"] = false
-			state.push_event("clutch.released", "the clutch let go at %s" % str(c["station"]), ["under"])
+			elif bool(c["caught"]):
+				var left := int(c["grip_left"]) - 1
+				state.set_fitting("clutches", cid, {"grip_left": left})
+				if left <= 0:
+					_release_clutch(cid, c)
+		elif bool(c["caught"]):
+			_release_clutch(cid, c)
+
+func _release_clutch(id: String, clutch: Dictionary) -> void:
+	state.set_fitting("clutches", id, {"caught": false, "grip_left": 0})
+	state.push_event("clutch.released", "the clutch let go at %s" % str(clutch["station"]), ["under"])
 
 func _gate_for_channel(channel: int) -> String:
-	for gid in state.data["gates"].keys():
-		if int(state.data["gates"][gid].get("channel", -1)) == channel:
+	for gid in state.fittings("gates").keys():
+		if int(state.gate(gid)["channel"]) == channel:
 			return str(gid)
 	return ""
 
 func _transmit_torque() -> void:
-	for did in state.data["drives"].keys():
-		var d: Dictionary = state.data["drives"][did]
-		if float(d.get("torque", 0.0)) <= 0.0:
+	for did in state.fittings("drives").keys():
+		var d := state.drive(did)
+		var torque := float(d["torque"])
+		if torque <= 0.0:
 			continue
-		var station := str(d.get("station", ""))
-		var c: Dictionary = state.clutch_at(station)
-		if c.is_empty() or not bool(c.get("caught", false)):
-			d["torque"] = maxf(0.0, float(d["torque"]) - float(d.get("decay", 0.05)))
+		var c := state.clutch_at(str(d["station"]))
+		# Momentum never transfers to a different catch or follows a slack wheel.
+		if c.is_empty() or not bool(c["caught"]) or int(d["selection_tick"]) != state.selection_tick():
+			state.set_fitting("drives", did, {"torque": 0.0})
 			continue
-		var gate_id := _gate_for_channel(int(c.get("channel", -1)))
-		if gate_id == "":
-			d["torque"] = maxf(0.0, float(d["torque"]) - float(d.get("decay", 0.05)))
-			continue
-		var g: Dictionary = state.data["gates"][gate_id]
-		var open_ticks := maxf(1.0, float(g.get("open_ticks", 12)))
-		state.add_gate_open(gate_id, float(d["torque"]) / open_ticks)
-		d["torque"] = maxf(0.0, float(d["torque"]) - float(d.get("decay", 0.05)))
+		var gate_id := _gate_for_channel(int(c["channel"]))
+		if gate_id != "":
+			state.add_gate_open(gate_id, torque / float(state.gate(gate_id)["open_ticks"]))
+		state.set_fitting("drives", did, {"torque": maxf(0.0, torque - float(d["decay"]))})
 
-func _apply_brake() -> void:
-	var b: Dictionary = state.data["brake"]
-	if not bool(b.get("held", false)):
+func _apply_legacy_brake() -> void:
+	var b := state.brake()
+	if not bool(b["held"]):
 		return
-	b["ticks_left"] = int(b["ticks_left"]) - 1
-	b["held_ticks"] = int(b.get("held_ticks", 0)) + 1
-	var g: Dictionary = state.data["gates"].get(str(b.get("gate", "")), {})
-	if not g.is_empty():
-		g["open"] = maxf(0.0, float(g.get("open", 0.0)) - 0.08)
-	if int(b["ticks_left"]) <= 0:
-		b["held"] = false
-		if int(b.get("held_ticks", 0)) >= int(rules.get("brake", {}).get("lift_window_ticks", 30)):
-			state.data["actors"]["under"]["lift_missed"] = true
-			state.data["actors"]["under"]["lift"] = "missed"
+	var left := int(b["ticks_left"]) - 1
+	var held := int(b["held_ticks"]) + 1
+	state.add_gate_open(str(b["gate"]), -0.08)
+	state.set_brake({"ticks_left": left, "held_ticks": held, "held": left > 0})
+	if left <= 0:
+		if held >= int(rules.get("brake", {}).get("lift_window_ticks", 30)):
+			state.set_actor("under", {"lift": "missed", "lift_missed": true})
 			state.push_event("lift.missed", "the lift went up without them", ["under"])
-		b["held_ticks"] = 0
+		state.set_brake({"held_ticks": 0})
 
 func _drain() -> void:
 	var total := 0.0
-	for gid in state.data["gates"].keys():
-		var g: Dictionary = state.data["gates"][gid]
-		if bool(state.data["brake"].get("held", false)) and str(state.data["brake"].get("gate", "")) == str(gid):
+	for gid in state.fittings("gates").keys():
+		var g: Dictionary = state.fittings("gates")[gid]
+		if bool(state.brake().get("held", false)) and str(state.brake().get("gate", "")) == str(gid):
 			continue
 		total += float(g.get("open", 0.0)) * float(g.get("drain_rate", 0.0))
 	total *= float(rules.get("water", {}).get("drain_scale", 0.02))
@@ -218,14 +230,16 @@ func _check_repairs() -> void:
 		if req.has("water_at_least"):
 			ok = ok and w >= float(req.get("water_at_least", 0.0))
 		if ok and not bool(rec.get("available", false)):
-			rec["available"] = true
+			state.set_repair(rid, {"available": true})
 			state.push_event("repair.available", "the stair is dry enough to fix", ["surface", "under"])
 		elif not ok and bool(rec.get("available", false)):
-			rec["available"] = false
+			state.set_repair(rid, {"available": false})
 
 # --- intents -----------------------------------------------------------------
 func submit(intent: Dictionary) -> Dictionary:
 	var verb := str(intent.get("verb", ""))
+	if state == null:
+		return {"ok": false, "verb": verb, "reason": "no active session"}
 	var actor := str(intent.get("actor", ""))
 	var spec: Dictionary = reg.intents.get(verb, {})
 	if spec.is_empty():
@@ -234,6 +248,13 @@ func submit(intent: Dictionary) -> Dictionary:
 		return _reject(verb, actor, "unknown layer '%s'" % actor)
 	if not (spec.get("layers", []) as Array).has(actor):
 		return _reject(verb, actor, "the %s layer has no such verb" % actor)
+	if not crossing.is_empty() and verb == "hold_brake" and intent.has("gate"):
+		return _reject(verb, actor, "use the local handbrake without a target")
+	if not crossing.is_empty() and actor == "under":
+		if bool(state.brake().get("held", false)):
+			return _reject(verb, actor, "your hands are on the brake")
+		if not (state.actor("under").get("walk", {}) as Dictionary).is_empty():
+			return _reject(verb, actor, "you are still on your way")
 	for pname in spec.get("params", {}).keys():
 		var pspec: Dictionary = spec["params"][pname]
 		if not intent.has(pname):
@@ -294,12 +315,12 @@ func _check_param(value, spec: Dictionary) -> String:
 	return ""
 
 func _ok(verb: String, actor: String, detail: String = "") -> Dictionary:
-	return {"ok": true, "verb": verb, "actor": actor, "detail": detail, "tick": int(state.data["tick"])}
+	return {"ok": true, "verb": verb, "actor": actor, "detail": detail, "tick": state.tick()}
 
 func _reject(verb: String, actor: String, reason: String) -> Dictionary:
 	last_reject = reason
-	state.data["rejected"].append({"tick": int(state.data["tick"]), "verb": verb, "actor": actor, "reason": reason})
-	return {"ok": false, "verb": verb, "actor": actor, "reason": reason, "tick": int(state.data["tick"])}
+	state.record_rejection(verb, actor, reason)
+	return {"ok": false, "verb": verb, "actor": actor, "reason": reason, "tick": state.tick()}
 
 func _room_def() -> Dictionary:
 	return reg.get_def(room_id)
@@ -320,40 +341,203 @@ func _cell_free(layer: String, cell: Array) -> bool:
 func _do_walk(actor: String, to: String) -> Dictionary:
 	if actor == "surface":
 		var parts := to.split(",")
-		if parts.size() != 2:
+		if parts.size() != 2 or not parts[0].strip_edges().is_valid_int() or not parts[1].strip_edges().is_valid_int():
 			return _reject("walk", actor, "surface walk target must be 'x,y'")
 		var cell := [int(parts[0].strip_edges()), int(parts[1].strip_edges())]
-		if not _cell_free("surface", cell):
+		if not crossing.is_empty():
+			return _walk_surface(cell)
+		if not _walkable("surface", cell):
 			return _reject("walk", actor, "surface cell %s is blocked or outside the room" % str(cell))
-		state.data["actors"]["surface"]["cell"] = cell
+		state.set_actor("surface", {"cell": cell})
 		return _ok("walk", actor, "surface at %s" % str(cell))
-	var stations: Array = _room_def().get("layers", {}).get("under", {}).get("stations", [])
-	for st in stations:
-		if str(st.get("id", "")) == to:
-			state.data["actors"]["under"]["station"] = to
-			return _ok("walk", actor, "under at %s" % to)
+	if not crossing.is_empty():
+		return _walk_under(to)
+	if not _station_cell(to).is_empty():
+		state.set_actor("under", {"station": to})
+		return _ok("walk", actor, "under at %s" % to)
 	return _reject("walk", actor, "no station '%s' in %s" % [to, room_id])
 
+# --- spatial crossing ---------------------------------------------------------
+func _walkable(layer: String, cell: Array) -> bool:
+	return _cell_free(layer, cell) and (layer != "surface" or state.surface_cell_accessible(cell))
+
+func _station_cell(station: String) -> Array:
+	for st in _room_def().get("layers", {}).get("under", {}).get("stations", []):
+		if str(st.get("id", "")) == station:
+			return st["cell"]
+	return []
+
+## A stable neighbor order makes identical travel intents replay identically.
+## Return route cells excluding the starting cell. Empty means already there or blocked.
+func _path(layer: String, from: Array, to: Array) -> Array:
+	var start := Vector2i(int(from[0]), int(from[1]))
+	var target := Vector2i(int(to[0]), int(to[1]))
+	if start == target:
+		return []
+	var queue: Array[Vector2i] = [start]
+	var parent: Dictionary = {start: start}
+	var head := 0
+	while head < queue.size():
+		var here := queue[head]
+		head += 1
+		for delta in WALK_NEIGHBORS:
+			var next: Vector2i = here + delta
+			if parent.has(next) or not _walkable(layer, [next.x, next.y]):
+				continue
+			parent[next] = here
+			if next == target:
+				var route: Array = []
+				var cell := target
+				while cell != start:
+					route.push_back([cell.x, cell.y])
+					cell = parent[cell]
+				route.reverse()
+				return route
+			queue.push_back(next)
+	return []
+
+func _same_cell(a: Array, b: Array) -> bool:
+	return a.size() == 2 and b.size() == 2 and int(a[0]) == int(b[0]) and int(a[1]) == int(b[1])
+
+func _walk_ticks() -> int:
+	return maxi(1, int(crossing.get("walk_ticks_per_cell", 1)))
+
+func _begin_walk(actor: String, steps: Array) -> void:
+	state.set_actor(actor, {"walk": {"steps": steps, "next_tick": state.tick() + _walk_ticks()}})
+
+func _walk_surface(cell: Array) -> Dictionary:
+	var you: Dictionary = state.actor("surface")
+	if not (you.get("walk", {}) as Dictionary).is_empty():
+		return _reject("walk", "surface", "you are still on your way")
+	if _same_cell(you["cell"], cell):
+		return _ok("walk", "surface", "you are already there")
+	var route := _path("surface", you["cell"], cell)
+	if route.is_empty():
+		return _reject("walk", "surface", "there's no walkable way there right now")
+	var steps: Array = []
+	for c in route:
+		steps.push_back({"cell": c})
+	_begin_walk("surface", steps)
+	return _ok("walk", "surface", "on your way (%d steps)" % steps.size())
+
+func _append_under_route(steps: Array, start: Array, dest: String) -> bool:
+	var goal := _station_cell(dest)
+	if goal.is_empty():
+		return false
+	var route := _path("under", start, goal)
+	if route.is_empty() and not _same_cell(start, goal):
+		return false
+	if route.is_empty():
+		# Still arrive on a tick when two stations share a cell.
+		route = [goal]
+	for i in route.size():
+		var next: Dictionary = {"cell": route[i]}
+		if i == route.size() - 1:
+			next["station"] = dest
+		steps.push_back(next)
+	return true
+
+func _walk_under(dest: String) -> Dictionary:
+	var you: Dictionary = state.actor("under")
+	var exit := str(crossing["under_lift_exit_station"])
+	var brake_station := str(crossing["under_brake_station"])
+	var here := str(you["station"])
+	var lift := str(you["lift"])
+	if here == dest:
+		return _ok("walk", "under", "you are already there")
+	if here == exit:
+		return _reject("walk", "under", "the way back is closed")
+	if dest != exit:
+		var steps: Array = []
+		if not _append_under_route(steps, you["cell"], dest):
+			return _reject("walk", "under", "there's no way to that station")
+		_begin_walk("under", steps)
+		return _ok("walk", "under", "on your way to %s" % dest)
+	if here != brake_station:
+		return _reject("walk", "under", "the way up starts at %s" % brake_station)
+	if lift == "available":
+		state.set_actor("under", {"lift": "riding"})
+		_begin_walk("under", [{"cell": _station_cell(exit), "station": exit}])
+		return _ok("walk", "under", "you step into the lift")
+	if lift != "missed":
+		return _reject("walk", "under", "the lift isn't ready")
+	var stairs: Array = (crossing.get("under_lift_detour_stations", []) as Array).duplicate()
+	stairs.push_back(exit)
+	var steps: Array = []
+	var from: Array = you["cell"]
+	for stop in stairs:
+		if not _append_under_route(steps, from, str(stop)):
+			return _reject("walk", "under", "there's no way up the stairs")
+		from = _station_cell(str(stop))
+	_begin_walk("under", steps)
+	return _ok("walk", "under", "you start up the stairs")
+
+func _advance_walk(actor: String) -> void:
+	var you: Dictionary = state.actor(actor)
+	var walk: Dictionary = you.get("walk", {})
+	if walk.is_empty() or state.tick() < int(walk["next_tick"]):
+		return
+	var steps: Array = walk["steps"]
+	var next: Dictionary = steps[0]
+	var cell: Array = next["cell"]
+	if actor == "surface":
+		if not _walkable(actor, cell):
+			# A span can move out of reach before the walk completes. Return to the
+			# last solid paving; never strand a player in an unwalkable cell.
+			_interrupt_surface_walk()
+			return
+		if not state.is_crossing_cell(cell):
+			state.set_actor(actor, {"stable_cell": cell})
+	state.set_actor(actor, {"cell": cell})
+	if next.has("station"):
+		var station := str(next["station"])
+		state.set_actor(actor, {"station": station})
+		if station == str(crossing["under_lift_exit_station"]) and str(you["lift"]) == "riding":
+			state.set_actor(actor, {"lift": "arrived"})
+	state.advance_route(actor, state.tick() + _walk_ticks())
+
+func _interrupt_surface_walk() -> void:
+	state.set_actor("surface", {"cell": state.actor("surface")["stable_cell"], "walk": {}})
+	state.push_event("walk.interrupted", "the way across closed", ["surface"])
+
+func _advance_lift() -> void:
+	var you: Dictionary = state.actor("under")
+	if str(you["lift"]) == "waiting":
+		for repair in reg.for_room("repair", room_id):
+			var rec := state.repair(str(repair["id"]))
+			if not bool(rec["available"]) and not bool(rec["committed"]):
+				return
+		var window := int(crossing.get("lift_window_ticks", rules.get("brake", {}).get("lift_window_ticks", 30)))
+		state.set_actor("under", {"lift": "available", "lift_due": state.tick() + window})
+		state.push_event("lift.ready", "the lift is at the foot of the stairs", ["under"])
+	elif str(you["lift"]) == "available" and state.tick() >= int(you["lift_due"]):
+		state.set_actor("under", {"lift": "missed", "lift_missed": true})
+		state.push_event("lift.missed", "the lift goes up empty", ["under"])
+
 func _do_drop_plumb(actor: String, shaft_id: String) -> Dictionary:
-	if not state.data["shafts"].has(shaft_id):
+	if not state.fittings("shafts").has(shaft_id):
 		return _reject("drop_plumb", actor, "shaft '%s' is not in this room" % shaft_id)
-	var s: Dictionary = state.data["shafts"][shaft_id]
-	var cell: Array = state.data["actors"]["surface"]["cell"]
+	if not crossing.is_empty() and not (state.actor("surface").get("walk", {}) as Dictionary).is_empty():
+		return _reject("drop_plumb", actor, "stop at the mouth before dropping the plumb")
+	var s: Dictionary = state.shaft(shaft_id)
+	var cell: Array = state.actor("surface")["cell"]
 	if int(cell[0]) != int(s["surface_cell"][0]) or int(cell[1]) != int(s["surface_cell"][1]):
 		return _reject("drop_plumb", actor, "you must stand at the shaft mouth %s to drop the plumb" % str(s["surface_cell"]))
-	if bool(s.get("loaded", false)):
-		return _reject("drop_plumb", actor, "that plumb is already falling")
-	s["loaded"] = true
-	s["landed"] = false
-	s["travel_left"] = int(s["travel_ticks"])
+	for pending in state.fittings("shafts").values():
+		if bool(pending.get("loaded", false)):
+			return _reject("drop_plumb", actor, "the plumb is still falling")
+	state.select_channel(room_id, -1)
+	for sid in state.fittings("shafts").keys():
+		state.set_fitting("shafts", sid, {"landed": false})
+	state.set_fitting("shafts", shaft_id, {"loaded": true, "travel_left": int(s["travel_ticks"])})
 	state.push_event("plumb.dropped", "the plumb went down %s" % shaft_id, ["surface"])
 	return _ok("drop_plumb", actor, "plumb falling down %s (%d ticks)" % [shaft_id, int(s["travel_ticks"])])
 
 func _do_grip(actor: String, clutch_id: String) -> Dictionary:
-	if not state.data["clutches"].has(clutch_id):
+	if not state.fittings("clutches").has(clutch_id):
 		return _reject("grip_clutch", actor, "clutch '%s' is not in this room" % clutch_id)
-	var c: Dictionary = state.data["clutches"][clutch_id]
-	if str(state.data["actors"]["under"]["station"]) != str(c["station"]):
+	var c: Dictionary = state.fittings("clutches")[clutch_id]
+	if str(state.actor("under")["station"]) != str(c["station"]):
 		return _reject("grip_clutch", actor, "you are not standing at %s" % str(c["station"]))
 	if not bool(c.get("caught", false)):
 		return _ok("grip_clutch", actor, "nothing caught at %s; the linkage is slack" % str(c["station"]))
@@ -361,43 +545,49 @@ func _do_grip(actor: String, clutch_id: String) -> Dictionary:
 	return _ok("grip_clutch", actor, "the clutch at %s is caught and loaded" % str(c["station"]))
 
 func _do_turn(actor: String, turns: int) -> Dictionary:
-	var station := str(state.data["actors"]["under"]["station"])
-	var d: Dictionary = state.drive_at(station)
-	if d.is_empty():
+	var station := str(state.actor("under")["station"])
+	var drive_id := state.drive_id_at(station)
+	if drive_id.is_empty():
 		return _reject("turn_wheel", actor, "no drive wheel at %s" % station)
-	var add := float(d["torque_per_turn"]) * float(turns)
-	d["torque"] = minf(float(d.get("max_torque", 1.0)), float(d.get("torque", 0.0)) + add)
-	var c: Dictionary = state.clutch_at(station)
-	if c.is_empty() or not bool(c.get("caught", false)):
+	var c := state.clutch_at(station)
+	if c.is_empty() or not bool(c["caught"]):
 		state.push_event("wheel.spin_free", "the wheel turns and nothing takes the load", ["under"])
 		return _ok("turn_wheel", actor, "wheel spinning free at %s: no clutch has caught" % station)
+	var d := state.drive(drive_id)
+	var load := float(d["torque"]) + float(d["torque_per_turn"]) * float(turns)
+	var capped := minf(float(d["max_torque"]), load)
+	state.set_fitting("drives", drive_id, {"torque": capped, "selection_tick": state.selection_tick()})
 	state.push_event("wheel.loaded", "the wheel takes the load at %s" % station, ["under"])
-	return _ok("turn_wheel", actor, "torque %.2f into the caught clutch at %s" % [float(d["torque"]), station])
-
-func _brake_gate() -> String:
-	# The under player holds the brake at a station, never by naming a gate. Resolve the room's
-	# crossing brake station first, then fall back to the station the player is standing at.
-	var crossing: Dictionary = _room_def().get("crossing", {})
-	var station := str(crossing.get("under_brake_station", ""))
-	if station == "":
-		station = str(state.data["actors"]["under"].get("station", ""))
-	for gid in state.data["gates"].keys():
-		if str(state.data["gates"][gid].get("station", "")) == station:
-			return str(gid)
-	return ""
+	return _ok("turn_wheel", actor, "torque %.2f into the caught clutch at %s" % [capped, station])
 
 func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
-	if gate_id == "":
-		gate_id = _brake_gate()
-	if not state.data["gates"].has(gate_id):
-		return _reject("hold_brake", actor, "there is no brake to hold from %s" % str(state.data["actors"]["under"].get("station", "")))
-	var b: Dictionary = state.data["brake"]
-	b["held"] = true
-	b["gate"] = gate_id
-	b["ticks_left"] = ticks
-	b["held_ticks"] = 0
+	if not crossing.is_empty():
+		var you := state.actor("under")
+		if str(you["station"]) != str(crossing["under_brake_station"]):
+			return _reject("hold_brake", actor, "you are not at the bridge brake")
+		if str(you["lift"]) == "waiting":
+			return _reject("hold_brake", actor, "the bridge is still too deep")
+		var release := state.tick() + ticks
+		if str(you["lift"]) == "available":
+			# Once the span is committed, the holder has to stand through the
+			# current cycle. Even a short request cannot free their hands in time.
+			release = maxi(release, int(you["lift_due"]))
+		state.set_brake({"held": true, "release_tick": release})
+		return _ok("hold_brake", actor, "you keep the bridge steady for %d ticks" % (release - state.tick()))
+	var resolved := gate_id if not gate_id.is_empty() else _legacy_brake_gate()
+	if not state.fittings("gates").has(resolved):
+		return _reject("hold_brake", actor, "there is no brake to hold here")
+	state.set_brake({"held": true, "gate": resolved, "ticks_left": ticks, "held_ticks": 0})
 	state.push_event("brake.held", "the bridge brake is held", ["under"])
-	return _ok("hold_brake", actor, "brake held on %s for %d ticks" % [gate_id, ticks])
+	return _ok("hold_brake", actor, "brake held for %d ticks" % ticks)
+
+func _legacy_brake_gate() -> String:
+	var authored: Dictionary = _room_def().get("crossing", {})
+	var station := str(authored.get("under_brake_station", state.actor("under")["station"]))
+	for gid in state.fittings("gates").keys():
+		if str(state.gate(gid)["station"]) == station:
+			return str(gid)
+	return ""
 
 func _do_commit(actor: String, repair_id: String) -> Dictionary:
 	var r: Dictionary = reg.get_def(repair_id)
@@ -422,13 +612,25 @@ func _landing_node() -> String:
 	return str(_room_def().get("doors", {}).get("landing_node", "landing"))
 
 func _do_lantern(actor: String, node: String) -> Dictionary:
-	# A blank rejection: echoing the node back would let a player probe for valid strings.
 	if node != _landing_node():
 		return _reject("place_lantern", actor, "")
-	var landing: Array = _room_def().get("doors", {}).get("landing", [])
-	if actor == "surface":
-		var cell: Array = state.data["actors"]["surface"]["cell"]
-		if cell.size() != 2 or landing.size() != 2 or int(cell[0]) != int(landing[0]) or int(cell[1]) != int(landing[1]):
-			return _reject("place_lantern", actor, "you have to be at the landing to hang a lantern")
-	EffectRunner.apply(state, {"op": "lantern.place", "room": room_id, "node": node}, ctx)
-	return _ok("place_lantern", actor, "lantern hung at %s" % node)
+	var doors: Dictionary = _room_def().get("doors", {})
+	var landing: Array = doors.get("landing", [])
+	var surface := state.actor("surface")
+	if not crossing.is_empty():
+		if not _same_cell(surface["cell"], landing) or not (surface.get("walk", {}) as Dictionary).is_empty():
+			return _reject("place_lantern", actor, "the landing isn't ready yet")
+		if str(state.actor("under")["station"]) != str(crossing["under_lift_exit_station"]):
+			return _reject("place_lantern", actor, "the landing isn't ready yet")
+		for repair in reg.for_room("repair", room_id):
+			if not bool(state.repair(str(repair["id"]))["committed"]):
+				return _reject("place_lantern", actor, "the work isn't finished yet")
+	elif actor != "surface" or not _same_cell(surface["cell"], landing):
+		return _reject("place_lantern", actor, "you have to be at the landing to hang a lantern")
+	if state.session_lantern_placed():
+		return _reject("place_lantern", actor, "this session's lantern is already hung")
+	var result := EffectRunner.apply(state, {"op": "lantern.place", "room": room_id, "node": node}, ctx)
+	if not bool(result["ok"]):
+		return _reject("place_lantern", actor, "the lantern couldn't be saved")
+	state.mark_session_lantern_placed()
+	return _ok("place_lantern", actor, "lantern hung")
