@@ -652,6 +652,40 @@ func _check_semantics() -> void:
 		if req_w.has("water_at_least"):
 			_add("error", "repair_window_closes_for_good", "repair/%s" % str(r.get("id", "")), "requires water at least %s and the water only falls, so a slow pair lose this checkpoint for the rest of the run with nothing said and the room can never be finished: use water_at_most alone, or give the water a way back" % str(req_w.get("water_at_least")))
 
+	# THE APPROACH FITS THE GRIP. A gate that closes on its own has to be worked before it shuts, and the
+	# only clock on that is the clutch's grip: a diver who has to walk from the shaft mouth to the gate has
+	# that many ticks to do it in, and a cell is a tick. If the approach is longer than the grip, the room
+	# is asking a player to be somewhere they cannot reach in time, which is the run-up's fault in a
+	# different place.
+	# A warning: it prices the walk and not the play, and a pair who arrive early have the time anyway.
+	for room in reg.of_type("room"):
+		var rid_a := str(room.get("id", ""))
+		var surf_a: Dictionary = room.get("layers", {}).get("surface", {})
+		var grid_a: Array = surf_a.get("grid", [0, 0])
+		var blocked_a: Dictionary = {}
+		for b in surf_a.get("blocked", []):
+			blocked_a[_cell_key(b)] = true
+		for g_a in reg.for_room("gate", rid_a):
+			var gate_a: Dictionary = g_a
+			if float(gate_a.get("close_rate", 0.0)) <= 0.0:
+				continue
+			var channel_a := int(gate_a.get("channel", 0))
+			var mouth := []
+			for sh in reg.for_room("shaft", rid_a):
+				if int((sh as Dictionary).get("channel", 0)) == channel_a:
+					mouth = (sh as Dictionary).get("surface_cell", [])
+			if (mouth as Array).size() != 2 or not gate_a.has("surface_cell"):
+				continue
+			var approach := _cell_distance(mouth, gate_a["surface_cell"], grid_a, blocked_a)
+			if approach < 0:
+				continue
+			var grip := 0
+			for c_a in reg.for_room("clutch", rid_a):
+				if int((c_a as Dictionary).get("channel", 0)) == channel_a:
+					grip = int((c_a as Dictionary).get("grip_ticks", 0))
+			if grip > 0 and approach > grip:
+				_room_warning("gate_approach_outlasts_the_grip", rid_a, "the walk from the mouth to %s is %d cells, which is %d ticks, and the catch it is worked through only lasts %d" % [str(gate_a.get("id", "")), approach, approach, grip])
+
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
 		var rid := str(room.get("id", ""))
