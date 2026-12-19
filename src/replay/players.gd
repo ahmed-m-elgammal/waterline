@@ -525,8 +525,12 @@ class Under extends RefCounted:
 	var exit_arrive_tick := -1
 	var _trace_n := 0
 	var verb_counts := {}
+	## How long a hold lasts in THIS room. A fixed count is a bug the moment a room's cadence changes:
+	## L5's standing_pool staged a thirty-tick hold against a window that grew from 18 to 60, so the
+	## hold expired before its own cage opened. The room's geometry decides, the profile only overrides.
+	var room_hold_ticks := 0
 
-	func _init(profile: Dictionary, r: RandomNumberGenerator, clutches: Dictionary, crossing: Dictionary = {}, memory: Dictionary = {}) -> void:
+	func _init(profile: Dictionary, r: RandomNumberGenerator, clutches: Dictionary, crossing: Dictionary = {}, memory: Dictionary = {}, hold_ticks: int = 0) -> void:
 		p = profile
 		rng = r
 		clutch_by_station = clutches
@@ -534,6 +538,7 @@ class Under extends RefCounted:
 		# starts. The room is persistent content a player learns; nothing here is the other side's state.
 		brake_station = str(crossing.get("under_brake_station", ""))
 		exit_station = str(crossing.get("under_lift_exit_station", ""))
+		room_hold_ticks = hold_ticks
 		knows_order = bool(memory.get("knows_order", bool(p.get("knows_order", true))))
 		order_guess = str(memory.get("order_guess", "ride_first"))
 
@@ -628,8 +633,10 @@ class Under extends RefCounted:
 				# A lift is on its way. Release now and you can be on it; keep holding and you cannot.
 				ride = not holds_first
 			"open":
-				# It is here, doors open. This is the last moment the choice is still real.
-				ride = not holds_first
+				# It is here, doors open. This is the last moment the choice is still real. A player who
+				# believes the hold comes first has already held by now, so the order is satisfied and
+				# the cage in front of them is theirs to take.
+				ride = (not holds_first) or brake_holds > 0
 			"settling", "gone":
 				# It went without us, or it is away. The stairs are the way up, but not this instant:
 				# the span is still worth holding for a while after a lift leaves, or a player who
@@ -640,17 +647,35 @@ class Under extends RefCounted:
 			_:
 				ride = false
 		if OS.get_environment("REPLAY_TRACE") == "1":
-			print("ASC t=%d me=%s cage=%s done=%s need=%d worked=%d holds_first=%s ride=%s" % [tick, me, cage, str(done), need_rounds, stations_worked.size(), str(holds_first), str(ride)])
+			print("ASC t=%d me=%s cage=%s brake=%s done=%s need=%d worked=%d holds_first=%s ride=%s" % [tick, me, cage, str(bool(v.get("brake", {}).get("held", false))), str(done), need_rounds, stations_worked.size(), str(holds_first), str(ride)])
 		if me != brake_station:
 			_submit(loop, {"verb": "walk", "to": brake_station})
 			return true
 		if ride:
 			# You cannot board with your hands on the brake, and the room will not tell you that:
-			# it only says the lift is not ready. Wait out the hold, then walk to the cage.
+			# it only says the lift is not ready. A player who means to ride has to let go BEFORE the
+			# cage arrives, and the only warning there is is the swaying. Letting go is a guess about
+			# whether the other side is already across, and getting it wrong puts them back on the
+			# near side, which is the bet the room is built on rather than a bug in this player.
 			if bool(v.get("brake", {}).get("held", false)):
+				# Let go the moment a cage is at hand, not only when one is coming: a cage that arrives
+				# while the hands are on the brake goes up without them, and waiting for the hold to
+				# expire is how a player who meant to ride ends up on the stairs every time.
+				# Not while there is still work to do: a pair who let go of the brake to catch a cage
+				# before the room is finished are choosing the ride over the crossing, and the other
+				# side is left on a span that just closed under them. The hold is for the room first;
+				# the cage is for afterwards.
+				if (cage == "swaying" or cage == "open") and bool(p.get("release_for_cage", true)) and bool(done):
+					_submit(loop, {"verb": "release_brake"})
+					return true
 				return true
 			if cage == "swaying":
 				# Not here yet. Stand ready rather than walk into a door that is still closed.
+				return true
+			if cage != "open" and bool(p.get("wait_for_cage", false)):
+				# The rider's whole bet: wait at the brake for a cage rather than climb the stairs.
+				# A pair who climb have given up on the ride; a pair who wait are betting the other
+				# side is across and the way up is worth the wait.
 				return true
 			if exit_walk_tick < 0:
 				exit_walk_tick = tick
@@ -658,11 +683,17 @@ class Under extends RefCounted:
 			return true
 		# Hold the span for the other side, through the arrival if need be.
 		if not bool(v.get("brake", {}).get("held", false)):
-			_submit(loop, {"verb": "hold_brake", "ticks": int(p.get("brake_ticks", 20))})
+			_submit(loop, {"verb": "hold_brake", "ticks": _hold_ticks(20)})
 			brake_held_once = true
 			if brake_holds < int(p.get("max_brake_holds", 99)):
 				brake_holds += 1
 		return true
+
+	## The hold a room needs: its own window and dwell, so the brake outlasts the cage it is holding for.
+	## A profile can ask for longer, never for shorter than the room's cadence.
+	func _hold_ticks(profile_default: int) -> int:
+		var want := maxi(int(p.get("brake_ticks", profile_default)), room_hold_ticks)
+		return clampi(want, 1, 240)
 
 	## The leaving rule, as a fact the harness can record at the moment a cage arrives: the work is
 	## done and every bay with a wheel on it has been worked. Not a channel count, and not a guess.
@@ -718,10 +749,18 @@ class Under extends RefCounted:
 		if _try_ascent(loop, tick, v, me):
 			return
 		var has_work := turns_done >= 1 or float(v.get("pressure", 1.0)) <= 0.6
-		if brake_holds < int(p.get("max_brake_holds", 3)) and tick >= brake_ready and has_work and rng.randf() <= float(p.get("helpfulness", 0.0)):
+		# A player who has finished the room and still holds the brake is not helping, it is missing
+		# every cage that comes: the other side needs one hold to cross and then the way up is theirs
+		# too. So the brake comes off for good once the work is done and the crossing has had its hold.
+		var work_left := false
+		for r9 in v.get("repairs", []):
+			if not bool((r9 as Dictionary).get("committed", false)):
+				work_left = true
+		var holds_left := int(p.get("max_brake_holds", 3)) - (0 if work_left else 1)
+		if brake_holds < holds_left and tick >= brake_ready and has_work and rng.randf() <= float(p.get("helpfulness", 0.0)):
 			if float(v.get("pressure", 1.0)) <= float(p.get("brake_trigger", 0.3)):
 				brake_ready = tick + int(p.get("brake_cooldown_ticks", 80))
-				var res := _submit(loop, {"verb": "hold_brake", "ticks": int(p.get("brake_ticks", 30))})
+				var res := _submit(loop, {"verb": "hold_brake", "ticks": _hold_ticks(30)})
 				if bool(res.get("ok", false)):
 					brake_holds += 1
 					return
