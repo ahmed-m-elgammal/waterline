@@ -158,6 +158,7 @@
         "surface",
         "under"
       ],
+      "surface_cell": [8, 7],
       "under_station": "st.spill",
       "grants": [
         {

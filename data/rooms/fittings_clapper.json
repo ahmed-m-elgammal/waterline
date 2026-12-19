@@ -111,6 +111,7 @@
         "surface",
         "under"
       ],
+      "surface_cell": [4, 1],
       "under_station": "st.dry",
       "grants": [
         {
