@@ -77,6 +77,9 @@ static func run(session, trace: Array = []) -> Dictionary:
 		trace.append("the stair was already repaired; this pair inherited it")
 		out["inherited"] = true
 	else:
+		# The repair is worked from its own cell, and that cell is inside the east bay rather than on
+		# the landing: a place behind the span is a place a player is told to stand and cannot reach.
+		_walk(session, trace, out, "surface", "8,2")
 		_step(session, trace, out, "surface", {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"})
 	# Their hands come off the brake, and the lift comes back for them.
 	var free := 0

@@ -1276,7 +1276,7 @@ func _t_a_body_is_a_position() -> void:
 	sim.step(1)
 	var far := sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})
 	check(not bool(far["ok"]), "a repair cannot be committed from across the room", str(far.get("reason", "")))
-	_walk_to(sim, "surface", "10,1")
+	_stand_at_repair(sim, "repair.shaft_nine.stair")
 	check(bool(sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})["ok"]), "and it can be committed from the repair itself")
 	sim.end_session("test")
 	var after := sim.submit({"verb": "walk", "actor": "surface", "to": "9,1"})

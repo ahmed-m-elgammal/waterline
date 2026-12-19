@@ -124,12 +124,12 @@
       "art_ref": "art.sluice",
       "by": ["surface", "under"],
       "requires": {"water_at_most": 0.08},
-      "doc": "Last checkpoint: the stair, worked from the west station by either layer. It pays the pair the reclaimed fitting.",
+      "doc": "Last checkpoint: the stair, worked from the west station by either layer. It pays the pair the reclaimed fitting. The surface works it from [8,2] inside the east bay, so the walk to it does not cross the span: a repair whose place is behind the crossing is a place a player is told to stand and cannot reach.",
       "grants": [
         {"op": "repair.commit", "repair": "repair.shaft_nine.stair"},
         {"op": "event.emit", "event": "repair.committed", "note": "the stair is dry"}
       ],
-      "surface_cell": [10, 1],
+      "surface_cell": [8, 2],
       "under_station": "st.west",
       "reclaimed_fitting": {
         "choices": ["sheltered_seats", "quiet_gutter"]
