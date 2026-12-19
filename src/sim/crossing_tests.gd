@@ -2,7 +2,7 @@ extends RefCounted
 ## Lane-owned deterministic scenarios. The fixture has no room logic in its code:
 ## it supplies the same room, gate, shaft, clutch and drive data the registry ships.
 
-const CHECKS := 59
+const CHECKS := 69
 
 const Registry := preload("res://src/core/defs/def_registry.gd")
 const Sim := preload("res://src/sim/world_sim.gd")
@@ -22,6 +22,7 @@ func run(h) -> void:
 	_crossing_cost(h)
 	_span_closure(h)
 	_lanterns(h)
+	_landing_improvement(h)
 
 func _fixture() -> Registry:
 	var reg := Registry.new()
@@ -208,10 +209,19 @@ func _lanterns(h) -> void:
 	_walk(sim, "surface", "9,3")
 	_walk_done(sim, "surface")
 	_send(sim, "surface", "commit_repair", {"repair": REPAIR})
-	h.check(not bool(_send(sim, "surface", "place_lantern", {"node": LANDING})["ok"]), "L1: the surface cannot finish while the partner is still taking the stairs")
+	h.check(not bool(_send(sim, "surface", "place_lantern", {"node": LANDING, "at_reveal_landing": true})["ok"]), "L1: a supplied reveal claim cannot complete a one-sided landing")
+	h.check(not sim.state.at_reveal_landing(), "L1: the waiting surface player has not reached a shared reveal")
 	sim.step(LIFT_WINDOW)
 	_walk(sim, "under", "st.exit")
+	h.check(not sim.state.at_reveal_landing(), "L1: a queued under exit is not an arrival")
 	_walk_done(sim, "under")
+	h.check(sim.state.at_reveal_landing(), "L1: both physical arrivals make the reveal available")
+	_walk(sim, "surface", "8,3")
+	h.check(not sim.state.at_reveal_landing(), "L1: submitting departure closes the reveal before the next tick")
+	_walk_done(sim, "surface")
+	_walk(sim, "surface", "9,3")
+	_walk_done(sim, "surface")
+	h.check(sim.state.at_reveal_landing(), "L1: both actors are eligible again only after returning")
 	h.check(bool(_send(sim, "under", "place_lantern", {"node": LANDING})["ok"]), "L1: the pair can hang a canonical lantern at the end")
 	h.check(not bool(_send(sim, "surface", "place_lantern", {"node": LANDING})["ok"]), "L1: the same session cannot add a second lantern")
 	var reopened := Town.new(path)
@@ -220,3 +230,42 @@ func _lanterns(h) -> void:
 	h.check(Views.surface(next.state, reg)["lanterns"] == [{"room": ROOM, "node": LANDING}], "L1: the next pair inherits only the anonymous canonical lantern")
 	h.check(bool(next.state.repair(REPAIR)["inherited"]), "L1: the next pair also inherits the repair")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+# Stand-in for TownStore's landing query so this suite runs against earlier town-store versions too.
+class LandingTown extends RefCounted:
+	var improvement: Variant = "sheltered_seats"
+	var reads := 0
+
+	func committed_in_room(_room: String) -> Array:
+		return []
+
+	func wallet() -> Dictionary:
+		return {}
+
+	func has_repair(_repair: String) -> bool:
+		return false
+
+	func lanterns_in_room(_room: String) -> Array:
+		return []
+
+	func bump_pairs() -> void:
+		pass
+
+	func landing_improvement(room: String) -> Variant:
+		reads += 1
+		return improvement if room == ROOM else ""
+
+func _landing_improvement(h) -> void:
+	var town := LandingTown.new()
+	var reg := _fixture()
+	var first := _new_sim(reg, town)
+	h.check(first.state.landing_improvement() == "sheltered_seats", "L1: start seeds only the existing landing kind")
+	town.improvement = "quiet_gutter"
+	first.step(5)
+	h.check(first.state.landing_improvement() == "sheltered_seats" and town.reads == 1, "L1: the sim reads the inherited improvement just once per session")
+	var second := _new_sim(reg, town)
+	h.check(second.state.landing_improvement() == "quiet_gutter" and town.reads == 2, "L1: a later session gets the current kind")
+	town.improvement = {"kind": "quiet_gutter", "name": "fixture-identity", "timestamp": 8}
+	var third := _new_sim(reg, town)
+	h.check(third.state.landing_improvement().is_empty(), "L1: a noncanonical landing value cannot carry attribution into the session")
+	h.check(not JSON.stringify(third.state.snapshot()).contains("fixture-identity"), "L1: the source landing record never enters the session state")

@@ -103,6 +103,9 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 		for lantern in ctx["town"].lanterns_in_room(room):
 			if str(lantern["node"]) == landing_node:
 				state.add_lantern(room, landing_node)
+		# Older town stores still load. Only the presentation kind crosses into the session.
+		if ctx["town"].has_method("landing_improvement"):
+			state.set_landing_improvement(ctx["town"].landing_improvement(room))
 		ctx["town"].bump_pairs()
 	state.push_event("session.started", "the room opens")
 
@@ -131,6 +134,7 @@ func _tick() -> void:
 			state.set_brake({"held": false})
 			if state.is_crossing_cell(state.actor("surface")["cell"]):
 				_interrupt_surface_walk()
+		_update_reveal_landing()
 
 func _advance_shafts() -> void:
 	for sid in state.fittings("shafts").keys():
@@ -423,6 +427,7 @@ func _walk_surface(cell: Array) -> Dictionary:
 	for c in route:
 		steps.push_back({"cell": c})
 	_begin_walk("surface", steps)
+	_update_reveal_landing()
 	return _ok("walk", "surface", "on your way (%d steps)" % steps.size())
 
 func _append_under_route(steps: Array, start: Array, dest: String) -> bool:
@@ -497,9 +502,24 @@ func _advance_walk(actor: String) -> void:
 	if next.has("station"):
 		var station := str(next["station"])
 		state.set_actor(actor, {"station": station})
-		if crossing.has("under_lift_exit_station") and station == str(crossing["under_lift_exit_station"]) and str(you["lift"]) == "riding":
-			state.set_actor(actor, {"lift": "arrived"})
+		# Arriving at the reveal means stopping there: a step that passes through the exit station on
+		# its way somewhere else is not an arrival, and neither is enqueued travel.
+		if actor == "under" and crossing.has("under_lift_exit_station") and station == str(crossing["under_lift_exit_station"]) and steps.size() == 1:
+			state.set_actor(actor, {"arrived_reveal": true})
+			if str(you["lift"]) == "riding":
+				state.set_actor(actor, {"lift": "arrived"})
 	state.advance_route(actor, state.tick() + _walk_ticks())
+
+func _update_reveal_landing() -> void:
+	if crossing.is_empty():
+		state.set_reveal_landing(false)
+		return
+	var landing: Array = _room_def().get("doors", {}).get("landing", [])
+	var surface := state.actor("surface")
+	var under := state.actor("under")
+	var at_surface := _same_cell(surface["cell"], landing) and (surface.get("walk", {}) as Dictionary).is_empty()
+	var at_under := bool(under.get("arrived_reveal", false)) and str(under["station"]) == str(crossing["under_lift_exit_station"])
+	state.set_reveal_landing(at_surface and at_under)
 
 func _interrupt_surface_walk() -> void:
 	state.set_actor("surface", {"cell": state.actor("surface")["stable_cell"], "walk": {}})
@@ -662,9 +682,7 @@ func _do_lantern(actor: String, node: String) -> Dictionary:
 	var landing: Array = doors.get("landing", [])
 	var surface := state.actor("surface")
 	if not crossing.is_empty():
-		if not _same_cell(surface["cell"], landing) or not (surface.get("walk", {}) as Dictionary).is_empty():
-			return _reject("place_lantern", actor, "the landing isn't ready yet")
-		if str(state.actor("under")["station"]) != str(crossing["under_lift_exit_station"]):
+		if not state.at_reveal_landing():
 			return _reject("place_lantern", actor, "the landing isn't ready yet")
 		for repair in reg.for_room("repair", room_id):
 			if not bool(state.repair(str(repair["id"]))["committed"]):
