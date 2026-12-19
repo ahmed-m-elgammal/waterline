@@ -20,6 +20,7 @@ func load_all(root: String = "res://data") -> Array:
 	data_root = root
 	defs.clear()
 	by_type.clear()
+	_room_index.clear()
 	errors.clear()
 	sources.clear()
 	def_types.clear()
@@ -107,12 +108,29 @@ func rules() -> Dictionary:
 		return {}
 	return rs[0]
 
+## THE ROOM'S DEFS, INDEXED ONCE. This scanned every def of the type on every call and built a fresh
+## array each time, and it is called from the sim's tick: a room with a hundred fittings paid a hundred
+## comparisons a tick to get the same six back. The index is built on first use and thrown away when the
+## defs are loaded again, and the caller gets a copy so a lane that sorts or trims the result cannot
+## corrupt the cache for everyone else.
+var _room_index: Dictionary = {}
+
 func for_room(t: String, room_id: String) -> Array:
-	var out: Array = []
-	for d in of_type(t):
-		if str(d.get("room", "")) == room_id:
-			out.append(d)
-	return out
+	var key := t + "|" + room_id
+	if _room_index.is_empty():
+		for d in defs.values():
+			var row: Dictionary = d
+			var rt := str(row.get("type", ""))
+			var rid := str(row.get("room", ""))
+			if rid == "":
+				continue
+			var k := rt + "|" + rid
+			if not _room_index.has(k):
+				_room_index[k] = []
+			(_room_index[k] as Array).append(row)
+	if not _room_index.has(key):
+		return []
+	return (_room_index[key] as Array).duplicate()
 
 func ids_of_type(t: String) -> Array:
 	var out: Array = []
