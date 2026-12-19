@@ -167,9 +167,9 @@ func _t_each_room_asks_something_new(h, reg) -> void:
 	# Priced in ticks, not cells. Comparing a cell count to a tick count is the same category error that
 	# made the ending a reaction test in the first place, and it happened to pass here by luck: 42 cells
 	# against a 36-tick window. The claim is about time, so the span is priced at the pace the sim walks.
-	var pace := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
-	var crossing_ticks := span * pace
-	h.check(crossing_ticks > window, "the long weir's crossing outlasts one tide, so holding it costs a cage", "%d cells is %d ticks against a %d-tick window" % [span, crossing_ticks, window])
+	var crossing_ticks := CrossingWindow.ticks_for_cells(span, reg.rules())
+	var weir_units := "%d cells is %d ticks against a %d-tick window" % [span, crossing_ticks, window]
+	h.check(crossing_ticks > window, "the long weir's crossing outlasts one tide, so holding it costs a cage", weir_units)
 
 # --- the standing pool: acting is the mistake ---------------------------------
 func _t_standing_pool(h, reg) -> void:
@@ -281,7 +281,8 @@ func _t_long_weir(h, reg) -> void:
 	for e in s.sim.state.data["events"]:
 		if str((e as Dictionary).get("name", "")) == "lift.missed":
 			missed += 1
-	h.check(missed > 0, "a cage came and went while the brake was held: the hold outlasts the tide", "span %d, window %d, missed %d" % [span, window, missed])
+	var missed_units := "span %d, window %d, missed %d" % [span, window, missed]
+	h.check(missed > 0, "a cage came and went while the brake was held: the hold outlasts the tide", missed_units)
 	# This used to assert that the surface screen never mentions the cage at all. That was the old design
 	# and the design changed: the sacrifice is made for the surface player, and a sacrifice nobody can
 	# perceive is not one. The cage is a thing in the building and both of them are standing in it, so the

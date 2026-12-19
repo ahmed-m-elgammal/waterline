@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 283
+const EXPECTED_CHECKS := 284
 
 var passed := 0
 var failed := 0
@@ -76,6 +76,7 @@ func _initialize() -> void:
 	_t_the_landing_is_legible()
 	_t_a_drop_does_not_kill_another_channel()
 	_t_brake_without_a_gate()
+	_t_no_distance_is_compared_to_a_duration()
 	_t_cadence_is_a_floor_not_a_formula()
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
@@ -769,6 +770,50 @@ func _t_brake_without_a_gate() -> void:
 ## that produced a floor once produced it by multiplying a walk that is already priced at four ticks a
 ## cell, which put the bindery's cage at 204 ticks. Both numbers are pinned here so neither can drift
 ## back in quietly.
+## A distance and a duration are not comparable, and three claims in one night compared them and passed by
+## luck: the long weir's 42 cells against a 36-tick window, the ending that tested a reaction, and the
+## derivation that multiplied a walk already priced at four ticks a cell. So this reads the sources.
+##
+## What it does not prove: that a conversion is priced right, only that one happened. A line that calls
+## ticks_for_cells and uses the wrong pace still passes. It also cannot see a comparison split across
+## two lines or hidden in a helper, and it reads names rather than types, so a cells value called
+## `distance` and a ticks value called `budget` slip through. It catches the missing conversion, which is
+## what all three instances were.
+func _t_no_distance_is_compared_to_a_duration() -> void:
+	print("[no comparison puts a distance on one side of a duration]")
+	var offenders: Array = []
+	var paths: Array = []
+	for p in SL.list_by_ext("res://src", ".gd") + SL.list_by_ext("res://tests", ".gd"):
+		paths.append(str(p))
+	paths.sort()
+	for path in paths:
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f == null:
+			continue
+		var lines: PackedStringArray = f.get_as_text().split("\n")
+		f.close()
+		for i in range(lines.size()):
+			var line := str(lines[i])
+			var trimmed := line.strip_edges()
+			if trimmed.begins_with("#") or trimmed.begins_with("##"):
+				continue
+			if line.contains("ticks_for_cells") or line.contains("units-ok"):
+				continue
+			# The code, not the message. A check whose text says "cells" and "ticks" while comparing a
+			# number to zero is not the fault this looks for, and three of the first three hits were that.
+			var code := ""
+			var parts: PackedStringArray = line.split("\"")
+			for part_i in range(parts.size()):
+				if part_i % 2 == 0:
+					code += str(parts[part_i])
+			if not (code.contains(" < ") or code.contains(" > ") or code.contains(" <= ") or code.contains(" >= ")):
+				continue
+			var distance := code.contains("cells") or code.contains("span")
+			var duration := code.contains("ticks") or code.contains("window") or code.contains("dwell")
+			if distance and duration:
+				offenders.append("%s:%d %s" % [path, i + 1, trimmed])
+	check(offenders.is_empty(), "no comparison puts a distance on one side of a duration", str(offenders))
+
 func _t_cadence_is_a_floor_not_a_formula() -> void:
 	print("[the cadence is a floor and a doubled dwell]")
 	var reg := _reg()
