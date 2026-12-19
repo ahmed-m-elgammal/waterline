@@ -322,3 +322,11 @@ validated, and load-bearing nowhere: channels_needed, the fitting grant, and the
 done until someone asked what would break if it were removed. So a new mechanic ships with the test
 that fails when it is deleted, not only the test that passes while it exists. That is the difference
 between a data-driven game and a data-driven game that lies.
+
+## A client must be able to see its own state well enough to act without failing at it first
+
+Any client that has to discover its condition by being rejected will guess, and every lane that builds
+against a guessing client builds a guess. Three times the projection has been too thin: a gate id, a
+clutch id, and now the walker's own motion. So the `you` block carries what that player needs to act:
+`walking` and `steps_left` on both sides, and nothing about the other side. When a verb can refuse a
+player for a condition, that condition belongs in `you` before the verb ships.

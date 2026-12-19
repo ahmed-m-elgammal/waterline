@@ -60,6 +60,14 @@ static func _landing_improvement(state) -> String:
 		return ""
 	return str(state.landing_improvement())
 
+## A client must be able to see its own state well enough to act without failing at it first. A walker
+## that learns it is in transit only by being rejected will guess, and every lane that builds against a
+## guessing client builds a guess. This is the walker's own motion and nothing about the other side.
+static func _own_walk(actor: Dictionary) -> Dictionary:
+	var walk: Dictionary = actor.get("walk", {})
+	var steps: Array = walk.get("steps", [])
+	return {"walking": not walk.is_empty(), "steps_left": steps.size()}
+
 static func surface(state, reg) -> Dictionary:
 	var room := str(state.data["room"])
 	var room_def: Dictionary = reg.get_def(room)
@@ -72,7 +80,9 @@ static func surface(state, reg) -> Dictionary:
 		"grid": (layer.get("grid", [0, 0]) as Array).duplicate(),
 		"blocked": _surface_blocked(state, layer),
 		"water": state.water(room),
-		"you": {"cell": (state.data["actors"]["surface"]["cell"] as Array).duplicate()},
+		"you": {"cell": (state.data["actors"]["surface"]["cell"] as Array).duplicate(),
+			"walking": _own_walk(state.data["actors"]["surface"])["walking"],
+			"steps_left": _own_walk(state.data["actors"]["surface"])["steps_left"]},
 		"doors": {"surface_entry": (room_def.get("doors", {}).get("surface_entry", []) as Array).duplicate(),
 			"landing": (room_def.get("doors", {}).get("landing", []) as Array).duplicate()},
 		"gates": [],
@@ -126,7 +136,8 @@ static func under(state, reg) -> Dictionary:
 		"grid": (layer.get("grid", [0, 0]) as Array).duplicate(),
 		"blocked": (layer.get("blocked", []) as Array).duplicate(true),
 		"pressure": state.water(room),
-		"you": {"station": str(under_actor.get("station", "")), "lift": str(under_actor.get("lift", "waiting")), "lift_missed": bool(under_actor.get("lift_missed", false))},
+		"you": {"station": str(under_actor.get("station", "")), "lift": str(under_actor.get("lift", "waiting")), "lift_missed": bool(under_actor.get("lift_missed", false)),
+			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
 		"nook": _landing_improvement(state),
 		"stations": [],

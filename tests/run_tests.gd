@@ -22,7 +22,7 @@ const Fitting := preload("res://src/econ/fitting.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 209
+const EXPECTED_CHECKS := 217
 
 var passed := 0
 var failed := 0
@@ -53,6 +53,8 @@ func _initialize() -> void:
 	_t_commit_refused_when_the_town_cannot_save()
 	_t_nook_chain_end_to_end()
 	_t_inflow_table_is_a_curve()
+	_t_a_walker_can_see_itself()
+	_t_a_lantern_never_runs_out()
 	_t_brake_without_a_gate()
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
@@ -517,6 +519,44 @@ func _t_inflow_table_is_a_curve() -> void:
 			expected = float(r["start_water"])
 	check(absf(second.sim.state.water("room.slackwater_weir") - expected) < 0.001, "one repair behind it opens at the table's next row", "%s vs %s" % [str(second.sim.state.water("room.slackwater_weir")), str(expected)])
 	check(not bool(second.sim.state.repair("repair.slackwater_weir.sill").get("available", false)) and bool(second.sim.state.repair("repair.slackwater_weir.sill").get("committed", false)), "the repair stays permanent: inherited, never undone")
+
+## A client must be able to see its own motion. A walker that learns it is in transit only by being
+## rejected will guess, and every lane that builds on a guessing client builds a guess.
+func _t_a_walker_can_see_itself() -> void:
+	print("[a walker can see its own motion]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	check(not bool(Views.surface(sim.state, reg)["you"]["walking"]), "standing still reads as not walking")
+	sim.submit({"verb": "walk", "actor": "surface", "to": "10,1"})
+	var mid: Dictionary = Views.surface(sim.state, reg)["you"]
+	check(bool(mid["walking"]) and int(mid["steps_left"]) > 0, "a walker sees its own route", str(mid))
+	_arrive(sim, "surface")
+	var done: Dictionary = Views.surface(sim.state, reg)["you"]
+	check(not bool(done["walking"]) and int(done["steps_left"]) == 0, "arriving clears the walker's own state", str(done))
+	sim.submit({"verb": "walk", "actor": "under", "to": "st.east"})
+	var under_mid: Dictionary = Views.under(sim.state, reg)["you"]
+	check(bool(under_mid["walking"]) and int(under_mid["steps_left"]) > 0, "the under player sees its own route too", str(under_mid))
+	check(not JSON.stringify(Views.under(sim.state, reg)).to_lower().contains("channel"), "the under view still learns nothing about channels")
+
+## The lantern is the ending. No pair may arrive and find there is no room for them to leave their
+## mark, so nothing may cap the landing.
+func _t_a_lantern_never_runs_out() -> void:
+	print("[a lantern never runs out]")
+	var reg := _reg()
+	var path := TMP + "/town_lanterns.json"
+	DirAccess.remove_absolute(path)
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var hung := 0
+	for i in range(6):
+		if bool(town.add_lantern("room.shaft_nine", "landing.east", i + 1)):
+			hung += 1
+	check(hung == 6, "six pairs can each hang a lantern at one landing", str(hung))
+	check(town.lanterns_in_room("room.shaft_nine").size() == 6, "the town keeps every one of them", str(town.lanterns_in_room("room.shaft_nine").size()))
+	var sim := WorldSim.new(reg, town, null)
+	sim.start_session("room.shaft_nine", "pair.late", "session.late")
+	var shown: Array = Views.surface(sim.state, reg)["lanterns"]
+	check(shown.size() == 6, "a late pair sees every lantern, not a shelf of three", str(shown.size()))
 
 func _t_brake_without_a_gate() -> void:
 	print("[the under player holds the brake without naming a gate]")
