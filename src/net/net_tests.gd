@@ -8,22 +8,19 @@ const CHECKS := 9
 
 const Session := preload("res://src/net/session.gd")
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
-const ClockRules := preload("res://src/core/clock_rules.gd")
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
 	reg.load_all("res://data")
 
 	var q := Session.PairQueue.new()
-	h.check(q.try_pair(reg.rules()).is_empty(), "an empty queue pairs nobody")
-	q.request("peer.a")
-	h.check(q.try_pair(reg.rules()).is_empty(), "one peer waits alone")
-	q.request("peer.b")
-	h.check(q.try_pair(reg.rules()).is_empty(), "a full queue still honors the configured wait")
-	# The wait is in seconds now: the queue turns it into ticks at the rules' own clock.
-	var pairing: Dictionary = reg.rules()["pairing"]
-	q.tick(ClockRules.ticks_for_seconds(int(pairing["min_wait_seconds"]), int(reg.rules()["tick_hz"])))
-	var pair := q.try_pair(reg.rules())
+	h.check(q.try_pair(reg.rules(), 0).is_empty(), "an empty queue pairs nobody")
+	q.request("peer.a", 0)
+	h.check(q.try_pair(reg.rules(), 0).is_empty(), "one peer waits alone")
+	q.request("peer.b", 0)
+	h.check(q.try_pair(reg.rules(), 0).is_empty(), "a full queue still honors the configured wait")
+	var ready_msec := int(reg.rules()["pairing"]["min_wait_seconds"]) * 1000
+	var pair := q.try_pair(reg.rules(), ready_msec)
 	h.check(str(pair.get("surface_peer", "")) == "peer.a", "the first peer takes the surface seat")
 	h.check(str(pair.get("under_peer", "")) == "peer.b", "the second peer takes the under seat")
 

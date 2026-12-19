@@ -4,7 +4,7 @@
     {
       "id": "rules.default",
       "type": "session_rule",
-      "tick_hz": 10,
+      "tick_hz": 3,
       "snapshot_hz": 10,
       "pair_size": 2,
       "water": {
@@ -37,7 +37,10 @@
         "room.shaft_nine",
         "room.slackwater_weir",
         "room.tide_weir",
-        "room.weir_walk"
+        "room.weir_walk",
+        "room.standing_pool",
+        "room.split_lock",
+        "room.long_weir"
       ],
       "inflow_rows": [
         {

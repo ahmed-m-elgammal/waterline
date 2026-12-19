@@ -353,6 +353,37 @@ func _check_semantics() -> void:
 		if override > 0 and str(crossing2.get("lift_window_reason", "")).is_empty():
 			_add("error", "window_override_without_reason", "room/%s" % str(room.get("id", "")), "a room that overrides the derived lift window must say why")
 
+	# A working bay parked on the lift exit is a dead channel the moment the crossing is live. The exit
+	# is a one-way door: walking to it is refused unless the lift is ready or missed, so a shaft whose
+	# bay is the exit cannot be worked by a body in normal play. This is the stronger form of the
+	# reachability rule: walkable-to in play, not reachable in a static map. Four rooms shipped with it.
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		var crossing4: Dictionary = room.get("crossing", {})
+		if crossing4.is_empty() or not bool(crossing4.get("physical", false)):
+			continue
+		var exit4 := str(crossing4.get("under_lift_exit_station", ""))
+		if exit4.is_empty():
+			continue
+		# The same fault can be reached three ways: a shaft, a drive or a clutch parked on the exit.
+		# One error per station, naming everything parked there, so a designer fixes a bay rather than
+		# three lines of the same complaint.
+		# A landing must not be a span cell. If it is, the surface can only stand there while the brake
+		# is held and the under player can only ride up by not holding it, so the two can never be at
+		# the landing together and the room can never be finished by anyone.
+		var landing_cell: Array = (room.get("doors", {}) as Dictionary).get("landing", [])
+		if not landing_cell.is_empty():
+			for span_cell in crossing4.get("surface_cells", []):
+				if _cell_key(landing_cell) == _cell_key(span_cell):
+					_add("error", "landing_on_the_span", "room/%s" % rid, "the landing %s is a span cell, so the surface can only stand on it while the brake is held and the under player can only ride up by not holding it: the pair can never both be at the landing and the room cannot be finished. Move the landing off the span, and check the new one is off it rather than merely reachable." % str(landing_cell))
+		var parked: Array = []
+		for kind in ["shaft", "drive", "clutch"]:
+			for thing in reg.for_room(kind, rid):
+				if str((thing as Dictionary).get("under_station", "")) == exit4:
+					parked.append(str((thing as Dictionary).get("id", "")))
+		if not parked.is_empty():
+			_add("error", "shaft_on_lift_exit", "room/%s" % rid, "'%s' is this room's lift exit and it is also a work bay (%s). A workable bay must not be parked on the lift exit: the exit is a one-way door, so a body that walks there to work a catch cannot walk back, and the channel is dead in play. Move the bay. If you are tempted to move the exit instead, know that it changes the brake-to-exit walk and therefore the derived lift window." % [exit4, ", ".join(parked)])
+
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
 		var rid := str(room.get("id", ""))
@@ -1033,7 +1064,7 @@ func _cell_key(cell: Array) -> String:
 		return "?"
 	return "%d,%d" % [int(cell[0]), int(cell[1])]
 
-func _reachable_cells(grid: Array, blocked: Dictionary, start: Array) -> Dictionary:
+func _reachable_from(grid: Array, blocked: Dictionary, start: Array) -> Dictionary:
 	var seen: Dictionary = {}
 	var begin := _cell_key(start)
 	if begin == "?" or blocked.has(begin):
@@ -1077,7 +1108,7 @@ func _check_room_facts() -> void:
 			for g in reg.for_room("gate", rid):
 				if not opened.has(int(g.get("channel", 0))):
 					blocked[_cell_key(g.get("surface_cell", [0, 0]))] = true
-			reach = _reachable_cells(grid, blocked, room.get("doors", {}).get("surface_entry", [0, 0]))
+			reach = _reachable_from(grid, blocked, room.get("doors", {}).get("surface_entry", [0, 0]))
 			var grew := false
 			for s in shafts:
 				var ch := int(s.get("channel", 0))
@@ -1109,6 +1140,34 @@ func _check_room_facts() -> void:
 			"brake_to_exit_cells": CrossingWindow.cells_between(room),
 			"lift_window_ticks": CrossingWindow.window_ticks(room, rules),
 		}
+
+	# The under layer's version of the surface sweep, and the runtime one rather than the map one. A
+	# work bay is only a bay if a body can stand on it during play: it must be reachable from the under
+	# entry, and it must not be the lift exit, because the walk to the exit is refused until the lift
+	# is ready. A bay on the exit is a channel nobody can work.
+	for room in reg.of_type("room"):
+		var rid5 := str(room.get("id", ""))
+		var under5: Dictionary = room.get("layers", {}).get("under", {})
+		var ugrid: Array = under5.get("grid", [0, 0])
+		var ublocked: Dictionary = {}
+		for b in under5.get("blocked", []):
+			ublocked[_cell_key(b)] = true
+		var under_reach := _reachable_from(ugrid, ublocked, room.get("doors", {}).get("under_entry", [0, 0]))
+		var exit_id5 := str((room.get("crossing", {}) as Dictionary).get("under_lift_exit_station", ""))
+		var bays: Dictionary = {}
+		for t in ["clutch", "drive"]:
+			for d in reg.for_room(t, rid5):
+				bays[str(d.get("under_station", ""))] = true
+		for sid in bays.keys():
+			var cell: Array = []
+			for st in under5.get("stations", []):
+				if str(st.get("id", "")) == str(sid):
+					cell = st.get("cell", [])
+			if not exit_id5.is_empty() and str(sid) == exit_id5:
+				_add("error", "bay_is_the_lift_exit", "room/%s" % rid5, "station '%s' is a work bay and the lift exit; the walk to the exit is refused until the lift, so that channel cannot be worked" % str(sid))
+			elif not under_reach.has(_cell_key(cell)):
+				_add("error", "bay_unreachable", "room/%s" % rid5, "work bay '%s' at %s cannot be walked to from the under entry" % [str(sid), str(cell)])
+
 	room_facts["ticks"] = {
 		"tick_hz": int(rules.get("tick_hz", 10)),
 		"slowest_ticks_per_action": pace,
