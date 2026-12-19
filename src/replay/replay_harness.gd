@@ -198,8 +198,13 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		var lift_now := str(loop.sim.state.actor("under").get("lift", ""))
 		if lift_now != lift_prev:
 			var held_now := bool(loop.sim.state.brake().get("held", false))
+			# Where the diver was when the cage moved, because "missed" alone cannot tell a player who
+			# chose to hold from a player who was at a bay doing the room's work.
+			var under_state: Dictionary = loop.sim.state.actor("under")
 			var entry := {"tick": tick, "from": lift_prev, "to": lift_now, "brake_held": held_now,
-				"under_actions": under.actions, "rule_says_leave": under.leave_rule_ok(loop.view("under"))}
+				"under_actions": under.actions, "rule_says_leave": under.leave_rule_ok(loop.view("under")),
+				"station": str(under_state.get("station", "")),
+				"walking": not (under_state.get("walk", {}) as Dictionary).is_empty()}
 			lift_log.append(entry)
 			if held_now and (lift_now == "available" or lift_now == "arrived"):
 				holds_overlapping += 1
