@@ -56,12 +56,30 @@ in fixtures, no real user data in any save, sample or test file. Test data is in
 lane needs a credential to run something, it comes from the vault at run time and never touches a
 file that can be committed.
 
+## Rules for a measurement harness
+
+A harness that plays thousands of sessions is a client of the same contracts as a player:
+
+- One authoritative `TownStore` per save path, shared by every session in the process. A thousand
+  sessions against one town is the exact shape that finds out whether that rule is real. Do not
+  create a store per session.
+- It may not bypass the projection or the intent validation to go faster. A replayability number
+  measured through a shortcut is a number about the shortcut.
+- It may read `WorldState` through the same accessors the sim uses, and anything a player would do
+  goes through `session.submit()`.
+
 ## One authoritative store per save path
 
 There is exactly one `TownStore` instance per save path in a process, and one `ProfileStore`. Sessions
 that share a town share the instance. This is a single-writer JSON ledger with copy-on-write saves; it
 is not a distributed persistence backend and must never become one. Two instances on one path will
 fight and the town will lose a repair, which is the failure this design cannot survive.
+
+## Starting a lane
+
+`tools/new_lane.sh <name>` generates `src/<name>/` with a README, a harness test file that already
+declares `CHECKS`, and a standalone suite stub. Both are discovered by CI, so a new lane starts green
+and stays measurable. Do not copy another lane's directory by hand: the template is the shape.
 
 ## Lane-owned tests (nobody edits CI again)
 

@@ -56,6 +56,17 @@ docs/                 MODULE_CONTRACT.md (the boundary), DATA_SCHEMA.md (how to 
    `turn_wheel` is under-only and only transmits to a clutch that already caught. Two tests prove
    that either layer alone leaves the room flooded.
 
+## Counts, and why they are pinned
+
+- 136 built-in assertions in `tests/run_tests.gd`, pinned by `EXPECTED_CHECKS`.
+- 68 lane assertions discovered at runtime (L1 59, L4 9), each file declaring its own `CHECKS`.
+- 30 persistence assertions in L3's own process.
+- 69 network assertions in L4's own process, over real UDP sockets.
+
+Every one of those numbers is enforced, not reported. A lane file that fails to parse, a test that
+aborts halfway, or a declaration that drifts fails the build, and `tools/ci.sh` fails on any script
+error in any step. A green run means every declared assertion actually ran.
+
 ## What is real and what is not
 
 Real: the data pipeline and validator, the tick loop and the linkage (plumb → channel → clutch →
