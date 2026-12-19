@@ -1,4 +1,7 @@
 extends RefCounted
+
+const Debug := preload("res://src/core/debug.gd")
+
 ## The one authoritative state for one session. Both layers are projections of this.
 ## Owns: water, gates, shafts, clutches, drives, brake, actors, repairs, wallets, inventory, events.
 ## May read: nothing external. May write: only through its own methods (lanes must not poke `data` directly).
@@ -148,5 +151,9 @@ func events_for(layer: String) -> Array:
 func snapshot() -> Dictionary:
 	return data.duplicate(true)
 
+## Debug only: a full-state fingerprint. Behind Debug so a release build cannot use it to watch
+## the other player through a side channel.
 func hash() -> String:
+	if not Debug.enabled():
+		return ""
 	return JSON.stringify(data, "", true).sha256_text()

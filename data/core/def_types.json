@@ -107,6 +107,10 @@
             "lift_window_ticks": {
               "kind": "int",
               "min": 1
+            },
+            "physical": {
+              "kind": "bool",
+              "doc": "True when the crossing is a real traverse with a brake and a lift. Explicit so a room is not classified by accident of geometry. Legacy rooms leave it unset."
             }
           }
         }

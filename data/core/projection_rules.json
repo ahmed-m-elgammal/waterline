@@ -1,0 +1,181 @@
+{
+  "schema": "waterline.schema/1",
+  "version": 1,
+  "doc": "Known-leaky shapes for each projection, and the allowlist of keys each side may carry. The lint reads this file, so a new leak is a data change. A key not in allowed_keys fails the build: a lane that invents a seventh read surface gets a failing test, not a review comment. A doors map is a surface-side convenience and may only contain doors a surface player could find.",
+  "allowed_keys": {
+    "surface": [
+      "layer",
+      "tick",
+      "room",
+      "room_title",
+      "grid",
+      "blocked",
+      "water",
+      "you",
+      "cell",
+      "doors",
+      "surface_entry",
+      "under_entry",
+      "landing",
+      "gates",
+      "shafts",
+      "repairs",
+      "lanterns",
+      "events",
+      "palette",
+      "id",
+      "open",
+      "channel",
+      "loaded",
+      "travel_left",
+      "landed",
+      "draining",
+      "available",
+      "committed",
+      "room",
+      "node",
+      "name",
+      "note",
+      "visible_to",
+      "kind",
+      "water_deep",
+      "water_shallow",
+      "stone_wet",
+      "stone_dry",
+      "brass",
+      "lamp"
+    ],
+    "under": [
+      "layer",
+      "tick",
+      "room",
+      "room_title",
+      "grid",
+      "blocked",
+      "pressure",
+      "you",
+      "station",
+      "lift",
+      "lift_missed",
+      "brake",
+      "held",
+      "stations",
+      "repairs",
+      "events",
+      "palette",
+      "id",
+      "cell",
+      "kind",
+      "caught",
+      "feel",
+      "has_drive",
+      "torque",
+      "available",
+      "committed",
+      "name",
+      "note",
+      "visible_to",
+      "water_deep",
+      "water_shallow",
+      "stone_wet",
+      "stone_dry",
+      "brass",
+      "lamp"
+    ]
+  },
+  "forbidden_keys": {
+    "surface": [
+      "clutch",
+      "torque",
+      "brake",
+      "lift",
+      "station",
+      "under",
+      "under_entry"
+    ],
+    "under": [
+      "channel",
+      "shaft",
+      "gate",
+      "doors",
+      "surface",
+      "landing",
+      "plumb"
+    ]
+  },
+  "forbidden_text": {
+    "surface": [
+      "under player",
+      "under layer",
+      "below you",
+      "the under",
+      "clutch",
+      "drive wheel",
+      "brake",
+      "their lift",
+      "torque"
+    ],
+    "under": [
+      "surface player",
+      "surface layer",
+      "above you",
+      "the surface",
+      "channel",
+      "shaft",
+      "plumb",
+      "gate id",
+      "the street"
+    ]
+  },
+  "per_client_only_keys": [
+    "rejected",
+    "rejections",
+    "reason",
+    "reasons",
+    "sender",
+    "author"
+  ],
+  "delta_key_tokens": [
+    "delta",
+    "per_tick",
+    "per_second",
+    "rate_",
+    "_rate",
+    "velocity",
+    "derivative",
+    "since_last"
+  ],
+  "precision_key_tokens": [
+    "duration",
+    "elapsed",
+    "held_for",
+    "for_ticks",
+    "since_",
+    "_ms",
+    "micros",
+    "exact_tick"
+  ],
+  "shared_text_fields": {
+    "doc": "Fields on tool, unlock and meta defs that both roles read. They may describe what the thing does, never what the other player is doing.",
+    "types": [
+      "tool",
+      "unlock",
+      "meta"
+    ],
+    "fields": [
+      "title",
+      "description",
+      "doc",
+      "notes"
+    ],
+    "forbidden_phrases": [
+      "under player",
+      "surface player",
+      "the other player",
+      "the other side",
+      "your partner",
+      "their lift",
+      "their brake"
+    ]
+  }
+}

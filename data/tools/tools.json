@@ -56,7 +56,7 @@
         }
       ],
       "art_ref": "art.drive_wheel",
-      "doc": "A reach aid. It holds a frame steady so the under player can work; it moves no machinery, by design and by test."
+      "doc": "A reach aid. It holds a frame steady while the wheel is worked; it moves no machinery, by design and by test."
     },
     {
       "id": "tool.tally_book",

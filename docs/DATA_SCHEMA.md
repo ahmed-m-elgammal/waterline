@@ -85,6 +85,13 @@ which wallet a price comes out of.
 5. No GDScript changes. `tests/run_tests.gd` includes a test that adds a third channel to Shaft Nine
    purely in data and drives it end to end.
 
+## Projection rules
+
+`data/core/projection_rules.json` declares what each screen may carry, what it may not, and the
+tokens that mark a leak in prose or in a number. It is read by `src/view/projection_lint.gd` and by
+the validator, so extending the firewall is a data change. If a lane needs a new field on a screen,
+it goes in `allowed_keys` for one side only.
+
 ## Session rules
 
 `data/rules/session_rules.json` holds the single `session_rule` def: tick rate, pair size, water

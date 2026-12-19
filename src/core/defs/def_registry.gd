@@ -43,8 +43,10 @@ func load_all(root: String = "res://data") -> Array:
 				effect_ops = doc["effect_ops"]
 			elif doc.has("intents"):
 				intents = doc["intents"]
+			elif doc.has("allowed_keys"):
+				pass  # projection_rules.json: read by the lint, not indexed as defs
 			else:
-				errors.append(_err("unknown_schema_doc", p, "schema doc has none of def_types/effect_ops/intents"))
+				errors.append(_err("unknown_schema_doc", p, "schema doc has none of def_types/effect_ops/intents/allowed_keys"))
 		elif tag == SL.DEFS_TAG:
 			var arr = doc.get("defs", null)
 			if typeof(arr) != TYPE_ARRAY:

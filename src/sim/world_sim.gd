@@ -417,6 +417,8 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 
 func _do_lantern(actor: String, node: String) -> Dictionary:
 	var doors: Dictionary = _room_def().get("doors", {})
+	if not doors.has(node):
+		return _reject("place_lantern", actor, "'%s' is not a place in this room; a lantern hangs at %s" % [node, str(doors.keys())])
 	var landing: Array = doors.get("landing", [])
 	if actor == "surface":
 		var cell: Array = state.data["actors"]["surface"]["cell"]

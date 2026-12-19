@@ -75,6 +75,29 @@ sim propagates the refusal. A repair that reads as done and did not persist is t
 design cannot survive; a test forces the save to fail and asserts the repair does not read as
 committed.
 
+## The projection lint
+
+`src/view/projection_lint.gd` takes a layer and a payload and refuses the shapes that leak. Every rule
+it applies lives in `data/core/projection_rules.json`, so a new leak is a data change, not a code
+change:
+
+- `allowed_keys` per layer. A key that is not declared fails the build. A lane that invents a seventh
+  read surface gets a failing test instead of a review comment.
+- `forbidden_keys` per layer: clutch, torque, brake, lift, station, under on the surface side;
+  channel, shaft, gate, doors, surface, landing, plumb on the under side.
+- `forbidden_text` per layer: prose that describes the other player. Ids and the room's own name are
+  stripped first, because both players are in the same room.
+- `per_client_only_keys`: rejection reasons, senders, authors. Written for one client, never on a
+  projection.
+- `delta_key_tokens`: no rates. Absolute values only; a delta is a stethoscope on the other player.
+- `precision_key_tokens`: no exact durations of someone else's action. Coarse is fine, exact is not.
+- `shared_text_fields`: tool, unlock and meta copy that both roles read may describe what a thing
+  does, never what the other player is doing.
+
+Call `Lint.check(layer, payload)` in any test that builds a new read surface. The greybox runs it on
+both projections at boot. A doors map is a surface-side convenience and may only contain doors a
+surface player could find.
+
 ## Standing rule: event text is a projection
 
 An event visible to one layer may never describe the other layer's state, its player, or its

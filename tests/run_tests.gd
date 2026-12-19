@@ -14,6 +14,8 @@ const Session := preload("res://src/net/session.gd")
 const Scenario := preload("res://src/greybox/scenario.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
 const LaneHarness := preload("res://tests/harness.gd")
+const Lint := preload("res://src/view/projection_lint.gd")
+const Debug := preload("res://src/core/debug.gd")
 
 const TMP := "user://waterline_tests"
 
@@ -45,6 +47,10 @@ func _initialize() -> void:
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
+	_t_projection_lint()
+	_t_lantern_node_is_a_place()
+	_t_shared_copy_is_clean()
+	_t_debug_surfaces_are_guarded()
 	_run_lane_tests()
 	print("")
 	print("---- %d passed, %d failed ----" % [passed, failed])
@@ -473,6 +479,91 @@ func _blocked_has(view: Dictionary, cell: Array) -> bool:
 		if typeof(b) == TYPE_ARRAY and int(b[0]) == int(cell[0]) and int(b[1]) == int(cell[1]):
 			return true
 	return false
+
+func _t_projection_lint() -> void:
+	print("[projection lint]")
+	var reg := _reg()
+	var town := TownStore.new(TMP + "/town_lint.json")
+	town.load_or_seed()
+	var session := Session.Loopback.new(reg, town, null)
+	session.start("room.shaft_nine", "pair.lint", "sess.lint")
+	Scenario.run(session, [])
+	var s_view := session.view("surface")
+	var u_view := session.view("under")
+	check(Lint.check("surface", s_view).is_empty(), "the live surface projection passes the lint", str(Lint.check("surface", s_view)))
+	check(Lint.check("under", u_view).is_empty(), "the live under projection passes the lint", str(Lint.check("under", u_view)))
+
+	var leak := s_view.duplicate(true)
+	leak["clutch_caught"] = true
+	check(_lint_has(Lint.check("surface", leak), "key_belongs_to_other_layer"), "a surface payload carrying a clutch is refused")
+
+	var leak2 := u_view.duplicate(true)
+	leak2["channel"] = 1
+	check(_lint_has(Lint.check("under", leak2), "key_belongs_to_other_layer"), "an under payload carrying a channel is refused")
+
+	var leak3 := s_view.duplicate(true)
+	leak3["water_rate"] = 0.02
+	check(_lint_has(Lint.check("surface", leak3), "per_tick_delta"), "a rate is refused; absolute values only")
+
+	var leak4 := u_view.duplicate(true)
+	leak4["held_for_ticks"] = 30
+	check(_lint_has(Lint.check("under", leak4), "exact_timing"), "an exact duration is refused; coarse only")
+
+	var leak5 := s_view.duplicate(true)
+	leak5["rejected"] = [{"reason": "no clutch has caught"}]
+	check(_lint_has(Lint.check("surface", leak5), "per_client_only_field"), "a rejection reason may not ride a projection")
+
+	var leak6 := s_view.duplicate(true)
+	leak6["hint"] = "walk left"
+	check(_lint_has(Lint.check("surface", leak6), "undeclared_projection_field"), "an undeclared new field is refused until it is declared in data")
+
+	var leak7 := u_view.duplicate(true)
+	leak7["events"] = [{"tick": 1, "name": "x", "note": "the surface player crossed", "visible_to": ["under"]}]
+	check(_lint_has(Lint.check("under", leak7), "text_describes_other_layer"), "prose that names the other layer is refused")
+
+func _t_lantern_node_is_a_place() -> void:
+	print("[a lantern node is a place, not free text]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.submit({"verb": "walk", "actor": "surface", "to": "10,1"})
+	var junk := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "buy my course at example dot com"})
+	check(not bool(junk["ok"]), "free text is refused at the sim")
+	check((sim.state.data["lanterns"] as Array).is_empty(), "and nothing was persisted")
+	var ok := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "landing"})
+	check(bool(ok["ok"]), "the canonical landing is accepted", str(ok.get("reason", "")))
+	sim.state.data["lanterns"].append({"room": "room.shaft_nine", "node": "not a place"})
+	var view := Views.surface(sim.state, reg)
+	var nodes: Array = []
+	for l in view.get("lanterns", []):
+		nodes.append(str(l.get("node", "")))
+	check(not nodes.has("not a place"), "a junk lantern already in state never reaches a screen", str(nodes))
+	check(nodes.has("landing"), "the real lantern still renders")
+
+func _lint_has(issues: Array, code: String) -> bool:
+	for i in issues:
+		if str(i.get("code", "")) == code:
+			return true
+	return false
+
+func _t_shared_copy_is_clean() -> void:
+	print("[shop and meta copy obey the same rule]")
+	var reg := _reg()
+	check(Lint.check_shared_copy(reg).is_empty(), "shipped tool and meta copy is clean", str(Lint.check_shared_copy(reg)))
+	var root := _copy_data("case_shared_copy")
+	_mutate(root, "tools/tools.json", func(d):
+		(d["defs"][0] as Dictionary)["doc"] = "Tells the other player where the clutch is")
+	var issues := _validate(root)
+	check(_codes(issues).has("copy_describes_other_player"), "copy naming the other player fails the build", str(_codes(issues)))
+
+func _t_debug_surfaces_are_guarded() -> void:
+	print("[debug surfaces are behind a flag]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	check(sim.state.hash() != "", "the state hash works in a debug build")
+	Debug.force(0)
+	check(sim.state.hash() == "", "the state hash is empty when debug surfaces are off")
+	Debug.force(-1)
+	check(sim.state.hash() != "", "and returns when the override is cleared")
 
 func _run_lane_tests() -> void:
 	var files: Array = []

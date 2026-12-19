@@ -10,6 +10,8 @@ const ProfileStore := preload("res://src/meta/profile_store.gd")
 const Session := preload("res://src/net/session.gd")
 const Scenario := preload("res://src/greybox/scenario.gd")
 const Layout := preload("res://src/greybox/greybox_layout.gd")
+const Lint := preload("res://src/view/projection_lint.gd")
+const Debug := preload("res://src/core/debug.gd")
 
 const CELL := 40.0
 const MARGIN := 40.0
@@ -45,11 +47,14 @@ func _ready() -> void:
 	session = Session.Loopback.new(reg, town, profile)
 	session.start("room.shaft_nine", "pair.greybox", "sess.greybox")
 	summary = Scenario.run(session, trace)
-	for line in trace:
-		print("  " + str(line))
-	print("summary: " + JSON.stringify(summary, "", true))
+	if Debug.enabled():
+		for line in trace:
+			print("  " + str(line))
+		print("summary: " + JSON.stringify(summary, "", true))
 	surface_view = session.view("surface")
 	under_view = session.view("under")
+	for issue in Lint.check("surface", surface_view) + Lint.check("under", under_view):
+		printerr("projection lint: %s at %s: %s" % [str(issue["code"]), str(issue["path"]), str(issue["message"])])
 	queue_redraw()
 
 	if args.has("--shot"):

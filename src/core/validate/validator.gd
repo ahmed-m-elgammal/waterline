@@ -5,6 +5,7 @@ extends RefCounted
 ## This is what CI runs, and what the greybox refuses to boot without.
 
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
+const Lint := preload("res://src/view/projection_lint.gd")
 
 var reg
 var issues: Array = []
@@ -289,6 +290,11 @@ func _check_semantics() -> void:
 			_check_cell_inside(cell, sgrid, "room/%s crossing.surface_cells" % rid)
 		if ugrid.size() != 2:
 			_add("error", "bad_grid", "room/%s" % rid, "under layer needs a grid for a crossing beat")
+
+	# Copy that both roles read (tool, unlock, meta text) may describe what a thing does, never what
+	# the other player is doing. Same rule as event text, applied to the shop and the meta tree.
+	for issue in Lint.check_shared_copy(reg):
+		_add("error", str(issue["code"]), str(issue["path"]), str(issue["message"]))
 
 	# A repair is the town's memory, never a transaction; WorldState namespaces the balance.
 	for cur in reg.of_type("currency"):

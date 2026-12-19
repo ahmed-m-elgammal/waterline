@@ -4,6 +4,20 @@ extends RefCounted
 ## The under projection may not contain cells, shafts, channels, gates, or doors.
 ## If a lane needs a new field on a screen, it goes here, and it has to pick a side.
 
+## A lantern node is a place in this room, not free text. Anything that is not a canonical door of
+## this room never reaches a screen, however it got into the save.
+static func _canonical_lanterns(state, room_def: Dictionary) -> Array:
+	var doors: Dictionary = room_def.get("doors", {})
+	var out: Array = []
+	for l in state.data.get("lanterns", []):
+		var rec: Dictionary = l
+		if str(rec.get("room", "")) != str(state.data.get("room", "")):
+			continue
+		if not doors.has(str(rec.get("node", ""))):
+			continue
+		out.append({"room": str(rec["room"]), "node": str(rec["node"])})
+	return out
+
 static func _palette(reg, room_def: Dictionary) -> Dictionary:
 	var art: Dictionary = reg.get_def(str(room_def.get("art_ref", "")))
 	return art.get("palette", {}).duplicate()
@@ -44,11 +58,12 @@ static func surface(state, reg) -> Dictionary:
 		"blocked": _surface_blocked(state, layer),
 		"water": state.water(room),
 		"you": {"cell": (state.data["actors"]["surface"]["cell"] as Array).duplicate()},
-		"doors": (room_def.get("doors", {}) as Dictionary).duplicate(true),
+		"doors": {"surface_entry": (room_def.get("doors", {}).get("surface_entry", []) as Array).duplicate(),
+			"landing": (room_def.get("doors", {}).get("landing", []) as Array).duplicate()},
 		"gates": [],
 		"shafts": [],
 		"repairs": [],
-		"lanterns": (state.data["lanterns"] as Array).duplicate(true),
+		"lanterns": _canonical_lanterns(state, room_def),
 		"events": state.events_for("surface"),
 		"palette": _palette(reg, room_def)
 	}
