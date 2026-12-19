@@ -26,7 +26,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 267
+const EXPECTED_CHECKS := 270
 
 var passed := 0
 var failed := 0
@@ -54,6 +54,7 @@ func _initialize() -> void:
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
 	_t_a_room_a_diver_cannot_finish_fails_the_build()
+	_t_the_surface_perceives_the_cage_and_nothing_else()
 	_t_a_landing_you_cannot_leave_from_fails_the_build()
 	_t_the_screen_draws_what_the_projection_says()
 	_t_the_diver_learns_where_to_go()
@@ -1036,6 +1037,32 @@ func _t_a_room_a_diver_cannot_finish_fails_the_build() -> void:
 ## red build instead of a readout that is permanently blank.
 ## No surface route to the landing may depend on the brake being held: the diver must release it to
 ## ride, so a landing whose only approach is a crossing cell is a landing nobody can leave from.
+## The cage is a thing in the building, so the surface perceives it. What the surface must never be told
+## is heldness, the diver's read or the diver's choice: those are facts about a person, and the cage is a
+## fact about the room. A surface player who infers the sacrifice from three empty cages is playing well.
+func _t_the_surface_perceives_the_cage_and_nothing_else() -> void:
+	print("[the surface perceives the cage and nothing else]")
+	var reg := _reg()
+	var quiet := _new_sim(reg)
+	var held := _new_sim(reg)
+	quiet.state.set_water("room.shaft_nine", 0.0)
+	held.state.set_water("room.shaft_nine", 0.0)
+	quiet.step(1)
+	held.step(1)
+	_walk_to(held, "under", "st.east")
+	held.submit({"verb": "hold_brake", "actor": "under", "ticks": 30})
+	quiet.step(5)
+	held.step(5)
+	check(bool(held.state.brake().get("held", false)), "one of the two rooms has its brake held")
+	check(str(Views.surface(quiet.state, reg).get("cage", "")) == str(Views.surface(held.state, reg).get("cage", "")), "the surface's cage does not vary with whether the brake is held")
+	# And the one thing that has to be perceptible: a cage that goes up with nobody in it.
+	var guard := 0
+	while str(held.state.actor("under").get("lift", "")) != "missed" and guard < 400:
+		held.step(1)
+		guard += 1
+	var seen := str(Views.surface(held.state, reg).get("cage", ""))
+	check(seen == "went_up_empty" or seen == "leaving_empty", "the surface can tell that a cage went up empty", seen)
+
 func _t_a_landing_you_cannot_leave_from_fails_the_build() -> void:
 	print("[a landing you cannot leave from fails the build]")
 	var root := _copy_data("case_landing_brake")

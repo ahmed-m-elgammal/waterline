@@ -141,6 +141,32 @@ static func _landing_state(state) -> String:
 ## output and they are not the same decision. If a future speed-up ever finds itself widening what a
 ## player can see, it has crossed from one to the other.
 
+## The cage is a thing in the building, and both of them are standing in the building. The diver reads it
+## as the way out; the surface reads the same object meaning something else: it is coming, it is here, it
+## went up without anyone in it. That last one is the sacrifice and it has to be perceptible from the
+## surface side or nobody was ever told.
+##
+## What it must NOT carry is heldness, the diver's read, or the diver's choice. It carries the cage's own
+## state and nothing else, and nothing in it is a function of what the other player decided: a surface
+## player who watches three cages go up empty and works out that their partner is holding the brake is
+## playing the game, not reading a leak. Noticing is not being told.
+static func _cage_seen(actor: Dictionary, tick: int) -> String:
+	var lift := str(actor.get("lift", "waiting"))
+	match lift:
+		"waiting":
+			var eta := int(actor.get("lift_next_arrival", 0)) - tick
+			return "coming" if eta >= 0 and eta <= 10 else "still"
+		"available":
+			return "waiting_at_the_stop"
+		"riding":
+			return "rising"
+		"arrived":
+			return "empty"
+		"missed":
+			return "went_up_empty" if tick - int(actor.get("lift_missed_tick", -99)) >= 8 else "leaving_empty"
+		_:
+			return "still"
+
 static func surface(state, reg, live_only: bool = false) -> Dictionary:
 	var room := str(state.data["room"])
 	var room_def: Dictionary = reg.get_def(room)
@@ -165,6 +191,7 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		"lanterns": _canonical_lanterns(state, room_def) if not live_only else _current_lantern(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
+		"cage": _cage_seen(state.data["actors"]["under"], int(state.data["tick"])),
 		"events": state.events_for("surface") if not live_only else [],
 		"shop": Economy.shop(state, reg, "surface"),
 		"reading": Economy.reading(state, "surface"),
