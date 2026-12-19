@@ -304,6 +304,17 @@
         "under_station": {
           "kind": "string",
           "doc": "The under-side station this repair is worked from. Optional; must name a station of the room."
+        },
+        "reclaimed_fitting": {
+          "kind": "dict",
+          "doc": "The fitting this repair pays, and the choices the pair spends it on at the landing for whoever comes next. Optional; at most one repair in a room should carry one.",
+          "fields": {
+            "choices": {
+              "kind": "list",
+              "required": true,
+              "doc": "Improvement ids the pair may choose between."
+            }
+          }
         }
       }
     },

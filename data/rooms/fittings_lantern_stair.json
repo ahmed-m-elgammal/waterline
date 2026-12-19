@@ -154,7 +154,10 @@
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "Second checkpoint. A pair that fixes both leaves the next pair a room that starts nearly dry."
+      "doc": "Second checkpoint. A pair that fixes both leaves the next pair a room that starts nearly dry.",
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
     },
     {
       "id": "fixture.lantern_stair.brass_lamp",
