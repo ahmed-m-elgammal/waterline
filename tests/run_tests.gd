@@ -24,7 +24,7 @@ const ClockRules := preload("res://src/core/clock_rules.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 236
+const EXPECTED_CHECKS := 249
 
 var passed := 0
 var failed := 0
@@ -50,6 +50,9 @@ func _initialize() -> void:
 	_t_determinism()
 	_t_new_channel_is_data_only()
 	_t_no_tool_can_finish_a_room()
+	_t_live_only_is_a_performance_mode()
+	_t_catch_belongs_to_the_bay()
+	_t_a_body_is_a_position()
 	_t_seconds_are_seconds()
 	_t_brake_is_free()
 	_t_use_tool_pin_param()
@@ -142,6 +145,15 @@ func _arrive(sim, layer: String) -> void:
 	while not (sim.state.actor(layer).get("walk", {}) as Dictionary).is_empty() and guard < 400:
 		sim.step(1)
 		guard += 1
+
+## A repair that authors its cell is committed from that cell, so a fixture that commits one walks
+## there first: the walk is the point of the room, and a test that teleports past it tests nothing.
+func _stand_at_repair(sim, repair_id: String) -> void:
+	var r: Dictionary = sim.reg.get_def(repair_id)
+	if not r.has("surface_cell"):
+		return
+	sim.submit({"verb": "walk", "actor": "surface", "to": "%d,%d" % [int(r["surface_cell"][0]), int(r["surface_cell"][1])]})
+	_arrive(sim, "surface")
 
 func _new_sim(reg, town = null, profile = null) -> WorldSim:
 	var sim := WorldSim.new(reg, town, profile)
@@ -324,7 +336,11 @@ func _t_authority_is_enforced() -> void:
 		session.tick(1)
 	var forged := session.submit("under", {"verb": "turn_wheel", "turns": 1, "actor": "surface"})
 	check(bool(forged["ok"]), "the under connection may turn the wheel", str(forged.get("reason", "")))
-	check(str(session.sim.state.data["rejected"].size()) == "0" or true, "the forged actor field was ignored")
+	# The forged field is ignored because the act is attributed to the connection's layer, and the ledger
+	# is where an attribution can be checked: an assertion that can never fail is not an assertion.
+	var acts: Array = session.sim.state.acts()
+	var last: Dictionary = acts[acts.size() - 1] if not acts.is_empty() else {}
+	check(str(last.get("actor", "")) == "under", "a forged actor field is ignored and the act is the connection's own layer", str(last))
 	var as_surface := session.submit("surface", {"verb": "turn_wheel", "turns": 1})
 	check(not bool(as_surface["ok"]), "the surface connection may not turn the wheel")
 	var missing := session.submit("surface", {"verb": "drop_plumb"})
@@ -960,6 +976,63 @@ func _run_lane_tests() -> void:
 
 ## A deadline a player sits through is written in seconds, and the clock slowing down must not make it
 ## longer. This is the bug that put a three-second queue wait at ten seconds when tick_hz moved.
+## A catch belongs to the bay, not to the player: the surface cannot undo it by trying again, and a
+## grip that times out does not quietly re-arm because its channel happens to still be selected.
+## live_only is a performance mode: it drops what accumulates and nothing else. It may never be used
+## to hide something, and the test that matters is that the firewall does not depend on it.
+func _t_live_only_is_a_performance_mode() -> void:
+	print("[live_only drops what accumulates, not what is secret]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.state.push_event("test.note", "something happened", ["surface"])
+	sim.state.data["lanterns"].append({"room": "room.shaft_nine", "node": "landing.east"})
+	var full := Views.surface(sim.state, reg)
+	var live := Views.surface(sim.state, reg, true)
+	check(not (full["events"] as Array).is_empty(), "the full projection carries the run's events")
+	check((live["events"] as Array).is_empty(), "live mode carries no event log")
+	check((live["lanterns"] as Array).size() <= 1, "live mode carries at most the one current marker")
+	var under_live := Views.under(sim.state, reg, true)
+	check((under_live["events"] as Array).is_empty(), "live mode drops the under side's events too")
+
+func _t_catch_belongs_to_the_bay() -> void:
+	print("[a catch belongs to the bay]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	_walk_to(sim, "surface", "3,1")
+	check(bool(sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.north"})["ok"]), "the north plumb drops")
+	var guard := 0
+	while not bool(sim.state.clutch("clutch.shaft_nine.west").get("caught", false)) and guard < 200:
+		sim.step()
+		guard += 1
+	check(bool(sim.state.clutch("clutch.shaft_nine.west").get("caught", false)), "the west clutch caught the north plumb")
+	var grip_before := int(sim.state.clutch("clutch.shaft_nine.west").get("grip_left", 0))
+	check(bool(sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.north"})["ok"]), "the same shaft takes a second plumb")
+	sim.step(1)
+	check(bool(sim.state.clutch("clutch.shaft_nine.west").get("caught", false)) and int(sim.state.clutch("clutch.shaft_nine.west").get("grip_left", 0)) <= grip_before, "a second plumb down the same shaft does not release the catch or reset its grip")
+	# A grip that runs out stays out: the channel is still selected, and re-arming on that alone is how
+	# a grip would never end.
+	sim.state.set_fitting("clutches", "clutch.shaft_nine.west", {"grip_left": 1})
+	sim.step(2)
+	check(not bool(sim.state.clutch("clutch.shaft_nine.west").get("caught", false)), "a grip that runs out lets go")
+	sim.step(3)
+	check(not bool(sim.state.clutch("clutch.shaft_nine.west").get("caught", false)), "and it does not re-catch itself because the channel is still selected")
+
+## A body is a position. The repair is committed where the repair is, and a closed run takes no more
+## intents: both were true of the data and neither was true of the sim.
+func _t_a_body_is_a_position() -> void:
+	print("[a body is a position]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	var far := sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})
+	check(not bool(far["ok"]), "a repair cannot be committed from across the room", str(far.get("reason", "")))
+	_walk_to(sim, "surface", "10,1")
+	check(bool(sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})["ok"]), "and it can be committed from the repair itself")
+	sim.end_session("test")
+	var after := sim.submit({"verb": "walk", "actor": "surface", "to": "9,1"})
+	check(not bool(after["ok"]) and str(after.get("reason", "")).contains("ended"), "a closed run takes no more intents", str(after.get("reason", "")))
+
 func _t_seconds_are_seconds() -> void:
 	print("[seconds are seconds, ticks are not]")
 	check(ClockRules.ticks_for_seconds(3, 10) == 30, "three seconds at 10 Hz is thirty ticks")
@@ -1098,6 +1171,8 @@ func _t_economy_persistence_and_race() -> void:
 	b.sim.state.set_water(b.sim.room_id, 0.0)
 	a.tick()
 	b.tick()
+	_stand_at_repair(a.sim, "repair.shaft_nine.stair")
+	_stand_at_repair(b.sim, "repair.shaft_nine.stair")
 	var first: Dictionary = a.submit("surface", claim)
 	var duplicate: Dictionary = b.submit("surface", claim)
 	check(bool(first["ok"]) and not bool(duplicate["ok"]), "only one already-open session claims the repair")
@@ -1132,6 +1207,7 @@ func _t_economy_persistence_and_race() -> void:
 	failed_town.path = TMP # directory, not a writable file
 	failed.state.set_water(failed.room_id, 0.0)
 	failed.step()
+	_stand_at_repair(failed, claim["repair"])
 	check(not bool(failed.submit({"verb": "commit_repair", "actor": "surface", "repair": claim["repair"]})["ok"]), "a failed town save rejects repair")
 	check(not bool(failed.state.repair(claim["repair"])["committed"]) and not failed_town.has_repair(claim["repair"]) and failed.state.balance("pair", "salvage") == 0, "a failed durable claim changes neither committed state nor balance")
 
@@ -1160,6 +1236,7 @@ func _t_repair_survives_a_failed_payout() -> void:
 	sim.state.economy_set_prototype(true)
 	sim.state.set_water("room.shaft_nine", 0.0)
 	sim.step(1)
+	_stand_at_repair(sim, "repair.shaft_nine.stair")
 	var r := sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})
 	check(bool(r["ok"]), "the commit itself succeeds")
 	check(bool(sim.state.repair("repair.shaft_nine.stair").get("committed", false)), "the repair reads as committed")

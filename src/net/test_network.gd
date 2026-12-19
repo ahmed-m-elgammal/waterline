@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_idle_test()
 	_pacer_test()
 	_motion_test()
+	_frame_budget_test()
 	_udp_test()
 	print("---- network: %d passed, %d failed ----" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -122,6 +123,9 @@ func _disconnect_test() -> void:
 	host.tick(20)
 	_check(_send(host, "b", {"verb": "turn_wheel", "turns": 4}), "under keeps the drive turned")
 	host.tick(60)
+	# The repair is committed at the repair: the surface walks there, because a body is a position.
+	_send(host, "a", {"verb": "walk", "to": "10,1"})
+	host.tick(40)
 	_check(_send(host, "a", {"verb": "commit_repair", "repair": REPAIR}) and town.has_repair(REPAIR), "completed cooperative repair really reaches the shared town")
 	_check(_send(host, "b", {"verb": "walk", "to": "st.east"}), "under reaches the brake station")
 	_send(host, "b", {"verb": "walk", "to": "st.east"})
@@ -227,6 +231,47 @@ func _motion_test() -> void:
 	motion.clear()
 	_check(motion.draw_cell(0.2, 400000) == null, "ending a crossing clears its old draw position")
 
+class InheritedLanternTown extends TownStore:
+	var lantern_count := 0
+
+	func lanterns_in_room(room: String) -> Array:
+		var items: Array = []
+		for _i in range(lantern_count):
+			items.append({"room": room, "node": "landing.east"})
+		return items
+
+	func bump_pairs() -> void:
+		pass # Isolate the inherited fixture from user saves.
+
+func _frame_budget_test() -> void:
+	var town := InheritedLanternTown.new()
+	town.lantern_count = 1
+	var local := Session.Loopback.new(_registry(0, 120), town)
+	local.start(ROOM, "fixture.pair", "fixture.crossing")
+	var few_bytes := JSON.stringify(local.network_view("surface")).to_utf8_buffer().size()
+	town.lantern_count = 240
+	local.start(ROOM, "fixture.pair", "fixture.crossing")
+	var surface := local.network_view("surface")
+	_check(JSON.stringify(surface).to_utf8_buffer().size() == few_bytes and surface.get("lanterns", []).size() == 1, "240 historical lanterns still use one marker and the same wire bytes as one")
+	_check(local.view("surface").get("lanterns", []).size() == 240, "local projection retains all town lanterns")
+	var walked := bool(local.submit("under", {"verb": "walk", "to": "st.west"}).get("ok", false))
+	for _i in range(400):
+		if local.view("under").get("you", {}).get("station") == "st.west":
+			break
+		local.tick()
+	_check(walked and local.view("under").get("you", {}).get("station") == "st.west", "history fixture reaches the under drive with normal movement")
+	var under_before := JSON.stringify(local.network_view("under")).to_utf8_buffer().size()
+	var accepted := 0
+	for _i in range(240):
+		if local.submit("under", {"verb": "turn_wheel", "turns": 1}).get("ok", false):
+			accepted += 1
+	var under := local.network_view("under")
+	_check(accepted == 240 and local.view("under").get("events", []).size() == 200, "the fixture fills the actual role-filtered event log via gameplay")
+	_check(not surface.has("events") and not under.has("events"), "neither wire role carries an event log")
+	var under_capped := JSON.stringify(under).to_utf8_buffer().size()
+	_check(under_capped == under_before, "same live state stays the same wire size at the event cap")
+	print("  live projection bytes at event cap: under %d; surface with 240 lanterns: %d" % [under_capped, few_bytes])
+
 class Probe extends RefCounted:
 	var peer := ENetMultiplayerPeer.new()
 	var frames: Array[Dictionary] = []
@@ -278,7 +323,7 @@ func _packets_are_private(frames: Array[Dictionary], layer: String) -> bool:
 		if entry.size() != 3 or not entry.has("session"):
 			return false
 		var view: Dictionary = entry.get("view", {})
-		if view.get("layer") != layer:
+		if view.get("layer") != layer or view.has("events"):
 			return false
 		for key in expected:
 			if not view.has(key):
@@ -319,6 +364,16 @@ func _udp_test() -> void:
 		spectator.send({"kind": "view", "session": sid, "layer": "surface"})
 		_check(_pump(server, peers, func() -> bool: return under.replies.size() >= 2 and spectator.replies.size() >= 1), "wire attack attempts get receipts only")
 		_check(under.replies.back() == {"kind": "reply", "ok": false} and spectator.replies[0] == {"kind": "reply", "ok": false}, "no control request can choose a role or receive a sim error detail")
+		if not surface.frames.is_empty():
+			var before_command := surface.frames.size()
+			var prior_tick: Variant = surface.frames.back()["view"]["tick"]
+			surface.send({"kind": "intent", "session": sid, "intent": {"verb": "walk", "to": "3,1"}})
+			_check(_pump(server, peers, func() -> bool: return surface.replies.size() >= 2 and surface.replies.back().get("ok", false)), "wire accepts a surface move after caching its earlier view")
+			server.publish_views()
+			_check(_pump(server, peers, func() -> bool: return surface.frames.size() > before_command) and surface.frames.back()["view"]["tick"] == prior_tick and surface.frames.back()["view"]["you"]["walking"], "an accepted action invalidates cached bytes before the next sim tick")
+			server.tick()
+			server.publish_views()
+			_check(_pump(server, peers, func() -> bool: return surface.frames.back()["view"]["tick"] > prior_tick), "a simulation step invalidates the cached projection without an input")
 		_check(_packets_are_private(surface.frames, "surface") and _packets_are_private(under.frames, "under"), "raw wire bytes carry only the assigned role, never a merged snapshot")
 		_check(spectator.frames.is_empty() and client.view().is_empty(), "nonparticipants cannot see either projection on the wire")
 		under.stop()
@@ -328,6 +383,7 @@ func _udp_test() -> void:
 		_check(_pump(server, peers, func() -> bool: return surface.status.get("state") == "waiting"), "surviving wire connection can explicitly rejoin the queue")
 		_check(client.find_partner() == OK, "production client can join the queue")
 		_check(_pump(server, peers, func() -> bool: return client.status().get("state") == "crossing" and not client.view().is_empty(), true), "production client receives a fresh single-role crossing")
+		_check(client.status().get("session") != sid and client.view().get("layer") == "under", "rematching cannot reuse a prior crossing or role cache")
 		_check(client.leave_crossing() == OK, "production client can leave without partner input")
 		_check(_pump(server, peers, func() -> bool: return client.status().get("state") == "ended") and client.view().is_empty(), "ending clears the production client's old snapshot")
 	surface.stop()

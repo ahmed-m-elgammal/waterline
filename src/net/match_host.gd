@@ -13,6 +13,7 @@ var _idle_msec: int
 var _now_msec: Callable
 var _queue := Session.PairQueue.new()
 var _serial := 0
+var _view_revision := 0
 var _crossing = null
 var _session_id := ""
 var _seats: Dictionary = {}
@@ -72,6 +73,9 @@ func receive(peer: String, msg: Dictionary) -> Dictionary:
 		"intent":
 			if msg.size() == 3 and typeof(msg.get("intent")) == TYPE_DICTIONARY and _owns_crossing(peer, msg.get("session")):
 				var result: Dictionary = _crossing.submit(_seats[peer], msg["intent"])
+				# A command may change a projection between simulation steps. Do not
+				# let the transport replay a cached view after any simulation dispatch.
+				_view_revision += 1
 				var ok := bool(result.get("ok", false))
 				if ok:
 					_last_action[peer] = now
@@ -93,10 +97,14 @@ func status_for(peer: String) -> Dictionary:
 		return {"kind": "status", "state": "ended", "reason": end, "actions": ["join", "exit"]}
 	return {"kind": "status", "state": "lobby"}
 
+## Server transport cache key, never sent over the wire.
+func view_revision() -> int:
+	return _view_revision
+
 func frame_for(peer: String) -> Dictionary:
 	if not _owns_crossing(peer, _session_id):
 		return {}
-	return {"kind": "view", "session": _session_id, "view": _crossing.view(_seats[peer])}
+	return {"kind": "view", "session": _session_id, "view": _crossing.network_view(_seats[peer])}
 
 func service_lobby() -> void:
 	if not is_configured():
@@ -111,6 +119,7 @@ func service_lobby() -> void:
 func tick(n: int = 1) -> void:
 	if _crossing != null and n > 0:
 		_crossing.tick(n)
+		_view_revision += 1
 
 func _expire_at(now: int) -> void:
 	for peer: String in _seats:
@@ -132,6 +141,7 @@ func _start_crossing(pair: Dictionary, now: int) -> void:
 		_last_action[peer] = now
 	_crossing = Session.Authority.new(_reg, _town)
 	_crossing.start(_room, pair["pair_id"], _session_id)
+	_view_revision += 1
 
 func _end_crossing(peer: String, reason: String) -> void:
 	# Close the run before the crossing is dropped: a seat leaving or idling out is an ending, and the
@@ -148,6 +158,7 @@ func _end_crossing(peer: String, reason: String) -> void:
 				_connected[member] = "partner_gone"
 	# No takeover, no sim tick, no resumption. The committed TownStore is untouched.
 	_crossing = null
+	_view_revision += 1
 	_session_id = ""
 	_seats.clear()
 	_last_action.clear()

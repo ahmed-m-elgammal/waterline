@@ -8,6 +8,8 @@ const MAX_COMMAND_BYTES := 4096 # Wire format limit, not a gameplay setting.
 var _peer := ENetMultiplayerPeer.new()
 var _host: MatchHost
 var _sent_status: Dictionary = {}
+var _snapshot_revision := -1
+var _snapshot_bytes: Dictionary = {}
 
 func listen(registry, town, room: String, port: int, bind_ip: String = "127.0.0.1") -> Error:
 	if _host != null:
@@ -54,10 +56,19 @@ func tick(n: int = 1) -> void:
 func publish_views() -> void:
 	if _host == null:
 		return
+	var revision := _host.view_revision()
+	if revision != _snapshot_revision:
+		_snapshot_revision = revision
+		_snapshot_bytes.clear()
 	for peer_id: int in _sent_status:
-		var frame := _host.frame_for(str(peer_id))
-		if not frame.is_empty():
-			_send(peer_id, frame, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED)
+		# Cache by actual recipient, not by request fields or a combined frame. A repeat
+		# still goes out on schedule, but no simulation or encoding needs to run for it.
+		if not _snapshot_bytes.has(peer_id):
+			var frame := _host.frame_for(str(peer_id))
+			_snapshot_bytes[peer_id] = PackedByteArray() if frame.is_empty() else JSON.stringify(frame).to_utf8_buffer()
+		var bytes: PackedByteArray = _snapshot_bytes[peer_id]
+		if not bytes.is_empty():
+			_send_bytes(peer_id, bytes, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED)
 
 func close() -> void:
 	if _host == null:
@@ -66,6 +77,8 @@ func close() -> void:
 	_peer.peer_disconnected.disconnect(_on_disconnected)
 	_peer.close()
 	_sent_status.clear()
+	_snapshot_bytes.clear()
+	_snapshot_revision = -1
 	_host = null
 
 func _on_connected(peer_id: int) -> void:
@@ -75,6 +88,7 @@ func _on_connected(peer_id: int) -> void:
 func _on_disconnected(peer_id: int) -> void:
 	_host.disconnected(str(peer_id))
 	_sent_status.erase(peer_id)
+	_snapshot_bytes.erase(peer_id)
 
 func _publish_status() -> void:
 	for peer_id: int in _sent_status:
@@ -83,9 +97,14 @@ func _publish_status() -> void:
 			_sent_status[peer_id] = status
 
 func _send(peer_id: int, packet: Dictionary, mode: MultiplayerPeer.TransferMode) -> Error:
+	if packet.is_empty():
+		return ERR_INVALID_PARAMETER
+	return _send_bytes(peer_id, JSON.stringify(packet).to_utf8_buffer(), mode)
+
+func _send_bytes(peer_id: int, bytes: PackedByteArray, mode: MultiplayerPeer.TransferMode) -> Error:
 	# There is no broadcast path, including for receipts and lobby state.
-	if peer_id <= 1 or packet.is_empty():
+	if peer_id <= 1 or bytes.is_empty():
 		return ERR_INVALID_PARAMETER
 	_peer.set_target_peer(peer_id)
 	_peer.transfer_mode = mode
-	return _peer.put_packet(JSON.stringify(packet).to_utf8_buffer())
+	return _peer.put_packet(bytes)

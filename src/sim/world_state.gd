@@ -109,6 +109,21 @@ func drive_id_at(station: String) -> String:
 func drive_at(station: String) -> Dictionary:
 	return drive(drive_id_at(station))
 
+## Use the oldest live catch first if more than one clutch shares a wheel.
+## A newer surface selection cannot steal the wheel from the existing catch.
+func caught_clutch_id_at(station: String) -> String:
+	var oldest_id := ""
+	var oldest_tick := 0
+	for id in data["clutches"].keys():
+		var c := clutch(id)
+		if c["station"] != station or not bool(c["caught"]):
+			continue
+		var caught_tick := int(c.get("caught_tick", 0))
+		if oldest_id.is_empty() or caught_tick < oldest_tick:
+			oldest_id = id
+			oldest_tick = caught_tick
+	return oldest_id
+
 ## A station can hold more than one clutch (one per channel it serves). Prefer the one that has
 ## actually caught, because that is the one the wheel takes load from.
 func clutch_at(station: String) -> Dictionary:
@@ -303,6 +318,16 @@ func note_act(act: Dictionary) -> void:
 		acts.pop_front()
 		data["acts_dropped"] = int(data["acts_dropped"]) + 1
 	acts.append(act)
+
+func note_brake_release(at: int) -> void:
+	var record: Array = data["acts"]
+	for i in range(record.size() - 1, -1, -1):
+		var act: Dictionary = record[i]
+		if act.has("hold"):
+			var hold: Dictionary = act["hold"]
+			if int(hold["release"]) > at:
+				hold["release"] = at
+			return
 
 func acts() -> Array:
 	return data["acts"]
