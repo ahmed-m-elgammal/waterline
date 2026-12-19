@@ -15,12 +15,17 @@ var reg
 var issues: Array = []
 var _exceptions: Dictionary = {}
 var _used_exceptions: Dictionary = {}
+## Facts a tool would otherwise recompute by hand: the channel order the surface can open, the walk
+## from the brake to the lift, and the window that walk derives. The CLI writes them out; tools read
+## them. One source of truth, so a picture cannot state a number the game no longer uses.
+var room_facts: Dictionary = {}
 
 func validate(registry) -> Array:
 	reg = registry
 	issues = []
 	_exceptions = {}
 	_used_exceptions = {}
+	room_facts = {}
 	_load_exceptions(reg)
 	for e in reg.errors:
 		issues.append(e)
@@ -512,6 +517,8 @@ func _check_semantics() -> void:
 	# Content pipeline: fixtures, repair places, and a room that pays once.
 	_check_content()
 
+	_check_room_facts()
+
 	# Town seed must have the keys the store reads.
 	if reg.town_seed.is_empty():
 		_add("error", "missing_town_seed", "data/town", "no town seed document (schema waterline.town/1) found")
@@ -892,3 +899,96 @@ func _check_payouts() -> void:
 			_add("error", "payout_without_commit", "repair/%s" % str(did), "a repair that pays must carry repair.commit for itself, or the town never files it and the next pair is paid again")
 		if not bool(d.get("permanent", false)):
 			_add("error", "payout_not_permanent", "repair/%s" % str(did), "a repair that pays must be permanent, or the town's record cannot stop a second payout")
+
+# --- room facts, and the one geometry rule a build can check -----------------
+## A shaft mouth that can only be reached through the gate that shaft opens is a cycle: the room
+## cannot be won at any pace. The question is order of reachability, not distance. Stand where you
+## can with every gate shut, open the gates whose mouths that lets you reach, repeat. A chain passes;
+## a cycle strands a shaft.
+func _cell_key(cell: Array) -> String:
+	if typeof(cell) != TYPE_ARRAY or cell.size() != 2:
+		return "?"
+	return "%d,%d" % [int(cell[0]), int(cell[1])]
+
+func _reachable(grid: Array, blocked: Dictionary, start: Array) -> Dictionary:
+	var seen: Dictionary = {}
+	var begin := _cell_key(start)
+	if begin == "?" or blocked.has(begin):
+		return seen
+	seen[begin] = true
+	var queue: Array = [start]
+	var head := 0
+	while head < queue.size():
+		var cur: Array = queue[head]
+		head += 1
+		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			var n := [int(cur[0]) + int(d[0]), int(cur[1]) + int(d[1])]
+			if int(n[0]) < 0 or int(n[1]) < 0 or int(n[0]) >= int(grid[0]) or int(n[1]) >= int(grid[1]):
+				continue
+			var k := _cell_key(n)
+			if seen.has(k) or blocked.has(k):
+				continue
+			seen[k] = true
+			queue.append(n)
+	return seen
+
+func _check_room_facts() -> void:
+	room_facts = {"rooms": {}, "ticks": {}}
+	var rules: Dictionary = reg.rules()
+	var pace := int((rules.get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		var surface: Dictionary = room.get("layers", {}).get("surface", {})
+		var grid: Array = surface.get("grid", [0, 0])
+		var closed: Dictionary = {}
+		for b in surface.get("blocked", []):
+			closed[_cell_key(b)] = true
+		for c in room.get("crossing", {}).get("surface_cells", []):
+			closed[_cell_key(c)] = true
+		var shafts: Array = reg.for_room("shaft", rid)
+		var opened: Dictionary = {}
+		var order: Array = []
+		var reach: Dictionary = {}
+		while true:
+			var blocked: Dictionary = closed.duplicate()
+			for g in reg.for_room("gate", rid):
+				if not opened.has(int(g.get("channel", 0))):
+					blocked[_cell_key(g.get("surface_cell", [0, 0]))] = true
+			reach = _reachable(grid, blocked, room.get("doors", {}).get("surface_entry", [0, 0]))
+			var grew := false
+			for s in shafts:
+				var ch := int(s.get("channel", 0))
+				if opened.has(ch):
+					continue
+				if reach.has(_cell_key(s.get("surface_cell", [0, 0]))):
+					opened[ch] = true
+					order.append(ch)
+					grew = true
+			if not grew:
+				break
+		var stuck: Array = []
+		for s in shafts:
+			if not reach.has(_cell_key(s.get("surface_cell", [0, 0]))):
+				stuck.append(str(s.get("id", "")))
+		if not stuck.is_empty():
+			_add("error", "room_channel_cycle", "room/%s" % rid, "these shaft mouths can only be reached through gates their own channels open, so the room cannot be won at any pace: %s" % str(stuck))
+		var held: Dictionary = {}
+		for g in reg.for_room("gate", rid):
+			held[int(g.get("channel", 0))] = true
+		room_facts["rooms"][rid] = {
+			"title": str(room.get("title", "")),
+			"surface_grid": grid,
+			"under_grid": (room.get("layers", {}).get("under", {}) as Dictionary).get("grid", [0, 0]),
+			"channels_held": held.size(),
+			"channels_demanded": int(room.get("channels_demanded", 0)),
+			"channel_order": order,
+			"shafts_unreachable": stuck,
+			"brake_to_exit_cells": CrossingWindow.cells_between(room),
+			"lift_window_ticks": CrossingWindow.window_ticks(room, rules),
+		}
+	room_facts["ticks"] = {
+		"tick_hz": int(rules.get("tick_hz", 10)),
+		"slowest_ticks_per_action": pace,
+		"rules_lift_window_ticks": int((rules.get("brake", {}) as Dictionary).get("lift_window_ticks", 30)),
+		"drain_scale": float((rules.get("water", {}) as Dictionary).get("drain_scale", 0.0)),
+	}
