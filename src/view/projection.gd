@@ -222,33 +222,48 @@ static func _weight_condition(state, shaft: Dictionary) -> String:
 			return "held"
 	return "spent"
 
-static func _span_open(state, room_def: Dictionary) -> String:
-	var crossing: Dictionary = room_def.get("crossing", {})
-	if crossing.is_empty():
-		return "no span"
-	if (crossing.get("surface_cells", []) as Array).is_empty():
-		return "no span"
-	return "open" if bool(state.brake().get("held", false)) else "shut"
-
-static func _span_weight(state, room_def: Dictionary) -> String:
+## THE BRIDGE, SEEN FROM EITHER END: one field, four states, the same on both screens, and every state is
+## a fact about the bridge.
+##
+##   shut      the bridge is not held
+##   open      the bridge is held and nothing is on it
+##   weighted  the bridge is held and something is on it
+##   cleared   this crossing is finished
+##
+## Not one state on one screen and a different state on the other: they are looking at the same bridge.
+## The under player gets a reason to keep holding (weighted), a reason to let go once it is cleared, and a
+## way to know the thing they are doing is working while they do it. What none of it says is anything
+## about the other person: "weighted" is about the bridge, and a player infers a person from it, which is
+## the whole game.
+##
+## cleared is a state of THIS crossing, not of the session. It used to be latched from span_cleared_tick,
+## so once a pair had crossed it stayed clear for the rest of the run and a second hold would release
+## immediately. It reads cleared only while the bridge is down and the surface is standing on the landing;
+## hold again and it is open again.
+static func _span_state(state, room_def: Dictionary) -> String:
 	var crossing: Dictionary = room_def.get("crossing", {})
 	if crossing.is_empty():
 		return "no span"
 	var cells: Array = crossing.get("surface_cells", [])
 	if cells.is_empty():
 		return "no span"
+	if bool(state.brake().get("held", false)):
+		return "weighted" if _on_the_span(state, cells) else "open"
+	var landing: Array = (room_def.get("doors", {}) as Dictionary).get("landing", [])
+	var here: Array = state.actor("surface").get("cell", [])
+	if int(state.span_cleared_tick()) >= 0 and landing.size() == 2 and here.size() == 2 \
+			and int(here[0]) == int(landing[0]) and int(here[1]) == int(landing[1]):
+		return "cleared"
+	return "shut"
+
+## Is the surface player standing on a crossing cell?
+static func _on_the_span(state, cells: Array) -> bool:
 	var here: Array = state.actor("surface").get("cell", [])
 	for c in cells:
 		var cell: Array = c
-		if cell.size() == 2 and int(cell[0]) == int(here[0]) and int(cell[1]) == int(here[1]):
-			return "loaded"
-	# THE SPAN GOING LIGHT. Once the crossing is behind them the weight is off the bridge, and that is the
-	# moment the hold has done its job. The diver holds until the span goes light rather than guessing how
-	# long their partner's walk will take, which is the one thing they cannot know: a person clicking takes
-	# a tick a cell and a person taking their time takes forty times that.
-	if state.span_cleared_tick() >= 0:
-		return "clear"
-	return "empty"
+		if cell.size() == 2 and here.size() == 2 and int(cell[0]) == int(here[0]) and int(cell[1]) == int(here[1]):
+			return true
+	return false
 
 static func _cage_seen(actor: Dictionary, tick: int, run_up: int = 10) -> String:
 	var lift := str(actor.get("lift", "waiting"))
@@ -319,7 +334,7 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		# and never that someone is holding it: the moment this screen says "your partner is holding the
 		# brake", the room stops being two people reading one world and becomes two people reading each
 		# other, which is the one thing this game is not. The bridge is up because the bridge is up.
-		"span": _span_open(state, room_def),
+		"span": _span_state(state, room_def),
 		"sway": _sway(state.data["actors"]["under"], int(state.data["tick"])),
 		"events": state.events_for("surface") if not live_only else [],
 		"shop": Economy.shop(state, reg, "surface"),
@@ -396,7 +411,7 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
 		"sway": _sway(under_actor, int(state.data["tick"])),
-		"span": _span_weight(state, room_def),
+		"span": _span_state(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
 		# THE ENDING, ON BOTH SCREENS. Ending.record returned a full account of what the pair did and

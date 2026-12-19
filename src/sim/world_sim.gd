@@ -946,7 +946,9 @@ func _do_read(actor: String, value: String) -> Dictionary:
 		# contributes) would be a decision they could take back on the last tick before the answer.
 		return _reject("read_room", actor, "you have already read this room")
 	if _under_is_at_the_exit():
-		return _reject("read_room", actor, "the lift has already answered this run")
+		# Too late, not already answered. Nothing was asked and nothing was answered: the moment for a read
+		# is before the lift brings you up, and a reason that says otherwise is a reason that is not true.
+		return _reject("read_room", actor, "too late to read the room: you are already at the top of the lift")
 	state.commit_private_read(value)
 	return _ok("read_room", actor, "read committed: %s" % value)
 
@@ -977,7 +979,14 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 		if str(you["lift"]) == "available":
 			release = maxi(release, int(you.get("lift_due", release)))
 		state.set_brake({"held": true, "release_tick": release})
-		var held := _ok("hold_brake", actor, "you keep the bridge steady for %d ticks" % ticks)
+		# SAY THE NUMBER YOU ENFORCE. The brake is committed to the cage's departure when the cage is
+		# standing, which can be later than what was asked for, and the player used to be told only what
+		# they asked. The message now says the commitment, and when the two differ it says why.
+		var asked_until := state.tick() + ticks
+		var said := "you keep the bridge steady for %d ticks" % ticks
+		if release > asked_until:
+			said = "you keep the bridge steady until the cage leaves (%d ticks; the cage is standing, and a hand on the brake is held to its departure)" % (release - state.tick())
+		var held := _ok("hold_brake", actor, said)
 		# Three numbers, and they are three different things: what the hand asked for, what the brake was
 		# committed to, and (stamped when it lets go) when it actually came off. committed_until is kept
 		# under its own name because release is rewritten down to the early tick when somebody breaks the

@@ -531,7 +531,7 @@ func _check_semantics() -> void:
 			# span shut and the room finishes, because the crossing happens while the brake is held and the
 			# surface stays on the landing after it comes off. Hand-played through the real sim, all three
 			# rooms this flags finish. The verdict comes from a run, not from this.
-			_room_warning("landing_needs_the_brake", rid_l, "the surface's route to the landing %s depends on the brake being held. That is a screen, not a verdict: it can be one order rather than a deadlock. long_weir is the same shape and finishes. Play it before changing it." % str(landing_l))
+			_room_warning("landing_needs_the_brake", rid_l, "the surface's route to the landing %s depends on the brake being held. That is a screen, not a verdict: it can be one order rather than a deadlock. long_weir is the same shape and the claim that it finishes is not established: the walker's runs do not finish it, because the diver's hold is refused at st.west and the brake never comes on, so the room has never actually been attempted with a working hold. Play it before changing it, and do not treat this warning as evidence either way." % str(landing_l))
 		# THE SAME SHAPE, EVERYWHERE THE SURFACE HAS TO STAND. The landing is not the only place behind
 		# the span: a repair the surface commits from a cell that is only reachable across it is the same
 		# fault one room along, and the landing check cannot see it. shaft_nine's stair stood on the

@@ -950,7 +950,7 @@ func _t_the_span_takes_weight() -> void:
 	var sim := WorldSim.new(reg, null, null)
 	sim.start_session("room.long_weir", "pair.span", "sess.span")
 	var under := Views.under(sim.state, reg)
-	check(str(under.get("span", "")) == "empty", "the span reads empty with nobody on it", str(under.get("span", "")))
+	check(str(under.get("span", "")) == "shut", "the span reads shut with the bridge down", str(under.get("span", "")))
 	var room: Dictionary = reg.get_def("room.long_weir")
 	# The nearest crossing cell to the surface's entry, so the move is a real walk rather than a teleport.
 	var entry: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [0, 0])
@@ -969,13 +969,13 @@ func _t_the_span_takes_weight() -> void:
 	check(bool(sim.submit({"verb": "hold_brake", "actor": "under", "ticks": hold_ticks}).get("ok", false)), "and holds the span")
 	check(_walk_to(sim, "surface", "%d,%d" % [int(crossing_cell[0]), int(crossing_cell[1])]), "the surface can stand on the span while it is held", str(crossing_cell))
 	var loaded := Views.under(sim.state, reg)
-	check(str(loaded.get("span", "")) == "loaded", "the span reads loaded with someone standing on it", str(loaded.get("span", "")))
+	check(str(loaded.get("span", "")) == "weighted", "the span reads weighted with someone standing on it", str(loaded.get("span", "")))
 	# Nothing else comes with it: the value is a state word, and the field adds no other key.
 	check(str(loaded.get("span", "")).length() <= 8, "and it is a state word, not a report", str(loaded.get("span", "")))
 	# The surface is told the bridge's own condition and never that someone is holding it. The moment this
 	# screen says "your partner is holding the brake", the room stops being two people reading one world.
 	var surf_view: Dictionary = Views.surface(sim.state, reg)
-	check(str(surf_view.get("span", "")) == "open", "the surface reads the bridge as open while it is held", str(surf_view.get("span", "")))
+	check(str(surf_view.get("span", "")) == "weighted", "the surface reads the bridge as weighted while someone is on it", str(surf_view.get("span", "")))
 	var span_said := JSON.stringify({"span": surf_view.get("span", "")}).to_lower()
 	for leak in ["partner", "hold", "brake", "under", "they", "you are"]:
 		check(not span_said.contains(leak), "the bridge's condition says nothing about '%s'" % leak)
@@ -992,8 +992,14 @@ func _t_the_span_takes_weight() -> void:
 	# release signal, and it is the only thing that lets a diver hold for exactly as long as the crossing
 	# takes, which is a number they cannot know and their partner cannot tell them.
 	check(_walk_to(sim, "surface", "%d,%d" % [int((room.get("doors", {}) as Dictionary).get("landing", [0, 0])[0]), int((room.get("doors", {}) as Dictionary).get("landing", [0, 0])[1])]), "the surface crosses to the landing")
+	# The bridge has to come down before it can read cleared: while it is held it is open or weighted, which
+	# is the point of four states rather than two.
+	var guard := 0
+	while bool(sim.state.brake().get("held", false)) and guard < 400:
+		sim.step(1)
+		guard += 1
 	var cleared := Views.under(sim.state, reg)
-	check(str(cleared.get("span", "")) == "clear", "the span goes light once the crossing is behind them", str(cleared.get("span", "")))
+	check(str(cleared.get("span", "")) == "cleared", "the span reads cleared once the crossing is behind them and the bridge is down", str(cleared.get("span", "")))
 
 ## The town's progress, not the room's. A fresh pair are supposed to find the town easier because of what
 ## other pairs did, in ANY room. Indexed by the room's own repairs, every room opened at the first row on
