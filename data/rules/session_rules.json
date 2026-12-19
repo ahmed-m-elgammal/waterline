@@ -40,7 +40,8 @@
         "room.weir_walk",
         "room.standing_pool",
         "room.split_lock",
-        "room.long_weir"
+        "room.long_weir",
+        "room.clapper"
       ],
       "inflow_rows": [
         {

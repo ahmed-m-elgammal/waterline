@@ -10,8 +10,8 @@ const Session := preload("res://src/net/session.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 
-const ROOMS := ["room.standing_pool", "room.split_lock", "room.long_weir"]
-const CHECKS := 55
+const ROOMS := ["room.standing_pool", "room.split_lock", "room.long_weir", "room.clapper"]
+const CHECKS := 77
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -21,6 +21,8 @@ func run(h) -> void:
 	_t_standing_pool(h, reg)
 	_t_split_lock(h, reg)
 	_t_long_weir(h, reg)
+	_t_closing_gate(h, reg)
+	_t_clapper(h, reg)
 
 # --- helpers -----------------------------------------------------------------
 func _arrive(s, layer: String) -> void:
@@ -283,6 +285,115 @@ func _t_long_weir(h, reg) -> void:
 	h.check(_blocked(w, room["crossing"]["surface_cells"][0]), "the span shuts behind them")
 	var no_lamp := w.submit("surface", {"verb": "place_lantern", "node": "landing.weir"})
 	h.check(not bool(no_lamp["ok"]), "and no lamp goes up on a crossing nobody held", str(no_lamp.get("reason", "")))
+
+# --- the closing gate: a mechanic that only one room authors ------------------
+func _t_closing_gate(h, reg) -> void:
+	# Opt-in, proved on a room that shipped before the field existed.
+	var authored: Array = []
+	for g in reg.of_type("gate"):
+		if float(g.get("close_rate", 0.0)) > 0.0:
+			authored.append(str(g["id"]))
+	h.check(authored == ["gate.clapper.main"], "exactly one gate in the game closes again", str(authored))
+	for g in reg.for_room("gate", "room.shaft_nine"):
+		h.check(not g.has("close_rate"), "shaft nine's %s carries no close rate" % str(g["id"]))
+
+	var s := Session.Loopback.new(reg, null, null)
+	s.start("room.shaft_nine", "pair.old", "sess.old")
+	var open_before := 0.0
+	s.submit("surface", {"verb": "walk", "to": "3,1"})
+	_arrive(s, "surface")
+	s.submit("surface", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.north"})
+	s.tick(10)
+	s.submit("under", {"verb": "walk", "to": "st.west"})
+	_arrive(s, "under")
+	s.submit("under", {"verb": "grip_clutch", "clutch": "clutch.shaft_nine.west"})
+	s.submit("under", {"verb": "turn_wheel", "turns": 10})
+	s.tick(30)
+	open_before = float(s.sim.state.gate("gate.shaft_nine.west")["open"])
+	s.tick(300)
+	h.check(is_equal_approx(open_before, float(s.sim.state.gate("gate.shaft_nine.west")["open"])), "an old room's gate stays exactly where it was put", "%.4f -> %.4f" % [open_before, float(s.sim.state.gate("gate.shaft_nine.west")["open"])])
+
+	# The clapper falls when nobody works it, and a landing alone never moves a gate.
+	var c := Session.Loopback.new(reg, null, null)
+	c.start("room.clapper", "pair.clap", "sess.clap")
+	c.submit("surface", {"verb": "walk", "to": "2,1"})
+	_arrive(c, "surface")
+	var untouched := float(c.sim.state.gate("gate.clapper.main")["open"])
+	c.submit("surface", {"verb": "drop_plumb", "shaft": "shaft.clapper.main"})
+	c.tick(7)
+	h.check(is_equal_approx(untouched, float(c.sim.state.gate("gate.clapper.main")["open"])), "a landing on its own never opens or closes a gate", "%.4f" % float(c.sim.state.gate("gate.clapper.main")["open"]))
+	c.submit("under", {"verb": "walk", "to": "st.clap"})
+	_arrive(c, "under")
+	c.submit("under", {"verb": "grip_clutch", "clutch": "clutch.clapper.main"})
+	c.submit("under", {"verb": "turn_wheel", "turns": 10})
+	c.tick(20)
+	var worked := float(c.sim.state.gate("gate.clapper.main")["open"])
+	h.check(worked > 0.5, "work opens the clapper", "%.2f" % worked)
+	c.tick(60)
+	h.check(float(c.sim.state.gate("gate.clapper.main")["open"]) <= 0.0, "and it falls shut when the work stops", "%.2f" % float(c.sim.state.gate("gate.clapper.main")["open"]))
+
+	# A gate that shuts under a body puts the body back on solid paving.
+	var b := Session.Loopback.new(reg, null, null)
+	b.start("room.clapper", "pair.body", "sess.body")
+	b.submit("surface", {"verb": "walk", "to": "2,1"})
+	_arrive(b, "surface")
+	b.submit("surface", {"verb": "drop_plumb", "shaft": "shaft.clapper.main"})
+	b.tick(7)
+	b.submit("under", {"verb": "walk", "to": "st.clap"})
+	_arrive(b, "under")
+	b.submit("under", {"verb": "grip_clutch", "clutch": "clutch.clapper.main"})
+	b.submit("under", {"verb": "turn_wheel", "turns": 10})
+	b.tick(20)
+	var stood = b.submit("surface", {"verb": "walk", "to": "3,0"})
+	h.check(bool(stood["ok"]), "the surface can stand on the open clapper", str(stood.get("reason", "")))
+	_arrive(b, "surface")
+	h.check(b.sim.state.actor("surface")["cell"] == [3, 0], "and is standing on it")
+	b.tick(80)
+	h.check(b.sim.state.actor("surface")["cell"] != [3, 0], "and is put back when the gate falls under them", str(b.sim.state.actor("surface")["cell"]))
+
+# --- the clapper: the room the closing gate is for ----------------------------
+func _t_clapper(h, reg) -> void:
+	var s := Session.Loopback.new(reg, null, null)
+	s.start("room.clapper", "pair.two", "sess.two")
+	h.check(_open(s, reg, "room.clapper", 2), "the dry sluice can be held for the lantern's count")
+	s.submit("surface", {"verb": "walk", "to": "2,1"})
+	_arrive(s, "surface")
+	s.submit("under", {"verb": "walk", "to": "st.clap"})
+	_arrive(s, "under")
+	# The rhythm: the surface keeps the pull live, the under player keeps the torque on.
+	var cycles := 0
+	var guard := 0
+	while not bool(s.sim.state.repair("repair.clapper.sluice")["available"]) and guard < 40:
+		s.submit("surface", {"verb": "drop_plumb", "shaft": "shaft.clapper.main"})
+		s.tick(6)
+		s.submit("under", {"verb": "grip_clutch", "clutch": "clutch.clapper.main"})
+		s.submit("under", {"verb": "turn_wheel", "turns": 10})
+		s.tick(20)
+		cycles += 1
+		guard += 1
+	h.check(bool(s.sim.state.repair("repair.clapper.sluice")["available"]), "a pair who keep the rhythm drain the room", "water=%.2f after %d cycles" % [s.sim.state.water("room.clapper"), cycles])
+	h.check(cycles >= 3, "and it takes more than one turn from each of them", "%d cycles" % cycles)
+	h.check(_commit(s, reg, "room.clapper").has("repair.clapper.sluice"), "the clapper is wedged open")
+	var crossed := _cross(s, reg, "room.clapper", 40)
+	h.check(bool(crossed["lantern"]), "and the pair who kept at it hang the lamp", str(crossed["lantern_reason"]))
+
+	# One turn each, then nothing: the gate falls and the room stays wet.
+	var w := Session.Loopback.new(reg, null, null)
+	w.start("room.clapper", "pair.one", "sess.one")
+	_open(w, reg, "room.clapper", 2)
+	w.submit("surface", {"verb": "walk", "to": "2,1"})
+	_arrive(w, "surface")
+	w.submit("under", {"verb": "walk", "to": "st.clap"})
+	_arrive(w, "under")
+	w.submit("surface", {"verb": "drop_plumb", "shaft": "shaft.clapper.main"})
+	w.tick(7)
+	w.submit("under", {"verb": "grip_clutch", "clutch": "clutch.clapper.main"})
+	w.submit("under", {"verb": "turn_wheel", "turns": 10})
+	w.tick(300)
+	h.check(not bool(w.sim.state.repair("repair.clapper.sluice")["available"]), "one turn from each does not drain the clapper", "water=%.2f" % w.sim.state.water("room.clapper"))
+	h.check(float(w.sim.state.gate("gate.clapper.main")["open"]) <= 0.0, "the gate they opened is shut again", "%.2f" % float(w.sim.state.gate("gate.clapper.main")["open"]))
+	h.check(float(w.sim.state.water("room.clapper")) > 0.3, "and the water they moved is all they ever moved", "water=%.2f" % w.sim.state.water("room.clapper"))
+	h.check(not bool(w.submit("surface", {"verb": "place_lantern", "node": "landing.clapper"})["ok"]), "so no lamp goes up in a room nobody kept working")
 
 func _blocked(s, cell: Array) -> bool:
 	for b in s.view("surface").get("blocked", []):

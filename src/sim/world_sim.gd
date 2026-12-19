@@ -84,6 +84,7 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 			"drain_rate": float(g.get("drain_rate", 0.0)),
 			"open_ticks": int(g.get("open_ticks", 12)),
 			"walk_open_at": float(g.get("walk_open_at", 0.0)),
+			"close_rate": float(g.get("close_rate", 0.0)),
 			"surface_cell": g.get("surface_cell", [0, 0]).duplicate(),
 			"station": str(g.get("under_station", ""))
 		})
@@ -144,6 +145,7 @@ func _tick() -> void:
 	_expire_catches()
 	_advance_shafts()
 	_transmit_torque()
+	_decay_gates()
 	if crossing.is_empty():
 		_apply_legacy_brake()
 	_drain()
@@ -218,9 +220,56 @@ func _transmit_torque() -> void:
 			var gate := state.gate(gate_id)
 			var before := float(gate["open"])
 			state.add_gate_open(gate_id, torque / float(gate["open_ticks"]))
+			state.note_torque(gate_id)
 			if before <= 0.0 and float(gate["open"]) > 0.0:
 				state.note_channel(channel)
 		state.set_fitting("drives", did, {"torque": maxf(0.0, torque - float(d["decay"]))})
+
+## A gate with a close_rate falls while no torque is arriving at it. Torque arriving is the same
+## condition _transmit_torque tests, recorded on the gate itself, so the two reasons a gate can move
+## are never confused: a landing arms a catch, and only work holds a sluice. Opt-in per gate, so every
+## room that shipped before the clapper keeps a gate that stays where it was put.
+func _decay_gates() -> void:
+	for gid in state.fittings("gates").keys():
+		var g: Dictionary = state.fittings("gates")[gid]
+		var rate := float(g.get("close_rate", 0.0))
+		if rate <= 0.0 or state.torqued_this_tick(gid):
+			continue
+		if float(g.get("open", 0.0)) <= 0.0:
+			continue
+		state.add_gate_open(gid, -rate)
+		if float(state.gate(gid)["open"]) >= float(g.get("walk_open_at", 0.0)):
+			continue
+		# A gate that shuts under a body is the span bug again: back to solid paving, walk over.
+		var you: Dictionary = state.actor("surface")
+		if _same_cell(you.get("cell", []), g.get("surface_cell", [])):
+			# The last solid cell is this very cell if they walked onto it, because a gate cell is not a
+			# span. Step them to a neighbour that cannot close under them instead of to a cell that just did.
+			var safe := _step_off(g.get("surface_cell", []), gid)
+			_interrupt_surface_walk()
+			if not safe.is_empty():
+				state.set_actor("surface", {"cell": safe, "stable_cell": safe})
+			state.push_event("walk.interrupted", "the way closed under you", ["surface"])
+
+## The first neighbour of a cell that is free and is not another gate that can close. Deterministic
+## order so a replay lands in the same place every time.
+func _step_off(cell: Array, closing_gate: String) -> Array:
+	if cell.size() != 2:
+		return []
+	for step in [[1, 0], [0, 1], [-1, 0], [0, -1]]:
+		var n := [int(cell[0]) + int(step[0]), int(cell[1]) + int(step[1])]
+		if not _cell_free("surface", n):
+			continue
+		var closes := false
+		for gid2 in state.fittings("gates").keys():
+			if str(gid2) == closing_gate:
+				continue
+			var g2: Dictionary = state.gate(gid2)
+			if float(g2.get("close_rate", 0.0)) > 0.0 and _same_cell(g2.get("surface_cell", []), n):
+				closes = true
+		if not closes:
+			return n
+	return []
 
 func _apply_legacy_brake() -> void:
 	var b := state.brake()

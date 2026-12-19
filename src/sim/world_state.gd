@@ -26,6 +26,7 @@ func _init() -> void:
 			"under": {"station": "", "lift": "waiting", "lift_missed": false}
 		},
 		"selected_channel": {},
+		"gate_torqued": {},
 		"repairs": {},
 		"wallets": {"pair": {}, "town": {}, "profile": {}},
 		"inventory": {},
@@ -267,6 +268,13 @@ func set_fitting(group: String, id: String, values: Dictionary) -> void:
 func select_channel(room: String, channel: int) -> void:
 	data["selected_channel"][room] = channel
 	data["selection_tick"] = tick()
+## The last tick a gate took torque. A gate with a close_rate falls while this is not the current tick,
+## which is the one thing that tells a landing (an event on the clutch) from work (torque arriving).
+func note_torque(gate: String) -> void:
+	data["gate_torqued"][gate] = tick()
+
+func torqued_this_tick(gate: String) -> bool:
+	return int(data["gate_torqued"].get(gate, -1)) == tick()
 
 func selection_tick() -> int:
 	return int(data.get("selection_tick", -1))
