@@ -19,6 +19,14 @@ func _initialize() -> void:
 		_run_timing(h, args)
 		quit(0)
 		return
+	if bool(args.get("stairs", false)):
+		_run_stairs(h, args)
+		quit(0)
+		return
+	if bool(args.get("sacrifice", false)):
+		_run_sacrifice(h, args)
+		quit(0)
+		return
 	if bool(args.get("sweep", false)):
 		_run_sweep(h, args)
 		quit(0)
@@ -66,7 +74,7 @@ func _run_one(h, args: Dictionary) -> void:
 		sp["act_every_ticks"] = int(args.get("pace"))
 		up["act_every_ticks"] = int(args.get("pace"))
 	var town := Harness.fresh_town_with([])
-	var rec: Dictionary = h.run_session(reg, town, str(args.get("room", "room.shaft_nine")), sp, up, int(args.get("seed", 11)), {"max_ticks": int(args.get("max_ticks", 900)), "stall_ticks": 240, "tide": float(args.get("tide", 0.0)), "debug": bool(args.get("debug", false)), "timeline": true})
+	var rec: Dictionary = h.run_session(reg, town, _one_room(args), sp, up, int(args.get("seed", 11)), {"max_ticks": int(args.get("max_ticks", 900)), "stall_ticks": 240, "tide": float(args.get("tide", 0.0)), "debug": bool(args.get("debug", false)), "timeline": true})
 	print(JSON.stringify(rec, "  ", true))
 
 func load_config(profile: String) -> Dictionary:
@@ -99,10 +107,12 @@ func _run_learning(h) -> void:
 ## range of paces. The question this answers is whether the room's work can be finished inside the
 ## window, because if it can, waiting is free and the partner stops mattering.
 func _run_timing(h, args: Dictionary) -> void:
-	var room := str(args.get("room", "room.pump_hall"))
+	var room := _one_room(args)
 	var paces: Array = str(args.get("paces", "3,4,5,6,7")).split(",")
 	var roster := preload("res://src/replay/players.gd").load_roster()
 	var lines: Array = ["==== WORK AGAINST THE WINDOW: %s ====" % room]
+	lines.append("(a room with no crossing has no lift window and no brake beat: 'none' means the")
+	lines.append(" window question does not apply to it, not that the window is zero)")
 	lines.append("%-6s %-8s %-28s %-24s %s" % ["pace", "window", "gate reaches walk_open_at", "repair committed", "lantern"])
 	for pstr in paces:
 		var pace := int(str(pstr))
@@ -129,14 +139,126 @@ func _run_timing(h, args: Dictionary) -> void:
 		commits.sort()
 		noted.sort()
 		lines.append("       channel noted: %s" % ",".join(noted))
-		lines.append("%-6d %-8d %-28s %-24s %s" % [pace, int(rec["window_ticks"]), ",".join(gates), ",".join(commits),
+		var win_label := str(int(rec["window_ticks"])) if int(rec["window_ticks"]) > 0 else "none"
+		lines.append("%-6d %-8s %-28s %-24s %s" % [pace, win_label, ",".join(gates), ",".join(commits),
 			("L@%d" % int(tl["lantern"])) if tl.has("lantern") else "no"])
+	print("\n".join(lines))
+
+## The single room a mode measures, likewise from the rule rather than from here.
+func _one_room(args: Dictionary) -> String:
+	if args.has("room"):
+		return str(args["room"])
+	var rot := _room_list({})
+	return str(rot[0]) if not rot.is_empty() else ""
+
+## The rooms to measure are whatever the session rule rotates, never a list written here: a room id
+## in GDScript is a room a designer cannot add without a programmer. --rooms overrides it.
+func _room_list(args: Dictionary) -> Array:
+	if args.has("rooms"):
+		return str(args["rooms"]).split(",")
+	var reg := preload("res://src/core/defs/def_registry.gd").new()
+	reg.load_all("res://data")
+	var rot: Array = reg.rules().get("room_rotation", [])
+	return rot if not rot.is_empty() else reg.ids_of_type("room")
+
+## What the stairs cost: a pair that takes them at every lift, against the session clock. The target
+## is that the longest room puts such a pair at real risk of running out, while a pair that rides
+## finishes comfortably.
+func _run_stairs(h, args: Dictionary) -> void:
+	var rooms: Array = _room_list(args)
+	var paces: Array = str(args.get("paces", "3,4,5,6,7")).split(",")
+	var runs := int(args.get("runs", 2))
+	var clock := int(args.get("clock", 900))
+	var roster := preload("res://src/replay/players.gd").load_roster()
+	var lines: Array = ["==== THE STAIRS' PRICE ====  session clock %d ticks" % clock]
+	lines.append("%-20s %-6s %-10s %-8s %s" % ["room", "pace", "finished", "ticks", "clock used"])
+	for rid in rooms:
+		for pstr in paces:
+			var pace := int(str(pstr))
+			var done := 0
+			var ticks_sum := 0
+			for i in runs:
+				var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("surface", "first_time"))).duplicate(true)
+				var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, "never_rides").duplicate(true)
+				sp["act_every_ticks"] = pace
+				up["act_every_ticks"] = pace
+				var reg := preload("res://src/core/defs/def_registry.gd").new()
+				reg.load_all("res://data")
+				var town := Harness.fresh_town_with([])
+				var rec: Dictionary = h.run_session(reg, town, str(rid), sp, up, int(args.get("seed", 5150)) + i, {"max_ticks": clock, "stall_ticks": 240})
+				if bool(rec["lantern"]):
+					done += 1
+					ticks_sum += int(rec["ticks"])
+			var avg := int(ticks_sum / maxi(1, done)) if done > 0 else clock
+			lines.append("%-20s %-6d %-10s %-8d %d%%" % [str(rid), pace, "%d/%d" % [done, runs], avg, int(100 * avg / clock)])
+	print("\n".join(lines))
+
+## The sacrifice: how often an arrival lands while the under player's hands are on the brake, which
+## is the only moment the two players have to meet over the same beat. A room where this is zero is a
+## room where the ending never asks them to choose.
+func _run_sacrifice(h, args: Dictionary) -> void:
+	var room := _one_room(args)
+	var paces: Array = str(args.get("paces", "3,4,5,6,7")).split(",")
+	var runs := int(args.get("runs", 3))
+	var roster := preload("res://src/replay/players.gd").load_roster()
+	var lines: Array = ["==== THE SACRIFICE: %s ====" % room]
+	lines.append("pace   offered/boarded   held (sacrifice)   late (rule said leave)   still working   harness fault   pair made it")
+	for pstr in paces:
+		var pace := int(str(pstr))
+		var arrivals := 0
+		var overlaps := 0
+		var made := 0
+		var offered := 0
+		var boarded := 0
+		var faults := 0
+		var held_count := 0
+		var late_count := 0
+		var working_count := 0
+		var verbs := {}
+		for i in runs:
+			var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("surface", "first_time"))).duplicate(true)
+			var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("under", "first_time"))).duplicate(true)
+			sp["act_every_ticks"] = pace
+			up["act_every_ticks"] = pace
+			var reg := preload("res://src/core/defs/def_registry.gd").new()
+			reg.load_all("res://data")
+			var town := Harness.fresh_town_with([])
+			var rec: Dictionary = h.run_session(reg, town, room, sp, up, int(args.get("seed", 5150)) + i, {"max_ticks": 900, "stall_ticks": 240})
+			if bool(rec["lantern"]):
+				made += 1
+			for e in rec.get("lift_log", []):
+				var ed: Dictionary = e
+				arrivals += 1
+				if bool(ed.get("brake_held", false)):
+					overlaps += 1
+			offered += int(rec.get("lifts_offered", 0))
+			boarded += int(rec.get("lifts_boarded", 0))
+			for e2 in rec.get("lift_log", []):
+				var ed2: Dictionary = e2
+				if str(ed2.get("to", "")) != "available":
+					continue
+				if bool(ed2.get("brake_held", false)):
+					held_count += 1
+				elif bool(ed2.get("rule_says_leave", false)):
+					late_count += 1
+				else:
+					working_count += 1
+			if bool(rec.get("harness_fault", false)):
+				faults += 1
+			for k in (rec.get("under_verbs", {}) as Dictionary).keys():
+				verbs[str(k)] = int(verbs.get(str(k), 0)) + int((rec.get("under_verbs", {}) as Dictionary)[k])
+		var vlist: Array = []
+		for k in verbs.keys():
+			vlist.append("%s:%d" % [str(k), int(verbs[k])])
+		vlist.sort()
+		lines.append("%-6d %-17s %-18d %-23d %-15d %-15s %s" % [pace, "%d/%d" % [offered, boarded], held_count,
+			late_count, working_count, ("%d/%d" % [faults, runs]) if faults > 0 else "-", " ".join(vlist)])
 	print("\n".join(lines))
 
 ## The pace sweep: does the ending still discriminate at the paces we call acceptable, and does a
 ## competent player who takes the other side of the bet (leaves the bays early) lose.
 func _run_sweep(h, args: Dictionary) -> void:
-	var room := str(args.get("room", "room.pump_hall"))
+	var room := _one_room(args)
 	var paces: Array = str(args.get("paces", "3,4,5,6,7")).split(",")
 	var runs := int(args.get("runs", 3))
 	var seed0 := int(args.get("seed", 5150))
