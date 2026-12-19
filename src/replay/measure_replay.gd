@@ -15,8 +15,20 @@ func _initialize() -> void:
 	var sessions := int(args.get("sessions", 1200))
 	var seed := int(args.get("seed", 20261219))
 	var h := Harness.new()
+	if bool(args.get("timing", false)):
+		_run_timing(h, args)
+		quit(0)
+		return
+	if bool(args.get("sweep", false)):
+		_run_sweep(h, args)
+		quit(0)
+		return
 	if args.has("room"):
 		_run_one(h, args)
+		quit(0)
+		return
+	if bool(args.get("learning", false)):
+		_run_learning(h)
 		quit(0)
 		return
 	if bool(args.get("probes", false)):
@@ -50,8 +62,11 @@ func _run_one(h, args: Dictionary) -> void:
 	var roster := preload("res://src/replay/players.gd").load_roster()
 	var sp := preload("res://src/replay/players.gd").by_id(roster, str(args.get("surface", "helper")))
 	var up := preload("res://src/replay/players.gd").by_id(roster, str(args.get("under", "helper")))
+	if args.has("pace"):
+		sp["act_every_ticks"] = int(args.get("pace"))
+		up["act_every_ticks"] = int(args.get("pace"))
 	var town := Harness.fresh_town_with([])
-	var rec: Dictionary = h.run_session(reg, town, str(args.get("room", "room.shaft_nine")), sp, up, int(args.get("seed", 11)), {"max_ticks": int(args.get("max_ticks", 900)), "stall_ticks": 240, "tide": float(args.get("tide", 0.0))})
+	var rec: Dictionary = h.run_session(reg, town, str(args.get("room", "room.shaft_nine")), sp, up, int(args.get("seed", 11)), {"max_ticks": int(args.get("max_ticks", 900)), "stall_ticks": 240, "tide": float(args.get("tide", 0.0)), "debug": bool(args.get("debug", false)), "timeline": true})
 	print(JSON.stringify(rec, "  ", true))
 
 func load_config(profile: String) -> Dictionary:
@@ -60,6 +75,95 @@ func load_config(profile: String) -> Dictionary:
 	if not bool(r["ok"]):
 		return {"name": profile}
 	return r["data"]
+
+func _run_learning(h) -> void:
+	var lc: Dictionary = h.learning_curve(load_config(str(_args().get("config", "learning"))))
+	var lines: Array = ["==== FIRST-TIME PAIR LEARNING: %s ====" % str(lc["room"])]
+	lines.append("%-16s %-18s %s" % ["surface", "under", "run1 run2 run3   (L = lantern placed, ticks)"])
+	var made := [0, 0, 0]
+	for p2 in lc["pairs"]:
+		var pd: Dictionary = p2
+		var cells: Array = []
+		for a in pd["attempts"]:
+			var ad: Dictionary = a
+			cells.append("%s%-5s" % ["L" if bool(ad["lantern"]) else "-", "(%d)" % int(ad["ticks"])])
+			if bool(ad["lantern"]):
+				made[int(ad["attempt"]) - 1] += 1
+		lines.append("%-16s %-18s %s" % [str(pd["surface"]), str(pd["under"]), " ".join(cells)])
+	var n := (lc["pairs"] as Array).size()
+	lines.append("")
+	lines.append("pairs that made it: run 1 = %d/%d, run 2 = %d/%d, run 3 = %d/%d" % [made[0], n, made[1], n, made[2], n])
+	print("\n".join(lines))
+
+## What the work costs, in ticks, next to the window it has to fit inside. One room, one pair, a
+## range of paces. The question this answers is whether the room's work can be finished inside the
+## window, because if it can, waiting is free and the partner stops mattering.
+func _run_timing(h, args: Dictionary) -> void:
+	var room := str(args.get("room", "room.pump_hall"))
+	var paces: Array = str(args.get("paces", "3,4,5,6,7")).split(",")
+	var roster := preload("res://src/replay/players.gd").load_roster()
+	var lines: Array = ["==== WORK AGAINST THE WINDOW: %s ====" % room]
+	lines.append("%-6s %-8s %-28s %-24s %s" % ["pace", "window", "gate reaches walk_open_at", "repair committed", "lantern"])
+	for pstr in paces:
+		var pace := int(str(pstr))
+		var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("surface", "helper"))).duplicate(true)
+		var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("under", "helper"))).duplicate(true)
+		sp["act_every_ticks"] = pace
+		up["act_every_ticks"] = pace
+		var reg := preload("res://src/core/defs/def_registry.gd").new()
+		reg.load_all("res://data")
+		var town := Harness.fresh_town_with([])
+		var rec: Dictionary = h.run_session(reg, town, room, sp, up, int(args.get("seed", 5150)), {"max_ticks": 900, "stall_ticks": 240, "timeline": true, "debug": bool(args.get("debug", false))})
+		var tl: Dictionary = rec["timeline"]
+		var gates: Array = []
+		var commits: Array = []
+		var noted: Array = []
+		for k in tl.keys():
+			if str(k).begins_with("open0."):
+				noted.append("%s@%d" % [str(k).substr(6), int(tl[k])])
+			elif str(k).begins_with("gate."):
+				gates.append("%s@%d" % [str(k).substr(5), int(tl[k])])
+			elif str(k).begins_with("commit."):
+				commits.append("%s@%d" % [str(k).substr(7), int(tl[k])])
+		gates.sort()
+		commits.sort()
+		noted.sort()
+		lines.append("       channel noted: %s" % ",".join(noted))
+		lines.append("%-6d %-8d %-28s %-24s %s" % [pace, int(rec["window_ticks"]), ",".join(gates), ",".join(commits),
+			("L@%d" % int(tl["lantern"])) if tl.has("lantern") else "no"])
+	print("\n".join(lines))
+
+## The pace sweep: does the ending still discriminate at the paces we call acceptable, and does a
+## competent player who takes the other side of the bet (leaves the bays early) lose.
+func _run_sweep(h, args: Dictionary) -> void:
+	var room := str(args.get("room", "room.pump_hall"))
+	var paces: Array = str(args.get("paces", "3,4,5,6,7")).split(",")
+	var runs := int(args.get("runs", 3))
+	var seed0 := int(args.get("seed", 5150))
+	var roster := preload("res://src/replay/players.gd").load_roster()
+	var pairs: Array = [["first_time", "first_time"], ["helper", "leaves_early"], ["first_time", "leaves_early"], ["helper", "helper"]]
+	var lines: Array = ["==== PACE SWEEP: %s, %d runs each, fresh town every run ====" % [room, runs]]
+	for pstr in paces:
+		var pace := int(str(pstr))
+		var line := "pace %d: " % pace
+		for pair in pairs:
+			var made := 0
+			var ticks_sum := 0
+			for i in runs:
+				var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(pair[0])).duplicate(true)
+				var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(pair[1])).duplicate(true)
+				sp["act_every_ticks"] = pace
+				up["act_every_ticks"] = pace
+				var reg := preload("res://src/core/defs/def_registry.gd").new()
+				reg.load_all("res://data")
+				var town := Harness.fresh_town_with([])
+				var rec: Dictionary = h.run_session(reg, town, room, sp, up, seed0 + i, {"max_ticks": 900, "stall_ticks": 240})
+				if bool(rec["lantern"]):
+					made += 1
+					ticks_sum += int(rec["ticks"])
+			line += "%s/%s %d/%d%s  " % [str(pair[0]), str(pair[1]), made, runs, ("(avg %d)" % int(ticks_sum / maxi(1, made))) if made > 0 else ""]
+		lines.append(line)
+	print("\n".join(lines))
 
 func _run_probes(h) -> void:
 	var cfg := load_config("probes")

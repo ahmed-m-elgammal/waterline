@@ -1,0 +1,38 @@
+{
+  "doc": "What a first-time pair's second run looks like. Each pair plays the same room three times in a row, fresh town each time. The under player starts not knowing the order of the two acts and learns only from whether the lantern went up.",
+  "room": "room.pump_hall",
+  "runs": 3,
+  "seed": 5150,
+  "max_ticks": 900,
+  "stall_ticks": 240,
+  "pairs": [
+    [
+      "first_time",
+      "first_time"
+    ],
+    [
+      "first_time",
+      "first_time_brake"
+    ],
+    [
+      "first_time_brake",
+      "first_time"
+    ],
+    [
+      "first_time_brake",
+      "first_time_brake"
+    ],
+    [
+      "helper",
+      "first_time"
+    ],
+    [
+      "first_time",
+      "helper"
+    ],
+    [
+      "helper",
+      "helper"
+    ]
+  ]
+}

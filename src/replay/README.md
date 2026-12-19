@@ -97,3 +97,53 @@ What made the partner matter, in order of effect:
   `experiments/expanded.json` are a preview: the sim has no per-session water variation and nothing
   in the data layer can gate a room on town memory. Both need an architect-approved home in
   `data/rules/` or the sim before they ship.
+
+## The window, the work, and the choice (19 December)
+
+The derived window made the ending winnable at every pace up to six, which is a better result than
+the fixed window and a worse one than it sounds. Flat from three to six means the ending no longer
+discriminates at any pace a competent player would have: waiting became free, and a game where
+waiting is free is a game where the other player stops mattering.
+
+The harness now prints the two clocks side by side (`--timing`), because the question is not how long
+the window is but whether the work still has to happen inside it. pump_hall, window 66 ticks, second
+channel noted against last repair committed:
+
+| pace | second channel noted | last repair committed | margin | pair that leaves the bays early |
+|---|---|---|---|---|
+| 3 | 53 | 67 | -14 | wins |
+| 4 | 62 | 73 | -11 | wins |
+| 5 | 77 | 81 | -4 | wins |
+| 6 | 92 | 85 | +7 | loses 0/3 |
+| 7 | 114 | 92 | +22 | loses 0/3 |
+
+So the bet exists, and it starts biting at pace 6. A pair that does the rounds makes it at every pace
+three to seven; a competent pair that leaves for the brake the moment the repairs read done loses
+every run at six and seven. The margin at pace 5 is four ticks the other way, which is a coin, not a
+decision.
+
+The mechanism is supply: pump_hall demands two channels and holds three shafts plus a brake gate, so
+the second channel is always available long before the work is over. A room that demands every
+channel it holds puts the bet on the table at every pace. weir_walk does that, and there the early
+leaver loses in all fifteen runs.
+
+### The race weir_walk has, and why it is not a winnability number
+
+`world_sim._do_drop_plumb` clears the selected channel and resets `landed` on every shaft in the
+room before it loads the new plumb. A catch is one-shot per selection and lasts `grip_ticks`. So a
+retry is not additive: the surface dropping a plumb for one channel un-lands the other and kills the
+under player's live catch on it. A room that needs two channels held, both of which need a live
+catch, is decided by which of the two arrives first.
+
+    weir_walk, helper/helper, pace 3, seed 5150
+      15  channel 1 selected, clutch caught at st.near
+      40  plumb dropped on shaft.far       (wipes channel 1)
+      52  channel 2 selected, clutch caught at st.far
+      67  plumb dropped on shaft.near      (wipes channel 2; st.far releases at 68)
+      75  channel 1 selected again
+
+That is why the room is non-monotonic in pace. Until it is resolved, no finish rate from weir_walk
+means anything, and the asymmetry of the bet is the only number worth quoting.
+
+tide_weir has no crossing block, so its derived window is zero. The window question does not apply
+there; it needs its own measure.
