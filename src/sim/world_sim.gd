@@ -85,6 +85,14 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 	if ctx.get("town") != null:
 		behind = int(ctx["town"].committed_total())
 	var row: Dictionary = _inflow_row(behind)
+	# THE ONE ROOM THAT OPENS FULL. The Threshold is where a pair learn what water does, and a town that
+	# has been worked would hand them the first room of the game already drained, which teaches the wrong
+	# lesson on the only occasion the game gets to teach it. Exempt, by name, with the reason in the room's
+	# own file. Any other room that wants this has to say why in front of a reviewer, and there is one.
+	if bool(room_def.get("opens_full_water", false)):
+		var rows_first: Array = rules.get("inflow_rows", [])
+		if not rows_first.is_empty():
+			row = rows_first[0]
 	state.set_water(room, float(row.get("start_water", 1.0)))
 	# A room can never ask for more channels than it has: the table says what the town's history makes
 	# possible, the room's own geometry says what is there. A one-channel room is held by its one.

@@ -145,6 +145,14 @@
         "channels_demanded_reason": {
           "kind": "string",
           "doc": "Why this room demands fewer channels than it holds. Required when it does."
+        },
+        "opens_full_water": {
+          "kind": "bool",
+          "doc": "This room opens at full water whatever the town's progress. An exemption from the inflow table, allowed for exactly one room and only with a reason."
+        },
+        "opens_full_water_reason": {
+          "kind": "string",
+          "doc": "Why this room is exempt from the town's progress. Required when opens_full_water is set."
         }
       }
     },

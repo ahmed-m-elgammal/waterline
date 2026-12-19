@@ -564,6 +564,13 @@ func _check_semantics() -> void:
 		if str((room.get("doors", {}) as Dictionary).get("landing_node", "")).is_empty():
 			_add("error", "landing_has_no_node", "room/%s" % rid_l, "the room has a landing cell but no doors.landing_node, so the lantern hangs by a name the room never gave it")
 
+	# An exemption without a reason is a rule nobody can review. There is exactly one room that opens
+	# full regardless of the town, and it says why in its own file.
+	for room in reg.of_type("room"):
+		var rid_o := str(room.get("id", ""))
+		if bool(room.get("opens_full_water", false)) and str(room.get("opens_full_water_reason", "")).is_empty():
+			_add("error", "opens_full_water_without_reason", "room/%s" % rid_o, "opens_full_water is an exemption from the town's progress; it carries a reason or it is a missing row")
+
 	# doors.under_entry and under_start_station are two ways of saying where the diver begins. They agree
 	# in every shipped room only because a lane made them agree by hand; nothing makes the next room
 	# agree, and a disagreement starts a body on an empty station or inside a wall.

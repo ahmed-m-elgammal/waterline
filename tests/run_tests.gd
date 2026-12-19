@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 311
+const EXPECTED_CHECKS := 316
 
 var passed := 0
 var failed := 0
@@ -84,6 +84,7 @@ func _initialize() -> void:
 	_t_a_wheel_with_nothing_left_to_move_says_so()
 	_t_the_span_takes_weight()
 	_t_the_town_makes_the_next_pair_drier()
+	_t_the_threshold_opens_full()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -1002,6 +1003,37 @@ func _t_the_town_makes_the_next_pair_drier() -> void:
 		if int((r as Dictionary).get("repairs", 0)) <= town.committed_total():
 			expected = float((r as Dictionary)["start_water"])
 	check(absf(after_water - expected) < 0.001, "and it opens at the row the town's total earns", "%s vs %s" % [str(after_water), str(expected)])
+
+## The Threshold is the one room that opens full whatever the town has done. Its job is teaching, and a
+## town that has been worked would hand a cold pair the first room of the game already drained.
+func _t_the_threshold_opens_full() -> void:
+	print("[the Threshold opens full on any town]")
+	var reg := _reg()
+	var path := TMP + "/town_threshold.json"
+	DirAccess.remove_absolute(path)
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var fresh := WorldSim.new(reg, town, null)
+	fresh.start_session("room.arrival", "pair.t1", "session.t1")
+	check(absf(float(fresh.state.water("room.arrival")) - 1.0) < 0.001, "a fresh town opens the Threshold full", str(fresh.state.water("room.arrival")))
+	for r in reg.for_room("repair", "room.bindery"):
+		town.commit(str((r as Dictionary)["id"]), "room.bindery", 1)
+	check(town.committed_total() > 0, "the town has repairs behind it")
+	var worked := WorldSim.new(reg, town, null)
+	worked.start_session("room.arrival", "pair.t2", "session.t2")
+	check(absf(float(worked.state.water("room.arrival")) - 1.0) < 0.001, "and a worked town opens it full too", str(worked.state.water("room.arrival")))
+	# Every other room still follows the town.
+	var other := WorldSim.new(reg, town, null)
+	other.start_session("room.shaft_nine", "pair.t3", "session.t3")
+	check(float(other.state.water("room.shaft_nine")) < 1.0, "another room on the same town opens drier", str(other.state.water("room.shaft_nine")))
+	# And the exemption cannot be taken without saying why.
+	var root := _copy_data("case_full_water")
+	_mutate(root, "rooms/room_arrival.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("id", "")) == "room.arrival":
+				(x as Dictionary).erase("opens_full_water_reason"))
+	var issues := _validate(root)
+	check(_codes(issues).has("opens_full_water_without_reason"), "an exemption without a reason fails the build", str(_codes(issues)))
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")
