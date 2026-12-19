@@ -14,7 +14,7 @@ landing and see each other once, then hang a lantern for whoever comes next.
 ```bash
 # Godot 4.7.2-stable, linux x86_64 headless build works
 godot --headless --path . --script res://src/cli/validate_data.gd   # data must be clean
-godot --headless --path . --script res://tests/run_tests.gd         # 116 assertions
+godot --headless --path . --script res://tests/run_tests.gd         # 636 assertions
 godot --headless --path . res://scenes/greybox.tscn --quit-after 400 -- --ci --fresh
 godot --path . res://scenes/greybox.tscn                            # the grey box, two panels
 godot --path . res://scenes/greybox.tscn -- --shot /tmp/greybox.png --fresh   # screenshot
@@ -61,11 +61,13 @@ Changes start from the [lane briefs](docs/LANES.md) and [skill index](skills/REA
 
 ## Counts, and why they are pinned
 
-- 192 built-in assertions in `tests/run_tests.gd`, pinned by `EXPECTED_CHECKS`.
-- 68 lane assertions discovered at runtime (L1 59, L4 9), each file declaring its own `CHECKS`.
-- 262 total in the main suite once the two guard assertions are counted.
-- 30 persistence assertions in L3's own process.
-- 69 network assertions in L4's own process, over real UDP sockets.
+- 267 built-in assertions in `tests/run_tests.gd`, pinned by `EXPECTED_CHECKS`.
+- 367 lane assertions discovered at runtime, each file declaring its own `CHECKS`.
+- 636 total in the main suite once the two guard assertions are counted.
+- 49 persistence assertions in L3's own process.
+- 92 network assertions in L4's own process, over real UDP sockets.
+- 20 fitting assertions in L2's own process, and 9 in the replay harness.
+- 192 defs across 15 types, 12 rooms, 0 errors and 20 warnings from the validator.
 
 Every one of those numbers is enforced, not reported. A lane file that fails to parse, a test that
 aborts halfway, or a declaration that drifts fails the build, and `tools/ci.sh` fails on any script
