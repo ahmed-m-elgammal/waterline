@@ -29,6 +29,7 @@
         "idle_timeout_seconds": 120
       },
       "room_rotation": [
+        "room.arrival",
         "room.bindery",
         "room.lantern_stair",
         "room.low_market",
