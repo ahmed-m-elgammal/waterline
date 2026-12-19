@@ -71,35 +71,79 @@ static func tex(kind: String) -> ImageTexture:
 
 ## A shape filled with a material, in screen space. `uv` is how many pixels one tile of the texture
 ## covers, so a bigger number is a coarser material.
+## Two coincident points, or a point repeated at the end, is enough to make a polygon untriangulable,
+## and the engine then prints "Invalid polygon data" on every draw. Clean first, then check the shape
+## has area, then check it actually triangulates: a fill that is dropped silently is a hole in the
+## picture, so the last resort draws the shape as a fan rather than nothing.
+static func _clean(pts: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in pts:
+		if out.size() > 0 and out[out.size() - 1].distance_squared_to(p) < 0.0025:
+			continue
+		out.append(p)
+	while out.size() >= 2 and out[0].distance_squared_to(out[out.size() - 1]) < 0.0025:
+		out.remove_at(out.size() - 1)
+	return out
+
+static func _area2(pts: PackedVector2Array) -> float:
+	var a := 0.0
+	for i in pts.size():
+		var p := pts[i]
+		var q := pts[(i + 1) % pts.size()]
+		a += p.x * q.y - q.x * p.y
+	return a * 0.5
+
+static func _fan(ci, pts: PackedVector2Array, col: Color) -> void:
+	var c := Vector2.ZERO
+	for p in pts:
+		c += p
+	c /= float(pts.size())
+	for i in pts.size():
+		ci.draw_colored_polygon(PackedVector2Array([c, pts[i], pts[(i + 1) % pts.size()]]), col)
+
 static func fill(ci, pts: PackedVector2Array, kind: String, uv: float, tone: Color, alpha: float = 1.0) -> void:
-	if pts.size() < 3:
+	var p2 := _clean(pts)
+	if p2.size() < 3:
+		return
+	var c := Color(tone.r, tone.g, tone.b, tone.a * alpha)
+	if absf(_area2(p2)) < 1.0:
+		return
+	if Geometry2D.triangulate_polygon(p2).is_empty():
+		push_warning("paint.fill: a polygon of %d points would not triangulate; drawn as a fan" % p2.size())
+		_fan(ci, p2, c)
 		return
 	var uvs := PackedVector2Array()
-	for p in pts:
+	for p in p2:
 		uvs.append(p / uv)
-	var c := Color(tone.r, tone.g, tone.b, tone.a * alpha)
 	var cols := PackedColorArray()
-	for p in pts:
+	for p in p2:
 		cols.append(c)
-	ci.draw_polygon(pts, cols, uvs, tex(kind))
+	ci.draw_polygon(p2, cols, uvs, tex(kind))
 
 ## The same, shaded from the shape's own top edge to its own bottom edge.
 static func fill_v(ci, pts: PackedVector2Array, kind: String, uv: float, top: Color, bottom: Color, alpha: float = 1.0) -> void:
-	if pts.size() < 3:
+	var p2 := _clean(pts)
+	if p2.size() < 3:
+		return
+	if absf(_area2(p2)) < 1.0:
+		return
+	if Geometry2D.triangulate_polygon(p2).is_empty():
+		push_warning("paint.fill_v: a polygon of %d points would not triangulate; drawn as a fan" % p2.size())
+		_fan(ci, p2, Color(top.r, top.g, top.b, top.a * alpha))
 		return
 	var uvs := PackedVector2Array()
 	var ys: Array = []
-	for p in pts:
+	for p in p2:
 		uvs.append(p / uv)
 		ys.append(p.y)
 	var y0: float = ys.min()
 	var y1: float = ys.max()
 	var span: float = maxf(y1 - y0, 0.001)
 	var cols := PackedColorArray()
-	for p in pts:
+	for p in p2:
 		var c := top.lerp(bottom, clampf((p.y - y0) / span, 0.0, 1.0))
 		cols.append(Color(c.r, c.g, c.b, c.a * alpha))
-	ci.draw_polygon(pts, cols, uvs, tex(kind))
+	ci.draw_polygon(p2, cols, uvs, tex(kind))
 
 static func fill_rect(ci, r: Rect2, kind: String, uv: float, tone: Color, alpha: float = 1.0) -> void:
 	fill(ci, PackedVector2Array([r.position, r.position + Vector2(r.size.x, 0), r.position + r.size, r.position + Vector2(0, r.size.y)]), kind, uv, tone, alpha)
