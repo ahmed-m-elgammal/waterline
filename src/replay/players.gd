@@ -623,6 +623,20 @@ class Under extends RefCounted:
 		for r2 in v.get("repairs", []):
 			if bool((r2 as Dictionary).get("available", false)):
 				ready = true
+		# THE BRIDGE DECIDES, not the diver's own job. The span has four states and both screens see
+		# them: shut, open, weighted, cleared. Weighted means something is on it, and cleared means the
+		# crossing has happened. So a diver holds while the span is anything but cleared and lets go
+		# when it is cleared, which needs no knowledge of the other person at all.
+		var span := str(v.get("span", "no span"))
+		if span != "no span" and bool(p.get("reads_span", true)):
+			if span != "cleared":
+				if me != brake_station:
+					_submit(loop, {"verb": "walk", "to": brake_station})
+					return true
+				if not bool(v.get("brake", {}).get("held", false)):
+					_submit(loop, {"verb": "hold_brake", "ticks": _hold_ticks(20)})
+				return true
+			ready = true
 		if not ready:
 			return false
 		# What this player believes it owes the other one. knows_order is a returning player who has
