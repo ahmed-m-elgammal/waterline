@@ -209,6 +209,8 @@ func _run_close_rate(h, args: Dictionary) -> void:
 		for i in seeds:
 			var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, surf_id).duplicate(true)
 			var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, under_id).duplicate(true)
+			if args.has("release_for_cage"):
+				up["release_for_cage"] = bool(int(str(args.get("release_for_cage"))))
 			var town := Harness.fresh_town_with([])
 			var rec: Dictionary = h.run_session(reg, town, str(rid), sp, up, int(args.get("seed", 5150)) + i, {"max_ticks": clock, "stall_ticks": 240})
 			if bool(rec["lantern"]):

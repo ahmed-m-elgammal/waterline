@@ -132,8 +132,11 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 			repair_cells[str((rr as Dictionary).get("id", ""))] = cell_of
 	var surface := Players.Surface.new(surface_profile, rs, (reg.get_def(room).get("doors", {}) as Dictionary), repair_cells)
 	var room_def: Dictionary = reg.get_def(room)
-	# The hold has to outlast the cage it is holding for, and the cadence is the room's, not a constant.
-	var room_hold := CrossingWindow.window_ticks(room_def, reg.rules()) + CrossingWindow.dwell_ticks(room_def, reg.rules())
+	# The hold has to outlast the CROSSING, not the cadence: the surface walks the span at a tick a cell,
+	# and a diver who holds for a window is holding through cages they could have ridden. The span's own
+	# length is the room's number; the cadence is a different number and it was the wrong one.
+	var span_cells: int = ((room_def.get("crossing", {}) as Dictionary).get("surface_cells", []) as Array).size()
+	var room_hold := span_cells + 2
 	var under := Players.Under.new(under_profile, ru, clutches, (room_def.get("crossing", {}) as Dictionary), (opts.get("under_memory", {}) as Dictionary), room_hold)
 
 	var max_ticks := int(opts.get("max_ticks", 900))

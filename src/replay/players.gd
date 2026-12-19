@@ -607,7 +607,7 @@ class Under extends RefCounted:
 			_:
 				ride = false
 		if OS.get_environment("REPLAY_TRACE") == "1":
-			print("ASC t=%d me=%s cage=%s done=%s need=%d worked=%d holds_first=%s ride=%s" % [tick, me, cage, str(done), need_rounds, stations_worked.size(), str(holds_first), str(ride)])
+			print("ASC t=%d me=%s cage=%s brake=%s done=%s need=%d worked=%d holds_first=%s ride=%s" % [tick, me, cage, str(bool(v.get("brake", {}).get("held", false))), str(done), need_rounds, stations_worked.size(), str(holds_first), str(ride)])
 		if me != brake_station:
 			_submit(loop, {"verb": "walk", "to": brake_station})
 			return true
@@ -618,7 +618,10 @@ class Under extends RefCounted:
 			# whether the other side is already across, and getting it wrong puts them back on the
 			# near side, which is the bet the room is built on rather than a bug in this player.
 			if bool(v.get("brake", {}).get("held", false)):
-				if cage == "swaying" and bool(p.get("release_for_cage", true)):
+				# Let go the moment a cage is at hand, not only when one is coming: a cage that arrives
+				# while the hands are on the brake goes up without them, and waiting for the hold to
+				# expire is how a player who meant to ride ends up on the stairs every time.
+				if (cage == "swaying" or cage == "open") and bool(p.get("release_for_cage", true)):
 					_submit(loop, {"verb": "release_brake"})
 					return true
 				return true
