@@ -21,12 +21,14 @@ const Fitting := preload("res://src/econ/fitting.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const ClockRules := preload("res://src/core/clock_rules.gd")
 const ProjectionLint := preload("res://src/view/projection_lint.gd")
+const Facts := preload("res://src/ending/facts.gd")
+const WorldState := preload("res://src/sim/world_state.gd")
 const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 266
+const EXPECTED_CHECKS := 278
 
 var passed := 0
 var failed := 0
@@ -54,6 +56,10 @@ func _initialize() -> void:
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
 	_t_a_room_a_diver_cannot_finish_fails_the_build()
+	_t_a_typo_in_a_nested_field_fails_the_build()
+	_t_the_ending_reads_the_stamp_not_the_promise()
+	_t_the_surface_perceives_the_cage_and_nothing_else()
+	_t_a_landing_you_cannot_leave_from_fails_the_build()
 	_t_the_screen_draws_what_the_projection_says()
 	_t_the_diver_learns_where_to_go()
 	_t_the_carriage_and_the_override()
@@ -254,6 +260,24 @@ func _t_broken_data_is_caught() -> void:
 		(d["defs"][1] as Dictionary)["surface_cell"] = [40, 40])
 	var v6 := _validate(root)
 	check(_codes(v6).has("cell_outside_grid"), "a cell outside the grid fails the build", str(_codes(v6)))
+
+	# a landing cell with no landing node: the lantern would hang by a name the room never gave it
+	root = _copy_data("case_no_landing_node")
+	_mutate(root, "rooms/room_split_lock.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("id", "")) == "room.split_lock":
+				(x["doors"] as Dictionary).erase("landing_node"))
+	var v7 := _validate(root)
+	check(_codes(v7).has("landing_has_no_node"), "a landing with no node name fails the build", str(_codes(v7)))
+
+	# the diver's door and the diver's first station are two answers to one question
+	root = _copy_data("case_door_disagrees")
+	_mutate(root, "rooms/room_split_lock.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("id", "")) == "room.split_lock":
+				(x["doors"] as Dictionary)["under_entry"] = [1, 8])
+	var v8 := _validate(root)
+	check(_codes(v8).has("under_start_disagrees_with_the_door"), "a door that disagrees with the first station fails the build", str(_codes(v8)))
 
 func _t_projection_firewall() -> void:
 	print("[projection firewall]")
@@ -604,6 +628,45 @@ func _t_inflow_table_is_a_curve() -> void:
 	var demanded_sim := WorldSim.new(demanded_reg, null, null)
 	demanded_sim.start_session("room.shaft_nine", "pair.demand", "session.demand")
 	check(demanded_sim.state.channels_required() == 1, "a room's own demand beats the inflow table", str(demanded_sim.state.channels_required()))
+
+	# ONE CURVE. The harness used to read water.initial minus 0.35 a repair, which is 0.30 where the table
+	# says 0.65. Both sides now read Inflow, so the numbers have to be equal for every row the town can
+	# reach, and the authored second curve is refused by the validator.
+	var Inflow := preload("res://src/sim/inflow.gd")
+	var agree := true
+	var detail := ""
+	var reps_w: Array = reg.for_room("repair", "room.slackwater_weir")
+	for n in range(0, rows.size() + 2):
+		var town_n := TownStore.new(TMP + "/town_inflow_n%d.json" % n)
+		DirAccess.remove_absolute(TMP + "/town_inflow_n%d.json" % n)
+		town_n.load_or_seed()
+		for i in range(n):
+			if i < reps_w.size():
+				town_n.commit(str((reps_w[i] as Dictionary)["id"]), "room.slackwater_weir", 1)
+		var sim_n := WorldSim.new(reg, town_n, null)
+		sim_n.start_session("room.slackwater_weir", "pair.n%d" % n, "session.n%d" % n)
+		var played := float(sim_n.state.water("room.slackwater_weir"))
+		var harness := Inflow.opening_water(reg.rules(), town_n.committed_in_room("room.slackwater_weir").size())
+		if absf(played - harness) > 0.001:
+			agree = false
+			detail = "n=%d played %s harness %s" % [n, str(played), str(harness)]
+	check(agree, "the harness opens a room at the water the sim plays", detail)
+
+	# The WorldState 1.0 default is for a state built before a room starts. Play must never read it.
+	var unset: Array = []
+	for rid in rule.get("room_rotation", []):
+		var one := WorldSim.new(reg, TownStore.new(TMP + "/town_has_water.json"), null)
+		one.start_session(str(rid), "pair.has", "session.has")
+		if not one.state.has_water(str(rid)):
+			unset.append(str(rid))
+	check(unset.is_empty(), "every room in the rotation sets its water before play reads it", str(unset))
+
+	# And the second curve cannot come back.
+	var root_w := _copy_data("case_water_initial")
+	_mutate(root_w, "rules/session_rules.json", func(d):
+		(d["defs"][0]["water"] as Dictionary)["initial"] = 1.0)
+	var v_w := _validate(root_w)
+	check(_codes(v_w).has("water_initial_is_derived"), "an authored water.initial fails the build", str(_codes(v_w)))
 
 ## A client must be able to see its own motion. A walker that learns it is in transit only by being
 ## rejected will guess, and every lane that builds on a guessing client builds a guess.
@@ -1042,6 +1105,75 @@ func _t_a_room_a_diver_cannot_finish_fails_the_build() -> void:
 ## comes from a projection that exists, and the board it draws is the board the projection describes. This
 ## closes the class that let the greybox read a key no projection carried: a lane that adds a read gets a
 ## red build instead of a readout that is permanently blank.
+## No surface route to the landing may depend on the brake being held: the diver must release it to
+## ride, so a landing whose only approach is a crossing cell is a landing nobody can leave from.
+## The cage is a thing in the building, so the surface perceives it. What the surface must never be told
+## is heldness, the diver's read or the diver's choice: those are facts about a person, and the cage is a
+## fact about the room. A surface player who infers the sacrifice from three empty cages is playing well.
+## The ledger carries three numbers for a hold: what the hand asked for, what the brake was promised, and
+## when it actually came off. A clause that reads the promise instead of the stamp fires "one of you kept
+## holding" on a pair whose holder gave up after three ticks.
+## A nested object that declares its fields is closed, like a def is. Without that, a typo in an optional
+## subfield silently drops the rule it was meant to set, which is the worst failure mode we have: nothing
+## fails, nothing warns, and the check just stops running.
+func _t_a_typo_in_a_nested_field_fails_the_build() -> void:
+	print("[a typo in a nested field fails the build]")
+	var root := _copy_data("case_nested_typo")
+	_mutate(root, "rules/session_rules.json", func(d):
+		var pairing: Dictionary = d["defs"][0]["pairing"]
+		pairing["min_wait_second"] = 3)
+	var issues := _validate(root)
+	check(_codes(issues).has("unknown_field"), "a misspelled nested field fails the build", str(_codes(issues)))
+
+func _t_the_ending_reads_the_stamp_not_the_promise() -> void:
+	print("[the ending reads the stamp, not the promise]")
+	var state := WorldState.new()
+	state.initialize_session("room.shaft_nine", "pair.facts", "sess.facts")
+	state.note_act({"tick": 70, "actor": "under", "verb": "hold_brake", "ok": true,
+		"hold": {"asked_until": 310, "release": 310, "ended_at": 73}})
+	state.note_act({"tick": 108, "actor": "surface", "verb": "walk", "ok": true})
+	var facts := Facts.of(state)
+	check(not bool(facts.get("someone_held_after_the_other_stopped", true)), "a hold released at 73 with the surface acting at 108 is not a stay", str(facts.get("someone_held_after_the_other_stopped")))
+	state.note_act({"tick": 120, "actor": "under", "verb": "hold_brake", "ok": true,
+		"hold": {"asked_until": 400, "release": 400, "ended_at": 130}})
+	var facts2 := Facts.of(state)
+	check(bool(facts2.get("someone_held_after_the_other_stopped", false)), "a hold still down after the surface stopped is a stay", str(facts2.get("someone_held_after_the_other_stopped")))
+
+func _t_the_surface_perceives_the_cage_and_nothing_else() -> void:
+	print("[the surface perceives the cage and nothing else]")
+	var reg := _reg()
+	var quiet := _new_sim(reg)
+	var held := _new_sim(reg)
+	quiet.state.set_water("room.shaft_nine", 0.0)
+	held.state.set_water("room.shaft_nine", 0.0)
+	quiet.step(1)
+	held.step(1)
+	_walk_to(held, "under", "st.east")
+	held.submit({"verb": "hold_brake", "actor": "under", "ticks": 30})
+	quiet.step(5)
+	held.step(5)
+	check(bool(held.state.brake().get("held", false)), "one of the two rooms has its brake held")
+	check(str(Views.surface(quiet.state, reg).get("cage", "")) == str(Views.surface(held.state, reg).get("cage", "")), "the surface's cage does not vary with whether the brake is held")
+	# And the one thing that has to be perceptible: a cage that goes up with nobody in it.
+	var guard := 0
+	while str(held.state.actor("under").get("lift", "")) != "missed" and guard < 400:
+		held.step(1)
+		guard += 1
+	var seen := str(Views.surface(held.state, reg).get("cage", ""))
+	check(seen == "went_up_empty" or seen == "leaving_empty", "the surface can tell that a cage went up empty", seen)
+
+func _t_a_landing_you_cannot_leave_from_fails_the_build() -> void:
+	print("[a landing you cannot leave from fails the build]")
+	var root := _copy_data("case_landing_brake")
+	# Put the landing behind the span: its only neighbour becomes a crossing cell.
+	_mutate(root, "rooms/room_shaft_nine.json", func(d):
+		for r in d["defs"]:
+			if str(r.get("id", "")) == "room.shaft_nine":
+				(r["doors"] as Dictionary)["landing"] = [9, 0]
+				(r["crossing"] as Dictionary)["surface_cells"] = [[9, 0], [9, 1]])
+	var issues := _validate(root)
+	check(_codes(issues).has("landing_needs_the_brake"), "a landing reachable only across the span fails the build", str(_codes(issues)))
+
 func _t_the_screen_draws_what_the_projection_says() -> void:
 	print("[the screen draws the board the projection describes]")
 	var reg := _reg()

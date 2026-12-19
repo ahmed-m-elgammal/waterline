@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ## Public: run(config), partner_matrix(config). Both return plain dictionaries of records.
 ## The measurements themselves live in src/replay/replay_report.gd.
+const Inflow = preload("res://src/sim/inflow.gd")
 
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Session := preload("res://src/net/session.gd")
@@ -124,7 +125,12 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	rs.seed = seed * 7919 + 11
 	var ru := RandomNumberGenerator.new()
 	ru.seed = seed * 7919 + 29
-	var surface := Players.Surface.new(surface_profile, rs, (reg.get_def(room).get("doors", {}) as Dictionary))
+	var repair_cells := {}
+	for rr in reg.for_room("repair", room):
+		var cell_of: Array = (rr as Dictionary).get("surface_cell", [])
+		if cell_of.size() == 2:
+			repair_cells[str((rr as Dictionary).get("id", ""))] = cell_of
+	var surface := Players.Surface.new(surface_profile, rs, (reg.get_def(room).get("doors", {}) as Dictionary), repair_cells)
 	var under := Players.Under.new(under_profile, ru, clutches, (reg.get_def(room).get("crossing", {}) as Dictionary), (opts.get("under_memory", {}) as Dictionary))
 
 	var max_ticks := int(opts.get("max_ticks", 900))
@@ -137,6 +143,18 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var grace := -1
 	var ascent_seen := false
 	var timeline := {}
+	var cage_states := {}
+	# The sacrifice, counted the only way it can be counted: an arrival that lands while the under
+	# player's hands are on the brake. A room where this never happens is a room where the two
+	# players never have to meet over the same beat.
+	var lift_log: Array = []
+	var lift_prev := str(loop.sim.state.actor("under").get("lift", ""))
+	var holds_overlapping := 0
+	var lifts_offered := 0
+	var lifts_held := 0
+	var lifts_late := 0
+	var lifts_boarded := 0
+	var actions_at_last_lift := 0
 	var want_timeline := bool(opts.get("timeline", false))
 	var window_ticks := CrossingWindow.window_ticks(reg.get_def(room), reg.rules())
 	while tick < max_ticks:
@@ -176,6 +194,25 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 				tick, str(uv["you"]["station"]), str(uv["you"].get("cage", "?")), str(uv["you"]["walking"]),
 				ncaught, ncom, str(sv["you"]["cell"]), str(sv["you"]["walking"]), float(sv["water"]),
 				str(gate_open), str(sh)])
+		cage_states[str(loop.view("under").get("you", {}).get("cage", ""))] = true
+		var lift_now := str(loop.sim.state.actor("under").get("lift", ""))
+		if lift_now != lift_prev:
+			var held_now := bool(loop.sim.state.brake().get("held", false))
+			var entry := {"tick": tick, "from": lift_prev, "to": lift_now, "brake_held": held_now,
+				"under_actions": under.actions, "rule_says_leave": under.leave_rule_ok(loop.view("under"))}
+			lift_log.append(entry)
+			if held_now and (lift_now == "available" or lift_now == "arrived"):
+				holds_overlapping += 1
+			if lift_now == "available":
+				lifts_offered += 1
+				if held_now:
+					lifts_held += 1
+				elif under.leave_rule_ok(loop.view("under")):
+					lifts_late += 1
+			elif lift_now == "riding":
+				lifts_boarded += 1
+			actions_at_last_lift = under.actions
+			lift_prev = lift_now
 		if want_timeline:
 			for gid in loop.sim.state.fittings("gates").keys():
 				var gd2: Dictionary = loop.sim.state.gate(gid)
@@ -209,6 +246,16 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 			grace = 0
 
 	var st = loop.sim.state
+	# An instrument fault, not a result: the room was finished, a lift came, and nobody got on it.
+	# That is the harness failing to do the thing it is meant to do, and it must never be reported as
+	# a room where the pair never met.
+	var work_done := true
+	for rr2 in all_repairs:
+		if not bool(st.repair(str((rr2 as Dictionary)["id"])).get("committed", false)):
+			work_done = false
+	# A fault is not "nobody boarded": a pair that takes the stairs after a lift leaves has done
+	# nothing wrong. A fault is an arrival where the leaving rule said go and the diver did not get on.
+	var harness_fault := work_done and not all_repairs.is_empty() and lifts_late > 0 and lifts_boarded == 0
 	var committed: Array = []
 	for r in all_repairs:
 		if bool(st.repair(str((r as Dictionary)["id"])).get("committed", false)):
@@ -242,7 +289,18 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"tide": tide,
 		"window_ticks": window_ticks,
 		"events": (st.data["events"] as Array).duplicate(true),
-		"timeline": timeline
+		"timeline": timeline,
+		"cage_states": cage_states.keys(),
+		"lift_log": lift_log,
+		"holds_overlapping_arrival": holds_overlapping,
+		"lifts_offered": lifts_offered,
+		"lifts_held": lifts_held,
+		"lifts_late": lifts_late,
+		"lifts_boarded": lifts_boarded,
+		"harness_fault": harness_fault,
+		"under_verbs": under.verb_counts.duplicate(),
+		"exit_walk_tick": under.exit_walk_tick,
+		"exit_arrive_tick": under.exit_arrive_tick
 	}
 
 func st_at_reveal(loop) -> bool:
@@ -415,7 +473,9 @@ func _town_snapshot(town, rooms: Array, reg, i: int) -> Dictionary:
 	committed.sort()
 	var water := {}
 	for rid in rooms:
-		var start := float(reg.rules().get("water", {}).get("initial", 1.0)) - 0.35 * float(town.committed_in_room(str(rid)).size())
+		# The sim's own table, not a second curve: a harness that opens a room drier than the game does
+		# measures a different game. water.initial and the 0.35-a-repair guess are both gone.
+		var start := Inflow.opening_water(reg.rules(), town.committed_in_room(str(rid)).size())
 		water[str(rid)] = maxf(0.05, start)
 	var dry := 0
 	for rid in rooms:

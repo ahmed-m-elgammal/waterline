@@ -155,6 +155,14 @@ func _check_value(value, spec: Dictionary, label: String, where: String) -> void
 							_add("error", "missing_field", where, "%s is missing '%s'" % [label, sub])
 						continue
 					_check_value(value[sub], sspec, "%s.%s" % [label, sub], where)
+				# A nested object that declares its fields is closed, exactly like a def is. Without this
+				# a typo in an optional subfield silently drops the rule it was meant to set: the field is
+				# ignored, nothing fails, and the only way to notice is to read the loader.
+				for sub in value.keys():
+					if ["doc", "notes"].has(str(sub)):
+						continue
+					if not fields.has(sub):
+						_add("error", "unknown_field", where, "%s has '%s' that the schema does not define" % [label, str(sub)])
 		"cell":
 			if typeof(value) != TYPE_ARRAY or value.size() != 2 or typeof(value[0]) != TYPE_INT or typeof(value[1]) != TYPE_INT:
 				_add("error", "bad_cell", where, "%s must be [x, y] ints" % label)
@@ -317,6 +325,12 @@ func _check_semantics() -> void:
 				_add("error", "inflow_rows_channels", "session_rule", "channels_needed must be at least 1")
 		if not rows.is_empty() and int((rows[0] as Dictionary).get("repairs", -1)) != 0:
 			_add("error", "inflow_rows_start", "session_rule", "the first row must be the fresh town, repairs 0")
+		# ONE SOURCE FOR WATER. inflow_rows is canonical: the sim plays it, and both the replay harness
+		# and WorldState now derive from it. A second authored curve is how the harness came to open
+		# rooms up to ten times drier than the game does and measure a game nobody plays.
+		# What it does not prove: that the table itself is a good curve, only that it is the only one.
+		if (rule.get("water", {}) as Dictionary).has("initial"):
+			_add("error", "water_initial_is_derived", "session_rule/%s" % str(rule.get("id", "")), "water.initial is a second curve for a fact inflow_rows owns; the row for a fresh town is rows[0].start_water")
 
 	# The walk from the brake to the lift exit is the bet: a player commits to it before the cage
 	# arrives, and the cage no longer announces itself. If the walk gets short the bet disappears and the
@@ -430,9 +444,14 @@ func _check_semantics() -> void:
 			cur = cells_c[best]
 			remaining.erase(best)
 		if remaining.is_empty():
+			# The grip the room actually plays with, not the rules' default. Every clutch carries its own
+			# grip_ticks and play reads that; the default is only what an authoring lane gets when it says
+			# nothing, so a rule that reads the default measures a game nobody plays.
 			var grip := int((reg.rules().get("clutch", {}) as Dictionary).get("default_grip_ticks", 400))
-			var pace_c := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
-			var ticks_c := total * maxi(1, pace_c)
+			for cl in reg.for_room("clutch", rid_c):
+				var own := int((cl as Dictionary).get("grip_ticks", grip))
+				grip = mini(grip, own)
+			var ticks_c := total * _walk_price_per_cell()
 			if ticks_c > grip:
 				_add("error", "room_not_completable_by_a_diver", "room/%s" % rid_c, "the round over %d bays is %d cells, %d ticks at the slowest pace, and a catch lasts %d: catches expire before the round is done, so no diver can hold this room" % [bays.size(), total, ticks_c, grip])
 
@@ -477,13 +496,96 @@ func _check_semantics() -> void:
 			left_b.erase(best_b)
 		if not reachable:
 			continue
-		var pace_b := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
-		var work_ticks := cells_walked * maxi(1, pace_b)
+		var work_ticks := cells_walked * _walk_price_per_cell()
 		var pairing_b: Dictionary = reg.rules().get("pairing", {})
 		var clock_seconds := int(pairing_b.get("idle_timeout_seconds", 120))
 		var clock_ticks := ClockRules.ticks_for_seconds(clock_seconds, int(reg.rules().get("tick_hz", 10)))
 		if work_ticks > clock_ticks:
 			_room_warning("room_over_the_session_clock", rid_b, "the bay round is %d cells, %d ticks at the slowest pace, and a session closes after %d ticks (%d seconds): the room cannot be finished inside one session" % [cells_walked, work_ticks, clock_ticks, clock_seconds])
+
+	# No surface route to the landing may depend on the brake being held. The diver must release the
+	# brake to ride, so a landing whose only approach is a crossing cell is a landing nobody can leave
+	# from: one player's exit would require a thing the other player has to let go of. This is the
+	# reachability question asked in the state the room is actually in when the pair leaves.
+	for room in reg.of_type("room"):
+		var rid_l := str(room.get("id", ""))
+		var crossing_l: Dictionary = room.get("crossing", {})
+		if crossing_l.is_empty():
+			continue
+		var landing_l: Array = (room.get("doors", {}) as Dictionary).get("landing", [])
+		if landing_l.is_empty():
+			continue
+		var surf_l: Dictionary = room.get("layers", {}).get("surface", {})
+		var blocked_l: Dictionary = {}
+		for b in surf_l.get("blocked", []):
+			blocked_l[_cell_key(b)] = true
+		# The brake is off: every crossing cell reads as impassable.
+		for c in crossing_l.get("surface_cells", []):
+			blocked_l[_cell_key(c)] = true
+		var entry_l: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [0, 0])
+		var reach_l: Dictionary = _reachable_from(surf_l.get("grid", [0, 0]), blocked_l, entry_l)
+		if not reach_l.has(_cell_key(landing_l)):
+			# A SCREEN, NOT A VERDICT. This finds rooms where the surface's route to the landing depends on
+			# the brake, which is worth looking at, and it cannot tell a room that is impossible from a
+			# room that has one order. long_weir is the worked example: its landing is unreachable with the
+			# span shut and the room finishes, because the crossing happens while the brake is held and the
+			# surface stays on the landing after it comes off. Hand-played through the real sim, all three
+			# rooms this flags finish. The verdict comes from a run, not from this.
+			_room_warning("landing_needs_the_brake", rid_l, "the surface's route to the landing %s depends on the brake being held. That is a screen, not a verdict: it can be one order rather than a deadlock. long_weir is the same shape and finishes. Play it before changing it." % str(landing_l))
+		# A landing with no name is a landing nobody can hang a lamp on: place_lantern takes the room's
+		# landing_node, and a room that authors none falls back to the literal 'landing', which a client
+		# cannot know. doors.landing names the cell; this names the place. An error, since all thirteen
+		# rooms now name their landing.
+		# What it does not prove: that anything at that node can be stood on or reached. It says the
+		# room gave its landing a name, not that a player can get there.
+		if str((room.get("doors", {}) as Dictionary).get("landing_node", "")).is_empty():
+			_add("error", "landing_has_no_node", "room/%s" % rid_l, "the room has a landing cell but no doors.landing_node, so the lantern hangs by a name the room never gave it")
+
+	# doors.under_entry and under_start_station are two ways of saying where the diver begins. They agree
+	# in every shipped room only because a lane made them agree by hand; nothing makes the next room
+	# agree, and a disagreement starts a body on an empty station or inside a wall.
+	for room in reg.of_type("room"):
+		var rid_s := str(room.get("id", ""))
+		var start_s := str(room.get("under_start_station", ""))
+		if start_s.is_empty():
+			continue
+		var entry_s: Array = (room.get("doors", {}) as Dictionary).get("under_entry", [])
+		var cells_s: Dictionary = {}
+		for st in (room.get("layers", {}).get("under", {}) as Dictionary).get("stations", []):
+			cells_s[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		if not cells_s.has(start_s):
+			_add("error", "under_start_station_unknown", "room/%s" % rid_s, "under_start_station '%s' is not a station of this room" % start_s)
+		elif not entry_s.is_empty() and _cell_key(entry_s) != _cell_key(cells_s[start_s]):
+			# An error, since every shipped room now agrees by authoring rather than by luck.
+			# What it does not prove: that the cell they agree on is walkable or that the body can leave
+			# it. That is the stair chain's job, and reachability's.
+			_add("error", "under_start_disagrees_with_the_door", "room/%s" % rid_s, "doors.under_entry %s and under_start_station '%s' at %s are two answers to one question: the body would begin at the door and be recorded at the station" % [str(entry_s), start_s, str(cells_s[start_s])])
+
+	# The stair chain is authored as stations and only their existence was checked. A broken leg refuses
+	# the diver at the top of the climb, after the sacrifice, which is the worst moment to find out.
+	for room in reg.of_type("room"):
+		var rid_d := str(room.get("id", ""))
+		var cr_d: Dictionary = room.get("crossing", {})
+		if cr_d.is_empty():
+			continue
+		var under_d: Dictionary = room.get("layers", {}).get("under", {})
+		var cells_d: Dictionary = {}
+		for st in under_d.get("stations", []):
+			cells_d[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		var blocked_d: Dictionary = {}
+		for b in under_d.get("blocked", []):
+			blocked_d[_cell_key(b)] = true
+		var chain: Array = [str(cr_d.get("under_brake_station", ""))]
+		for st_id in cr_d.get("under_lift_detour_stations", []):
+			chain.append(str(st_id))
+		chain.append(str(cr_d.get("under_lift_exit_station", "")))
+		for i in range(chain.size() - 1):
+			var a_d := str(chain[i])
+			var b_d := str(chain[i + 1])
+			if not cells_d.has(a_d) or not cells_d.has(b_d):
+				continue
+			if _cell_distance(cells_d[a_d], cells_d[b_d], under_d.get("grid", [0, 0]), blocked_d) < 0:
+				_add("error", "stair_chain_does_not_walk", "room/%s" % rid_d, "the stair chain cannot get from '%s' to '%s': a diver who missed the lift is refused at the top of the climb" % [a_d, b_d])
 
 	# A repair the under layer may commit has to say which station it is fixed at, because the under
 	# player walks station to station and a cell is the surface's language. A warning while the rooms
@@ -496,6 +598,8 @@ func _check_semantics() -> void:
 				continue
 			if str(rep.get("under_station", "")).is_empty():
 				_room_warning("repair_without_under_station", rid_r, "repair '%s' may be committed by the under layer but names no under_station, so the diver can only learn by refusal" % str(rep.get("id", "")))
+			if (rep.get("by", []) as Array).has("surface") and not rep.has("surface_cell"):
+				_room_warning("repair_without_surface_cell", rid_r, "repair '%s' may be committed by the surface layer but names no surface_cell, so it can be committed from anywhere in the room" % str(rep.get("id", "")))
 
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
@@ -1206,6 +1310,13 @@ func _check_payouts() -> void:
 ## cannot be won at any pace. The question is order of reachability, not distance. Stand where you
 ## can with every gate shut, open the gates whose mouths that lets you reach, repeat. A chain passes;
 ## a cycle strands a shaft.
+## What a walk costs, in the units the body actually moves in. The sim charges one tick per cell
+## (`WorldSim._walk_ticks`), and rules that price a walk any other way are measuring a game nobody plays.
+## `pace.slowest_ticks_per_action` is a decision allowance: it is what we add for a player thinking, not
+## what a step costs, and the two were being multiplied together until this existed.
+static func _walk_price_per_cell() -> int:
+	return 1
+
 func _cell_key(cell: Array) -> String:
 	if typeof(cell) != TYPE_ARRAY or cell.size() != 2:
 		return "?"

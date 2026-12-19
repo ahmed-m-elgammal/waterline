@@ -2,6 +2,9 @@ extends RefCounted
 ## The information firewall. Two functions, one state.
 ## The surface projection may not contain clutches, torque, brakes, or the under player.
 ## The under projection may not contain cells, shafts, channels, gates, or doors.
+## The diver leaves for the lift when a repair comes available and every bay it has a wheel on has
+## been worked. Available is the room saying it can be mended, and the bays are the diver's own
+## responsibility; neither is a channel count, and a channel count is what this firewall keeps out.
 ## If a lane needs a new field on a screen, it goes here, and it has to pick a side.
 
 ## A lantern node is a place in this room, not free text. Anything that is not a canonical door of
@@ -129,6 +132,33 @@ static func _landing_state(state) -> String:
 			return "draining"
 	return "settling"
 
+## The diver's own read: the word they committed before the lift answered them, and the one word the
+## room gave back. It appears only once they have committed one, so a player who never commits one sees
+## the screen they always saw.
+##
+## THE RULE THAT STOPS THIS BECOMING A HINT SYSTEM. This field carries the word the player said and
+## whether it was right, and nothing else. It never carries what the room actually was, what they
+## missed, when to commit, or that committing exists; it never counts, tallies, streaks or rates; and
+## it never appears on the surface, not in a field, not in an event, not in the ending's account, and
+## not by its absence or by its timing. A player who never commits one plays exactly the game that
+## shipped before it. The reason is the mechanic: the under player gets no feedback on their judgement
+## anywhere else, so this gives them one question to ask themselves and one answer afterwards, and a
+## nudge, a hint at the timing, or a tally of right reads would answer the question for them. The
+## question is the whole of what this is for, so a lane that wants any of that has to delete this
+## paragraph first, and the paragraph is here so that deleting it is a decision somebody makes on
+## purpose rather than a line that quietly disappeared.
+static func _private_read(state) -> Dictionary:
+	var rec: Dictionary = state.private_read()
+	if rec.is_empty():
+		return {}
+	var resolved := bool(rec.get("resolved", false))
+	var out := {"value": str(rec.get("value", "")), "waiting": not resolved}
+	# A read that called nothing ("unsure") closes without a verdict: there is nothing for it to be
+	# right about, and a made-up answer would be the game scoring a player for not guessing.
+	if resolved and rec.has("right"):
+		out["right"] = bool(rec["right"])
+	return out
+
 ## live_only is a performance mode and nothing else. It drops what has accumulated: the event log,
 ## which grows with the run, and the wall of lanterns, which grows with the town's age. It must never be
 ## used to hide something from a player.
@@ -140,6 +170,50 @@ static func _landing_state(state) -> String:
 ## by the contents of the state, and never by how big the frame is getting. They produce the same
 ## output and they are not the same decision. If a future speed-up ever finds itself widening what a
 ## player can see, it has crossed from one to the other.
+
+## The cage is a thing in the building, and both of them are standing in the building. The diver reads it
+## as the way out; the surface reads the same object meaning something else: it is coming, it is here, it
+## went up without anyone in it. That last one is the sacrifice and it has to be perceptible from the
+## surface side or nobody was ever told.
+##
+## What it must NOT carry is heldness, the diver's read, or the diver's choice. It carries the cage's own
+## state and nothing else, and nothing in it is a function of what the other player decided: a surface
+## player who watches three cages go up empty and works out that their partner is holding the brake is
+## playing the game, not reading a leak. Noticing is not being told.
+## How much the cage is moving, from 0 to 1. This is the run-up: ten ticks of "swaying" is a warning, and
+## an amplitude from the moment the cage starts to move is a wait. It is the same number on both sides
+## because it is the same machinery: the diver feels the rope, the surface hears the plant running
+## somewhere below. It carries no arrival time, no dwell and no deadline, so nothing can be read off it.
+static func _sway(actor: Dictionary, tick: int) -> float:
+	var lift := str(actor.get("lift", "waiting"))
+	match lift:
+		"waiting":
+			var eta := int(actor.get("lift_next_arrival", 0)) - tick
+			if eta < 0 or eta > 24:
+				return 0.0
+			return clampf(1.0 - float(eta) / 24.0, 0.0, 1.0)
+		"missed":
+			var since := tick - int(actor.get("lift_missed_tick", -99))
+			return clampf(1.0 - float(since) / 8.0, 0.0, 1.0)
+		_:
+			return 0.0
+
+static func _cage_seen(actor: Dictionary, tick: int) -> String:
+	var lift := str(actor.get("lift", "waiting"))
+	match lift:
+		"waiting":
+			var eta := int(actor.get("lift_next_arrival", 0)) - tick
+			return "coming" if eta >= 0 and eta <= 10 else "still"
+		"available":
+			return "waiting_at_the_stop"
+		"riding":
+			return "rising"
+		"arrived":
+			return "empty"
+		"missed":
+			return "went_up_empty" if tick - int(actor.get("lift_missed_tick", -99)) >= 8 else "leaving_empty"
+		_:
+			return "still"
 
 static func surface(state, reg, live_only: bool = false) -> Dictionary:
 	var room := str(state.data["room"])
@@ -165,6 +239,8 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		"lanterns": _canonical_lanterns(state, room_def) if not live_only else _current_lantern(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
+		"cage": _cage_seen(state.data["actors"]["under"], int(state.data["tick"])),
+		"sway": _sway(state.data["actors"]["under"], int(state.data["tick"])),
 		"events": state.events_for("surface") if not live_only else [],
 		"shop": Economy.shop(state, reg, "surface"),
 		"reading": Economy.reading(state, "surface"),
@@ -214,6 +290,7 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 		"you": {"station": str(under_actor.get("station", "")), "cage": _felt_cage(under_actor, int(state.data["tick"])),
 			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
+		"sway": _sway(under_actor, int(state.data["tick"])),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
 		"stations": [],
@@ -223,6 +300,9 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 		"reading": Economy.reading(state, "under"),
 		"palette": _palette(reg, room_def)
 	}
+	var private_read := _private_read(state)
+	if not private_read.is_empty():
+		out["read"] = private_read
 	var stations: Array = layer.get("stations", [])
 	for st in stations:
 		var sid := str(st.get("id", ""))

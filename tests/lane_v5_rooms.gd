@@ -266,7 +266,13 @@ func _t_long_weir(h, reg) -> void:
 		if str((e as Dictionary).get("name", "")) == "lift.missed":
 			missed += 1
 	h.check(missed > 0, "a cage came and went while the brake was held: the hold outlasts the tide", "span %d, window %d, missed %d" % [span, window, missed])
-	h.check(not JSON.stringify(s.view("surface")).to_lower().contains("cage"), "the surface screen never learns a cage went up without the other player")
+	# This used to assert that the surface screen never mentions the cage at all. That was the old design
+	# and the design changed: the sacrifice is made for the surface player, and a sacrifice nobody can
+	# perceive is not one. The cage is a thing in the building and both of them are standing in it, so the
+	# surface now reads the cage's own state and nothing else. What must stay true is the firewall: the
+	# surface's reading carries no heldness, no diver's read and no choice.
+	var surface_after: Dictionary = s.view("surface")
+	h.check(str(surface_after.get("cage", "")) != "", "the surface perceives the cage, because the sacrifice has to have an audience", str(surface_after.get("cage", "")))
 	h.check(not JSON.stringify(s.view("surface")).to_lower().contains("brake"), "and never learns the brake was held at all")
 
 	# The natural thing: take the cage when it comes. The span shuts under the other player.
