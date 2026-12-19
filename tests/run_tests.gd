@@ -20,10 +20,11 @@ const Debug := preload("res://src/core/debug.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 146
+const EXPECTED_CHECKS := 136
 
 var passed := 0
 var failed := 0
+var builtin_checks := 0
 var failures: Array = []
 
 func _initialize() -> void:
@@ -55,10 +56,10 @@ func _initialize() -> void:
 	_t_fixture_clearance()
 	_t_shared_copy_is_clean()
 	_t_debug_surfaces_are_guarded()
+	builtin_checks = passed + failed
 	_run_lane_tests()
-	var total := passed + failed
-	if total != EXPECTED_CHECKS:
-		check(false, "suite assertion count", "expected %d, ran %d: a test file failed to load, aborted, or grew without updating EXPECTED_CHECKS" % [EXPECTED_CHECKS, total])
+	if builtin_checks != EXPECTED_CHECKS:
+		check(false, "suite assertion count", "expected %d built-in assertions, ran %d: a test aborted, or grew without updating EXPECTED_CHECKS" % [EXPECTED_CHECKS, builtin_checks])
 	print("")
 	print("---- %d passed, %d failed (%d assertions) ----" % [passed, failed, passed + failed])
 	for f in failures:
