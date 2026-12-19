@@ -4,6 +4,7 @@ extends RefCounted
 ## Public: validate(registry) -> Array of {severity, code, where, message}.
 ## This is what CI runs, and what the greybox refuses to boot without.
 
+const Fitting := preload("res://src/econ/fitting.gd")
 const Economy := preload("res://src/econ/economy.gd")
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Lint := preload("res://src/view/projection_lint.gd")
@@ -242,6 +243,13 @@ func _check_semantics() -> void:
 	for room in reg.of_type("room"):
 		if not rotation.has(str(room.get("id", ""))):
 			_add("error", "room_unreachable", "room/%s" % str(room.get("id", "")), "not in session_rule.room_rotation, so no pair can be sent here")
+
+	for repair in reg.of_type("repair"):
+		if repair.has("reclaimed_fitting") and (not bool(repair.get("permanent", false)) or not Fitting.valid_config(repair["reclaimed_fitting"], reg)):
+			_add("error", "bad_reclaimed_fitting", str(repair["id"]), "Only a permanent repair may define one fitting and its two stable arrival choices")
+	for d in reg.of_type("improvement"):
+		if str(d["id"]) != "improvement.%s" % str(d.get("kind", "")):
+			_add("error", "bad_improvement_id", str(d["id"]), "Improvement id must match its stable kind")
 
 	# Every room's machinery must resolve inside the room, and every channel must be complete.
 	for room in reg.of_type("room"):

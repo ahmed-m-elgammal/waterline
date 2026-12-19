@@ -115,24 +115,6 @@
           "repair": "repair.shaft_nine.stair"
         },
         {
-          "op": "wallet.grant",
-          "wallet": "pair",
-          "currency": "salvage",
-          "amount": 40
-        },
-        {
-          "op": "wallet.grant",
-          "wallet": "pair",
-          "currency": "service_tab",
-          "amount": 2
-        },
-        {
-          "op": "wallet.grant",
-          "wallet": "town",
-          "currency": "chit",
-          "amount": 10
-        },
-        {
           "op": "event.emit",
           "event": "repair.committed",
           "note": "the stair is dry"
@@ -140,7 +122,7 @@
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "A repair may pay the pair and the town. It may never pay the profile and may never grant a tool or an unlock: nothing follows the player, so a repair never becomes a transaction for them.",
+      "doc": "A normal repair pays nothing. The only currency in the shipped game is the reclaimed fitting, paid by Lantern Stair's permanent repair and spent at the reveal.",
       "surface_cell": [
         10,
         1

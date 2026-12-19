@@ -306,6 +306,12 @@
         "permanent": {
           "kind": "bool"
         },
+        "reclaimed_fitting": {
+          "kind": "dict",
+          "fields": {
+            "choices": {"kind": "list", "required": true, "of_enum": ["sheltered_seats", "quiet_gutter"]}
+          }
+        },
         "art_ref": {
           "kind": "id_ref",
           "of": "art_ref"
@@ -318,6 +324,12 @@
           "kind": "string",
           "doc": "The under-side station this repair is worked from. Optional; must name a station of the room."
         }
+      }
+    },
+    "improvement": {
+      "fields": {
+        "kind": {"kind": "enum", "required": true, "values": ["sheltered_seats", "quiet_gutter"]},
+        "title": {"kind": "string", "required": true}
       }
     },
     "tool": {

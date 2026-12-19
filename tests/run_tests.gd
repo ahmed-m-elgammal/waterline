@@ -21,7 +21,7 @@ const Debug := preload("res://src/core/debug.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 192
+const EXPECTED_CHECKS := 191
 
 var passed := 0
 var failed := 0
@@ -237,7 +237,7 @@ func _t_coop_scenario() -> void:
 	check(int(summary["lanterns"]) == 1, "a lantern was hung at the landing")
 	check(bool(summary["lift_missed"]), "the under player missed their lift holding the brake")
 	check(town.has_repair("repair.shaft_nine.stair"), "the repair reached the town store")
-	check(int(session.sim.state.balance("pair", "salvage")) == 40, "the checkpoint issued run-only pair salvage")
+	check(int(session.sim.state.balance("pair", "salvage")) == 0 and int(session.sim.state.balance("town", "chit")) == 0, "default play issues no prototype wallets")
 	check(int(session.sim.state.balance("profile", "signal")) == 0, "the commit paid the profile nothing")
 
 func _t_solo_surface_cannot_finish() -> void:
@@ -317,6 +317,7 @@ func _t_economy() -> void:
 	var public_buy := sim.submit({"verb": "buy", "actor": "surface", "def": "tool.tally_book", "legacy_economy": true})
 	check(not bool(public_buy["ok"]), "legacy tools are unavailable even if a client sends their flag")
 	sim.ctx["legacy_economy"] = true
+	sim.state.economy_set_prototype(true)
 	var rich := sim.submit({"verb": "buy", "actor": "surface", "def": "tool.tally_book"})
 	check(bool(rich["ok"]), "buying the tally book with 12 chit", str(rich.get("reason", rich.get("detail", ""))))
 	check(sim.state.inventory_count("tool.tally_book") == 1, "the tool is in the inventory")
@@ -757,6 +758,7 @@ func _t_use_tool_pin_param() -> void:
 	check(not bool(bad["ok"]), "pin must be a bool")
 
 func _econ_test_fixtures(sim) -> void:
+	sim.state.economy_set_prototype(true)
 	sim.ctx["economy_rack"] = func(_actor): return true
 	sim.ctx["economy_snapshot_local"] = func(_actor, _source, _cells): return true
 	sim.ctx["economy_survey"] = func(_actor, survey):
@@ -794,14 +796,32 @@ func _validate(root: String) -> Array:
 	var v := Validator.new()
 	return v.validate(reg)
 
+## The tab economy is cut from shipped content. The wallet machinery still exists behind the
+## authority-only prototype flag, so its tests author their own grants instead of reading a shipped
+## repair that now pays nothing.
+func _proto_reg():
+	var root := _copy_data("case_proto_wallet")
+	_mutate(root, "rooms/fittings_shaft_nine.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("id", "")) == "repair.shaft_nine.stair":
+				x["grants"] = x.get("grants", []) + [
+					{"op": "wallet.grant", "wallet": "pair", "currency": "salvage", "amount": 40},
+					{"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
+					{"op": "wallet.grant", "wallet": "town", "currency": "chit", "amount": 10}])
+	var reg := DefRegistry.new()
+	reg.load_all(root)
+	return reg
+
 func _t_economy_persistence_and_race() -> void:
 	print("[economy: persistence and duplicate-repair race]")
-	var reg := _reg()
+	var reg = _proto_reg()
 	var path := TMP + "/town_economy.json"
 	var town := TownStore.new(path)
 	town.load_or_seed()
 	var a := Session.Loopback.new(reg, town, null)
 	var b := Session.Loopback.new(reg, town, null)
+	a.sim.ctx["prototype_wallet"] = true
+	b.sim.ctx["prototype_wallet"] = true
 	a.start("room.shaft_nine", "pair.a", "session.a")
 	b.start("room.shaft_nine", "pair.b", "session.b")
 	var claim := {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"}
@@ -821,6 +841,7 @@ func _t_economy_persistence_and_race() -> void:
 	var reload := TownStore.new(path)
 	reload.load_or_seed()
 	var c := Session.Loopback.new(reg, reload, null)
+	c.sim.ctx["prototype_wallet"] = true
 	c.start("room.shaft_nine", "pair.c", "session.c")
 	check(c.sim.state.balance("pair", "salvage") == 0 and Wallets.balance(c.sim.state, reg, "service_tab", "surface") == 0, "fresh session cannot inherit salvage or tabs")
 	check(c.sim.state.balance("town", "chit") == 10 and not bool(c.submit("surface", claim)["ok"]), "chits persist but an inherited repair cannot pay again")
@@ -853,11 +874,22 @@ class WalletFailTown extends "res://src/meta/town_store.gd":
 
 func _t_repair_survives_a_failed_payout() -> void:
 	print("[a payout that fails does not undo the repair]")
-	var reg := _reg()
+	# The tab economy is cut, so a shipped repair carries no wallet grant at all. The durability rule
+	# still has to hold where a reward can fail, so this case authors one under the authority-only
+	# prototype flag: the wallet write fails, and the repair must still read as committed.
+	var root := _copy_data("case_failed_payout")
+	_mutate(root, "rooms/fittings_shaft_nine.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("id", "")) == "repair.shaft_nine.stair":
+				# A town wallet is a durable store, so this is the payout that can really fail to save.
+				x["grants"] = [{"op": "wallet.grant", "wallet": "town", "currency": "chit", "amount": 3}] + x.get("grants", []))
+	var reg := DefRegistry.new()
+	reg.load_all(root)
 	var town := WalletFailTown.new(TMP + "/town_flaky.json")
 	town.load_or_seed()
 	var sim := WorldSim.new(reg, town, null)
 	sim.start_session("room.shaft_nine", "pair.flaky", "sess.flaky")
+	sim.state.economy_set_prototype(true)
 	sim.state.set_water("room.shaft_nine", 0.0)
 	sim.step(1)
 	var r := sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})
@@ -865,7 +897,13 @@ func _t_repair_survives_a_failed_payout() -> void:
 	check(bool(sim.state.repair("repair.shaft_nine.stair").get("committed", false)), "the repair reads as committed")
 	check(bool(town.has_repair("repair.shaft_nine.stair")), "the town keeps the repair")
 	check(bool(r.get("reward_error", false)), "the failed payout is flagged on the receipt")
-	check(int(town.wallet().get("chit", 0)) == 0, "the chit was not minted")
+	var shipped := _reg()
+	var wallet_grants := 0
+	for rep in shipped.of_type("repair"):
+		for e in rep.get("grants", []):
+			if str((e as Dictionary).get("op", "")).begins_with("wallet."):
+				wallet_grants += 1
+	check(wallet_grants == 0, "no shipped repair carries a wallet grant: the tab economy is cut", str(wallet_grants))
 
 func _t_utility_privacy_and_lifecycle() -> void:
 	print("[utility lifecycle and role privacy]")
@@ -879,7 +917,9 @@ func _t_utility_privacy_and_lifecycle() -> void:
 	check(not bool(session.submit("surface", {"verb": "buy", "def": "tool.tide_float"})["ok"]), "after the free fitting, a zero-tab swap is rejected")
 	sim.state.set_water(sim.room_id, 0.0)
 	session.tick()
-	check(bool(session.submit("surface", {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"})["ok"]), "shared repair issues utility funds")
+	# The tab economy is cut, so nothing ships funds: the prototype test issues them explicitly.
+	sim.state.wallet_add("pair", "surface/service_tab", 2)
+	sim.state.wallet_add("pair", "under/service_tab", 2)
 	check(bool(session.submit("surface", {"verb": "buy", "def": "tool.tide_float"})["ok"]), "an affordable swap fits the alternate tool")
 	check(Wallets.balance(sim.state, reg, "service_tab", "surface") == 1 and Wallets.balance(sim.state, reg, "service_tab", "under") == 2, "swap charges only the actor's tab")
 	var duplicate_costs := [{"currency": "service_tab", "amount": 1}, {"currency": "service_tab", "amount": 1}]
@@ -915,6 +955,7 @@ func _t_unsafe_tool_defs() -> void:
 	var v := Validator.new()
 	check(_codes(v.validate(reg)).has("unsafe_tool_effect"), "guard rejects direct machine effects even on a legacy asset")
 	sim.ctx["legacy_economy"] = true
+	sim.state.economy_set_prototype(true)
 	sim.state.inventory_add("tool.drag_hook")
 	check(not bool(sim.submit({"verb": "use_tool", "actor": "under", "tool": "tool.drag_hook"})["ok"]) and float(sim.state.gate("gate.shaft_nine.west")["open"]) == 0.0, "an injected legacy effect cannot transmit power or open a passage")
 	var live: Dictionary = reg.get_def("tool.lane_glass")
@@ -931,6 +972,7 @@ func _t_authored_economy_fixtures() -> void:
 	reg._add_def({"id": "fixture.test.echo", "type": "fixture", "room": room["id"], "layer": "under", "cell": [1, 4], "tool": "tool.echo_fork"}, "test")
 	room["layers"]["under"]["stations"].append({"id": "st.test_echo", "cell": [1, 4], "kind": "survey"})
 	var sim := _new_sim(reg)
+	sim.state.economy_set_prototype(true)
 	Wallets.grant(sim.state, "service_tab", 2, reg, sim.ctx, "surface")
 	var buy := {"verb": "buy", "actor": "surface", "def": "tool.lane_glass"}
 	check(not bool(sim.submit(buy)["ok"]), "a request made away from a rack does not fit or charge")
