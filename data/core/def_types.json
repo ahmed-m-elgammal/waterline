@@ -117,6 +117,11 @@
               "doc": "True when the crossing is a real traverse with a brake and a lift. Explicit so a room is not classified by accident of geometry. Legacy rooms leave it unset."
             }
           }
+        },
+        "fixture_clearance": {
+          "kind": "int",
+          "min": 0,
+          "doc": "Chebyshev distance a fixture must keep from every positioned node on its layer. Default 2."
         }
       }
     },
@@ -299,6 +304,14 @@
         "art_ref": {
           "kind": "id_ref",
           "of": "art_ref"
+        },
+        "surface_cell": {
+          "kind": "cell",
+          "doc": "Where the repair shows on the surface. Optional, but without it clearance cannot see it."
+        },
+        "under_station": {
+          "kind": "string",
+          "doc": "The under station the repair is worked from."
         }
       }
     },
@@ -597,6 +610,39 @@
         },
         "auto_commit_repairs": {
           "kind": "bool"
+        }
+      }
+    },
+    "fixture": {
+      "doc": "A piece of set dressing or machinery that lives in a room. Pure data: adding one needs no code, only clearance from anything that moves.",
+      "fields": {
+        "room": {
+          "kind": "id_ref",
+          "of": "room",
+          "required": true
+        },
+        "layer": {
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "surface",
+            "under"
+          ]
+        },
+        "cell": {
+          "kind": "cell",
+          "required": true
+        },
+        "tool": {
+          "kind": "id_ref",
+          "of": "tool"
+        },
+        "label": {
+          "kind": "string"
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
         }
       }
     }

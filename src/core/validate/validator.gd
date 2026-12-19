@@ -381,8 +381,85 @@ func _check_room(room: Dictionary) -> void:
 		if not drive_stations.has(str(c.get("under_station", ""))):
 			_add("warning", "station_no_drive", "room/%s" % rid, "station '%s' has a clutch but no drive wheel" % str(c.get("under_station", "")))
 
+	# Fixtures are pure data, but they still need room: inside the grid, off blocked cells, and clear
+	# of everything that moves on their layer.
+	var clearance := int(room.get("fixture_clearance", 2))
+	var station_cells: Dictionary = {}
+	for st in stations:
+		station_cells[str(st.get("id", ""))] = st.get("cell", [])
+	for f in reg.for_room("fixture", rid):
+		var fid := str(f.get("id", ""))
+		var layer_name := str(f.get("layer", ""))
+		var cell: Array = f.get("cell", [])
+		if not ["surface", "under"].has(layer_name):
+			continue
+		_check_cell_inside(cell, sgrid if layer_name == "surface" else ugrid, "fixture/%s cell" % fid)
+		if _is_blocked(room, layer_name, cell):
+			_add("error", "fixture_on_blocked", "fixture/%s" % fid, "cell %s is a blocked cell" % str(cell))
+		for node in _positioned_nodes(reg, room, layer_name, station_cells):
+			var node_cell: Array = node["cell"]
+			if node_cell.size() != 2 or cell.size() != 2:
+				continue
+			var dist := _chebyshev(cell, node_cell)
+			if dist <= clearance:
+				_add("error", "fixture_too_close", "fixture/%s" % fid, "cell %s is %d from %s at %s; clearance is %d" % [str(cell), dist, str(node["what"]), str(node_cell), clearance])
+
 	if reg.for_room("repair", rid).is_empty():
 		_add("warning", "room_no_repair", "room/%s" % rid, "room has no repair, so nothing about it persists")
+
+func _chebyshev(a: Array, b: Array) -> int:
+	return maxi(absi(int(a[0]) - int(b[0])), absi(int(a[1]) - int(b[1])))
+
+func _is_blocked(room: Dictionary, layer_name: String, cell: Array) -> bool:
+	if cell.size() != 2:
+		return false
+	for b in room.get("layers", {}).get(layer_name, {}).get("blocked", []):
+		if typeof(b) == TYPE_ARRAY and int(b[0]) == int(cell[0]) and int(b[1]) == int(cell[1]):
+			return true
+	return false
+
+## Everything with a position on one layer: gates and shafts on the surface by cell, gates, shafts,
+## clutches, drives and repairs on the under layer by station, and the crossing brake station.
+func _positioned_nodes(reg, room: Dictionary, layer_name: String, station_cells: Dictionary) -> Array:
+	var rid := str(room.get("id", ""))
+	var out: Array = []
+	for g in reg.for_room("gate", rid):
+		if layer_name == "surface":
+			out.append({"what": "gate %s" % str(g.get("id", "")), "cell": g.get("surface_cell", [])})
+		else:
+			var gs := str(g.get("under_station", ""))
+			if station_cells.has(gs):
+				out.append({"what": "gate %s station" % str(g.get("id", "")), "cell": station_cells[gs]})
+	for sh in reg.for_room("shaft", rid):
+		if layer_name == "surface":
+			out.append({"what": "shaft %s" % str(sh.get("id", "")), "cell": sh.get("surface_cell", [])})
+		else:
+			var ss := str(sh.get("under_station", ""))
+			if station_cells.has(ss):
+				out.append({"what": "shaft %s station" % str(sh.get("id", "")), "cell": station_cells[ss]})
+	for c in reg.for_room("clutch", rid):
+		if layer_name != "under":
+			continue
+		var cs := str(c.get("under_station", ""))
+		if station_cells.has(cs):
+			out.append({"what": "clutch %s" % str(c.get("id", "")), "cell": station_cells[cs]})
+	for d in reg.for_room("drive", rid):
+		if layer_name != "under":
+			continue
+		var ds := str(d.get("under_station", ""))
+		if station_cells.has(ds):
+			out.append({"what": "drive %s" % str(d.get("id", "")), "cell": station_cells[ds]})
+	for r in reg.for_room("repair", rid):
+		if layer_name == "surface" and r.has("surface_cell"):
+			out.append({"what": "repair %s" % str(r.get("id", "")), "cell": r["surface_cell"]})
+		if layer_name == "under" and r.has("under_station") and station_cells.has(str(r["under_station"])):
+			out.append({"what": "repair %s station" % str(r.get("id", "")), "cell": station_cells[str(r["under_station"])]})
+	var crossing: Dictionary = room.get("crossing", {})
+	if layer_name == "under" and crossing.has("under_brake_station"):
+		var bs := str(crossing["under_brake_station"])
+		if station_cells.has(bs):
+			out.append({"what": "crossing brake station", "cell": station_cells[bs]})
+	return out
 
 func _check_cell_inside(cell, grid: Array, label: String) -> void:
 	if typeof(cell) != TYPE_ARRAY or cell.size() != 2:

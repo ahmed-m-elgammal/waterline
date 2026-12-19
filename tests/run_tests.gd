@@ -18,6 +18,9 @@ const Lint := preload("res://src/view/projection_lint.gd")
 const Debug := preload("res://src/core/debug.gd")
 
 const TMP := "user://waterline_tests"
+## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
+## that aborts halfway changes this number and fails the build instead of quietly going green.
+const EXPECTED_CHECKS := 146
 
 var passed := 0
 var failed := 0
@@ -49,11 +52,15 @@ func _initialize() -> void:
 	_t_event_text_does_not_leak_a_role()
 	_t_projection_lint()
 	_t_lantern_node_is_a_place()
+	_t_fixture_clearance()
 	_t_shared_copy_is_clean()
 	_t_debug_surfaces_are_guarded()
 	_run_lane_tests()
+	var total := passed + failed
+	if total != EXPECTED_CHECKS:
+		check(false, "suite assertion count", "expected %d, ran %d: a test file failed to load, aborted, or grew without updating EXPECTED_CHECKS" % [EXPECTED_CHECKS, total])
 	print("")
-	print("---- %d passed, %d failed ----" % [passed, failed])
+	print("---- %d passed, %d failed (%d assertions) ----" % [passed, failed, passed + failed])
 	for f in failures:
 		print("FAIL: " + str(f))
 	_clean_tmp()
@@ -521,6 +528,46 @@ func _t_projection_lint() -> void:
 	leak7["events"] = [{"tick": 1, "name": "x", "note": "the surface player crossed", "visible_to": ["under"]}]
 	check(_lint_has(Lint.check("under", leak7), "text_describes_other_layer"), "prose that names the other layer is refused")
 
+func _t_fixture_clearance() -> void:
+	print("[fixtures are data, but they need room]")
+	var reg := _reg()
+	check(reg.def_types.has("fixture"), "the fixture type exists")
+	check(reg.for_room("repair", "room.shaft_nine")[0].has("surface_cell"), "the stair repair now has a position")
+
+	var clear := _copy_data("case_fixture_clear")
+	_add_fixture(clear, {"id": "fixture.test.crate", "type": "fixture", "room": "room.shaft_nine", "layer": "surface", "cell": [1, 6], "label": "crate"})
+	var v1 := _validate(clear)
+	check(_error_count(v1) == 0, "a fixture with room to breathe validates", str(_codes(v1)))
+
+	var blocked := _copy_data("case_fixture_blocked")
+	_add_fixture(blocked, {"id": "fixture.test.crate", "type": "fixture", "room": "room.shaft_nine", "layer": "surface", "cell": [5, 3]})
+	var v2 := _validate(blocked)
+	check(_codes(v2).has("fixture_on_blocked"), "a fixture on a blocked cell fails the build", str(_codes(v2)))
+
+	var close := _copy_data("case_fixture_close")
+	_add_fixture(close, {"id": "fixture.test.crate", "type": "fixture", "room": "room.shaft_nine", "layer": "surface", "cell": [4, 1]})
+	var v3 := _validate(close)
+	check(_codes(v3).has("fixture_too_close"), "a fixture on top of a shaft mouth fails the build", str(_codes(v3)))
+
+	var on_repair := _copy_data("case_fixture_repair")
+	_add_fixture(on_repair, {"id": "fixture.test.crate", "type": "fixture", "room": "room.shaft_nine", "layer": "surface", "cell": [10, 1]})
+	var v4 := _validate(on_repair)
+	check(_codes(v4).has("fixture_too_close"), "a fixture on the repair itself fails the build", str(_codes(v4)))
+
+	var under := _copy_data("case_fixture_under")
+	_add_fixture(under, {"id": "fixture.test.pipe", "type": "fixture", "room": "room.shaft_nine", "layer": "under", "cell": [3, 4]})
+	var v5 := _validate(under)
+	check(_codes(v5).has("fixture_too_close"), "an under fixture beside a drive bay fails the build", str(_codes(v5)))
+
+	var outside := _copy_data("case_fixture_outside")
+	_add_fixture(outside, {"id": "fixture.test.crate", "type": "fixture", "room": "room.shaft_nine", "layer": "surface", "cell": [40, 40]})
+	var v6 := _validate(outside)
+	check(_codes(v6).has("cell_outside_grid"), "a fixture outside the grid fails the build", str(_codes(v6)))
+
+func _add_fixture(root: String, fixture: Dictionary) -> void:
+	_mutate(root, "rooms/fittings_shaft_nine.json", func(d):
+		(d["defs"] as Array).append(fixture))
+
 func _t_lantern_node_is_a_place() -> void:
 	print("[a lantern node is a place, not free text]")
 	var reg := _reg()
@@ -575,19 +622,35 @@ func _run_lane_tests() -> void:
 		if str(p).get_file().ends_with("_tests.gd"):
 			files.append(str(p))
 	files.sort()
-	print("[lane-owned test files: %d]" % files.size())
+	print("[lane-owned test files: %d discovered]" % files.size())
 	var h := LaneHarness.new()
+	var loaded := 0
+	var declared_total := 0
+	var ran_total := 0
 	for f in files:
 		var script = load(f)
 		if script == null:
-			check(false, "lane test file loads: " + str(f).get_file())
+			check(false, "lane test file failed to load (parse error): " + str(f))
 			continue
+		loaded += 1
 		var inst = script.new()
 		if inst == null or not inst.has_method("run"):
 			check(false, "lane test file exposes run(harness): " + str(f).get_file())
 			continue
 		print("  -- " + str(f).get_file())
+		var before := h.passed + h.failed
 		inst.run(h)
+		var ran := (h.passed + h.failed) - before
+		ran_total += ran
+		var declared := int(script.get_script_constant_map().get("CHECKS", -1))
+		declared_total += maxi(declared, 0)
+		if declared < 0:
+			check(false, "lane test file must declare const CHECKS: " + str(f.get_file()))
+		elif declared != ran:
+			check(false, "lane test %s ran %d of %d declared assertions (it aborted, or CHECKS is stale)" % [str(f).get_file(), ran, declared])
+	check(loaded == files.size(), "every discovered lane test file loaded", "%d discovered, %d loaded" % [files.size(), loaded])
+	check(ran_total == declared_total, "every declared lane assertion ran", "%d declared, %d ran" % [declared_total, ran_total])
+	print("[lane-owned assertions: %d declared, %d ran]" % [declared_total, ran_total])
 	passed += h.passed
 	failed += h.failed
 	failures.append_array(h.failures)

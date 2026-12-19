@@ -122,7 +122,12 @@
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "Commits the fix and nothing else. No currency, no signal, no unlock: the town's memory is the progression."
+      "doc": "Commits the fix and nothing else. No currency, no signal, no unlock: the town's memory is the progression.",
+      "surface_cell": [
+        10,
+        1
+      ],
+      "under_station": "st.west"
     }
   ]
 }

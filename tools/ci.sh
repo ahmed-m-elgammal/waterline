@@ -1,29 +1,45 @@
 #!/usr/bin/env bash
 # Waterline CI. One command, same steps locally and on the runner.
 #   GODOT=/path/to/godot tools/ci.sh
-# Fails the build on invalid data, a failing test, or a greybox that cannot boot.
+# Fails on invalid data, a failing test, a script error anywhere, a lane test file that did not load,
+# or a greybox that cannot boot. A green run means every declared assertion actually ran.
 set -euo pipefail
 GODOT="${GODOT:-godot}"
 cd "$(dirname "$0")/.."
+
+run_godot() {
+  local label="$1"; shift
+  local out
+  if ! out="$("$GODOT" "$@" 2>&1)"; then
+    printf '%s\n' "$out"
+    echo "CI FAILED: $label exited non-zero"
+    exit 1
+  fi
+  printf '%s\n' "$out"
+  if printf '%s' "$out" | grep -qE "SCRIPT ERROR|Parse Error|Failed to load script"; then
+    echo "CI FAILED: $label emitted a script or parse error"
+    exit 1
+  fi
+}
 
 echo "== godot =="
 "$GODOT" --version
 
 echo "== data validation =="
-"$GODOT" --headless --path . --script res://src/cli/validate_data.gd
+run_godot "data validation" --headless --path . --script res://src/cli/validate_data.gd
 
-echo "== tests (lane-owned test files are discovered automatically) =="
-"$GODOT" --headless --path . --script res://tests/run_tests.gd
+echo "== tests (lane files discovered; declared counts enforced) =="
+run_godot "tests" --headless --path . --script res://tests/run_tests.gd
 
-echo "== lane-owned standalone suites (src/**/test_*.gd, SceneTree scripts) =="
+echo "== lane-owned standalone suites (src/**/test_*.gd) =="
 shopt -s nullglob globstar
 for f in src/**/test_*.gd; do
   echo "-- $f"
-  "$GODOT" --headless --path . --script "res://$f"
+  run_godot "$f" --headless --path . --script "res://$f"
 done
 shopt -u nullglob globstar
 
 echo "== greybox boots and runs the proof =="
-"$GODOT" --headless --path . res://scenes/greybox.tscn --quit-after 400 -- --ci --fresh
+run_godot "greybox" --headless --path . res://scenes/greybox.tscn --quit-after 400 -- --ci --fresh
 
 echo "== ci ok =="

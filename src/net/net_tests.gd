@@ -4,6 +4,8 @@ extends RefCounted
 ## The hook: any res://tests/lane_*.gd or res://src/**/*_tests.gd with a `run(harness)` method is
 ## discovered and executed. The harness exposes check(cond, name, detail).
 
+const CHECKS := 8
+
 const Session := preload("res://src/net/session.gd")
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 
