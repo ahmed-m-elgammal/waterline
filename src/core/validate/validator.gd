@@ -353,6 +353,29 @@ func _check_semantics() -> void:
 		if override > 0 and str(crossing2.get("lift_window_reason", "")).is_empty():
 			_add("error", "window_override_without_reason", "room/%s" % str(room.get("id", "")), "a room that overrides the derived lift window must say why")
 
+	# A working bay parked on the lift exit is a dead channel the moment the crossing is live. The exit
+	# is a one-way door: walking to it is refused unless the lift is ready or missed, so a shaft whose
+	# bay is the exit cannot be worked by a body in normal play. This is the stronger form of the
+	# reachability rule: walkable-to in play, not reachable in a static map. Four rooms shipped with it.
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		var crossing4: Dictionary = room.get("crossing", {})
+		if crossing4.is_empty() or not bool(crossing4.get("physical", false)):
+			continue
+		var exit4 := str(crossing4.get("under_lift_exit_station", ""))
+		if exit4.is_empty():
+			continue
+		# The same fault can be reached three ways: a shaft, a drive or a clutch parked on the exit.
+		# One error per station, naming everything parked there, so a designer fixes a bay rather than
+		# three lines of the same complaint.
+		var parked: Array = []
+		for kind in ["shaft", "drive", "clutch"]:
+			for thing in reg.for_room(kind, rid):
+				if str((thing as Dictionary).get("under_station", "")) == exit4:
+					parked.append(str((thing as Dictionary).get("id", "")))
+		if not parked.is_empty():
+			_add("error", "shaft_on_lift_exit", "room/%s" % rid, "'%s' is this room's lift exit and it is also a work bay (%s). A workable bay must not be parked on the lift exit: the exit is a one-way door, so a body that walks there to work a catch cannot walk back, and the channel is dead in play. Move the bay. If you are tempted to move the exit instead, know that it changes the brake-to-exit walk and therefore the derived lift window." % [exit4, ", ".join(parked)])
+
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
 		var rid := str(room.get("id", ""))
