@@ -102,6 +102,9 @@ class Surface extends RefCounted:
 	var landing_wait := 0
 	var commit_wait := -1
 	var hold_retries := 0
+	# A room is a ladder now: some checkpoints belong to the other layer. This player learns which
+	# ones by being refused once, and then leaves them alone.
+	var refused_here := {}
 	var now := 0
 	var landing_node := "landing"
 	var await_channel := -1
@@ -139,6 +142,8 @@ class Surface extends RefCounted:
 		for r in v.get("repairs", []):
 			if bool((r as Dictionary).get("committed", false)):
 				continue
+			if refused_here.has(str((r as Dictionary).get("id", ""))):
+				continue
 			pending.append(r)
 			if bool((r as Dictionary).get("available", false)):
 				avail.append(r)
@@ -152,6 +157,8 @@ class Surface extends RefCounted:
 				if bool(res.get("ok", false)):
 					commits += 1
 					commit_wait = -1
+				else:
+					refused_here[str(r0.get("id", ""))] = true
 				return
 		# 2. nothing left to fix: the landing, and a lantern for whoever comes next
 		if pending.is_empty():
@@ -370,6 +377,9 @@ class Under extends RefCounted:
 	var last_station := ""
 	var committed_station := ""
 	var committed_until := 0
+	# The ladder puts checkpoints on this layer too. A refused one is the other player's, and this
+	# player stops asking.
+	var refused_here := {}
 	var patrol_until := 0
 	var arrived_reveal := false
 	var knows_order := true
@@ -455,6 +465,18 @@ class Under extends RefCounted:
 		if bool(v.get("you", {}).get("walking", false)):
 			return
 		var me := str(v.get("you", {}).get("station", ""))
+		# Its own checkpoints come first: a checkpoint that has come dry and belongs to this layer is
+		# the reason the diver is down here at all.
+		for r in v.get("repairs", []):
+			var rid := str((r as Dictionary).get("id", ""))
+			if bool((r as Dictionary).get("committed", false)) or not bool((r as Dictionary).get("available", false)):
+				continue
+			if refused_here.has(rid):
+				continue
+			var res2 := _submit(loop, {"verb": "commit_repair", "repair": rid})
+			if not bool(res2.get("ok", false)):
+				refused_here[rid] = true
+			return
 		if _try_ascent(loop, tick, v, me):
 			return
 		var has_work := turns_done >= 1 or float(v.get("pressure", 1.0)) <= 0.6

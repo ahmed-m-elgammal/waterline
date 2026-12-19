@@ -158,6 +158,7 @@
         "surface",
         "under"
       ],
+      "under_station": "st.spill",
       "grants": [
         {
           "op": "repair.commit",
@@ -169,6 +170,7 @@
           "note": "the sill is set while the pool still stands"
         }
       ],
+      "doc": "The sill is set at the spillway, which is the one gate this room lets you open too wide. The pair who work the wide bay to dry the room fast are standing on the thing they have to set, and by the time they are there the water that mattered is already leaving.",
       "permanent": true,
       "art_ref": "art.sluice"
     }

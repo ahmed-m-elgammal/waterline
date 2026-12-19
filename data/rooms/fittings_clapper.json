@@ -111,6 +111,7 @@
         "surface",
         "under"
       ],
+      "under_station": "st.dry",
       "grants": [
         {
           "op": "repair.commit",
@@ -122,6 +123,7 @@
           "note": "the clapper is wedged open for good"
         }
       ],
+      "doc": "The diver fixes the clapper from the dry sluice, the bay on the side the water is not. The room keeps that channel for the lantern, and this is what it is for: the one place a body can stand while the sluice is shut.",
       "permanent": true,
       "art_ref": "art.sluice"
     }

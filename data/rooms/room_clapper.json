@@ -118,6 +118,14 @@
                 6
               ],
               "kind": "drive_bay"
+            },
+            {
+              "id": "st.mouth",
+              "cell": [
+              1,
+              6
+            ],
+              "kind": "entry"
             }
           ]
         }
@@ -157,7 +165,7 @@
         ],
         "physical": true
       },
-      "under_start_station": "st.clap",
+      "under_start_station": "st.mouth",
       "channels_demanded": 2
     }
   ]

@@ -1042,6 +1042,14 @@
                 9
               ],
               "kind": "drive_bay"
+            },
+            {
+              "id": "st.mouth",
+              "cell": [
+              1,
+              10
+            ],
+              "kind": "entry"
             }
           ]
         }
@@ -1245,7 +1253,7 @@
         ],
         "physical": true
       },
-      "under_start_station": "st.east",
+      "under_start_station": "st.mouth",
       "channels_demanded": 2
     }
   ]

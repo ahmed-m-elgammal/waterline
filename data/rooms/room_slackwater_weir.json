@@ -35,10 +35,11 @@
       },
       "doors": {
         "surface_entry": [1, 1],
-        "under_entry": [1, 5],
-        "landing": [9, 1]
+        "under_entry": [5, 4],
+        "landing": [9, 1],
+      "landing_node": "landing.slackwater"
       },
-      "repairs": ["repair.slackwater_weir.sill"],
+      "repairs": ["repair.slackwater_weir.sill", "repair.slackwater_weir.reed", "repair.slackwater_weir.hook"],
       "art_ref": "art.slackwater_weir.tiles",
       "fixture_clearance": 2,
       "notes": "One channel, one bay. The weir sill is the first thing a pair ever fixes: it is the room that teaches the chain and it pays the first service tab.",

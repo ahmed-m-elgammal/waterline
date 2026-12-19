@@ -7,10 +7,7 @@
       "type": "gate",
       "room": "room.pump_hall",
       "channel": 1,
-      "surface_cell": [
-        4,
-        4
-      ],
+      "surface_cell": [4, 4],
       "under_station": "st.low",
       "drain_rate": 0.9,
       "max_open": 1.0,
@@ -23,10 +20,7 @@
       "type": "gate",
       "room": "room.pump_hall",
       "channel": 2,
-      "surface_cell": [
-        8,
-        4
-      ],
+      "surface_cell": [8, 4],
       "under_station": "st.mid",
       "drain_rate": 1.1,
       "max_open": 1.0,
@@ -39,10 +33,7 @@
       "type": "gate",
       "room": "room.pump_hall",
       "channel": 3,
-      "surface_cell": [
-        11,
-        4
-      ],
+      "surface_cell": [11, 4],
       "under_station": "st.high",
       "drain_rate": 0.6,
       "max_open": 1.0,
@@ -54,10 +45,7 @@
       "id": "shaft.pump_hall.low",
       "type": "shaft",
       "room": "room.pump_hall",
-      "surface_cell": [
-        2,
-        2
-      ],
+      "surface_cell": [2, 2],
       "under_station": "st.low",
       "channel": 1,
       "travel_ticks": 8,
@@ -67,10 +55,7 @@
       "id": "shaft.pump_hall.mid",
       "type": "shaft",
       "room": "room.pump_hall",
-      "surface_cell": [
-        6,
-        2
-      ],
+      "surface_cell": [6, 2],
       "under_station": "st.mid",
       "channel": 2,
       "travel_ticks": 10,
@@ -80,10 +65,7 @@
       "id": "shaft.pump_hall.high",
       "type": "shaft",
       "room": "room.pump_hall",
-      "surface_cell": [
-        9,
-        2
-      ],
+      "surface_cell": [9, 2],
       "under_station": "st.high",
       "channel": 3,
       "travel_ticks": 12,
@@ -147,66 +129,11 @@
       "art_ref": "art.drive_wheel"
     },
     {
-      "id": "repair.pump_hall.sump",
-      "type": "repair",
-      "room": "room.pump_hall",
-      "requires": {
-        "water_at_most": 0.55
-      },
-      "by": [
-        "surface",
-        "under"
-      ],
-      "grants": [
-        {
-          "op": "repair.commit",
-          "repair": "repair.pump_hall.sump"
-        },
-        {
-          "op": "event.emit",
-          "event": "repair.committed",
-          "note": "the sump is clear"
-        }
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice",
-      "doc": "First stage. Comes dry early, so the pair has to keep working after it reads done."
-    },
-    {
-      "id": "repair.pump_hall.pump",
-      "type": "repair",
-      "room": "room.pump_hall",
-      "requires": {
-        "water_at_most": 0.12
-      },
-      "by": [
-        "surface",
-        "under"
-      ],
-      "grants": [
-        {
-          "op": "repair.commit",
-          "repair": "repair.pump_hall.pump"
-        },
-        {
-          "op": "event.emit",
-          "event": "repair.committed",
-          "note": "the pump turns again"
-        }
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice",
-      "doc": "Second stage. Needs the water driven almost out, which is what makes the second channel worth opening."
-    },
-    {
       "id": "gate.tide_weir.north",
       "type": "gate",
       "room": "room.tide_weir",
       "channel": 1,
-      "surface_cell": [
-        4,
-        3
-      ],
+      "surface_cell": [4, 3],
       "under_station": "st.north",
       "drain_rate": 0.7,
       "max_open": 0.5,
@@ -219,10 +146,7 @@
       "type": "gate",
       "room": "room.tide_weir",
       "channel": 2,
-      "surface_cell": [
-        8,
-        3
-      ],
+      "surface_cell": [8, 3],
       "under_station": "st.south",
       "drain_rate": 1.4,
       "max_open": 0.35,
@@ -235,10 +159,7 @@
       "type": "gate",
       "room": "room.tide_weir",
       "channel": 3,
-      "surface_cell": [
-        4,
-        0
-      ],
+      "surface_cell": [4, 0],
       "under_station": "st.west",
       "drain_rate": 0.5,
       "max_open": 0.6,
@@ -250,10 +171,7 @@
       "id": "shaft.tide_weir.north",
       "type": "shaft",
       "room": "room.tide_weir",
-      "surface_cell": [
-        2,
-        2
-      ],
+      "surface_cell": [2, 2],
       "under_station": "st.north",
       "channel": 1,
       "travel_ticks": 6,
@@ -263,10 +181,7 @@
       "id": "shaft.tide_weir.south",
       "type": "shaft",
       "room": "room.tide_weir",
-      "surface_cell": [
-        6,
-        2
-      ],
+      "surface_cell": [6, 2],
       "under_station": "st.south",
       "channel": 2,
       "travel_ticks": 9,
@@ -276,10 +191,7 @@
       "id": "shaft.tide_weir.west",
       "type": "shaft",
       "room": "room.tide_weir",
-      "surface_cell": [
-        9,
-        2
-      ],
+      "surface_cell": [9, 2],
       "under_station": "st.west",
       "channel": 3,
       "travel_ticks": 12,
@@ -343,54 +255,11 @@
       "art_ref": "art.drive_wheel"
     },
     {
-      "id": "repair.tide_weir.sill",
-      "type": "repair",
-      "room": "room.tide_weir",
-      "requires": {
-        "water_at_most": 0.45
-      },
-      "by": [
-        "surface",
-        "under"
-      ],
-      "grants": [
-        {
-          "op": "repair.commit",
-          "repair": "repair.tide_weir.sill"
-        }
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice"
-    },
-    {
-      "id": "repair.tide_weir.steps",
-      "type": "repair",
-      "room": "room.tide_weir",
-      "requires": {
-        "water_at_most": 0.1
-      },
-      "by": [
-        "surface",
-        "under"
-      ],
-      "grants": [
-        {
-          "op": "repair.commit",
-          "repair": "repair.tide_weir.steps"
-        }
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice"
-    },
-    {
       "id": "gate.weir_walk.board",
       "type": "gate",
       "room": "room.weir_walk",
       "channel": 1,
-      "surface_cell": [
-        5,
-        3
-      ],
+      "surface_cell": [5, 3],
       "under_station": "st.near",
       "drain_rate": 1.0,
       "max_open": 1.0,
@@ -403,10 +272,7 @@
       "type": "gate",
       "room": "room.weir_walk",
       "channel": 2,
-      "surface_cell": [
-        5,
-        0
-      ],
+      "surface_cell": [5, 0],
       "under_station": "st.far",
       "drain_rate": 0.8,
       "max_open": 0.8,
@@ -418,10 +284,7 @@
       "id": "shaft.weir_walk.near",
       "type": "shaft",
       "room": "room.weir_walk",
-      "surface_cell": [
-        2,
-        2
-      ],
+      "surface_cell": [2, 2],
       "under_station": "st.near",
       "channel": 1,
       "travel_ticks": 8,
@@ -431,10 +294,7 @@
       "id": "shaft.weir_walk.far",
       "type": "shaft",
       "room": "room.weir_walk",
-      "surface_cell": [
-        7,
-        2
-      ],
+      "surface_cell": [7, 2],
       "under_station": "st.far",
       "channel": 2,
       "travel_ticks": 12,
@@ -479,39 +339,11 @@
       "art_ref": "art.drive_wheel"
     },
     {
-      "id": "repair.weir_walk.board",
-      "type": "repair",
-      "room": "room.weir_walk",
-      "requires": {
-        "water_at_most": 0.3
-      },
-      "by": [
-        "surface",
-        "under"
-      ],
-      "grants": [
-        {
-          "op": "repair.commit",
-          "repair": "repair.weir_walk.board"
-        },
-        {
-          "op": "event.emit",
-          "event": "repair.committed",
-          "note": "the walk is sound again"
-        }
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice"
-    },
-    {
       "id": "gate.pump_hall.brake",
       "type": "gate",
       "room": "room.pump_hall",
       "channel": 4,
-      "surface_cell": [
-        12,
-        6
-      ],
+      "surface_cell": [12, 6],
       "under_station": "st.brake",
       "drain_rate": 0.0,
       "max_open": 0.6,
@@ -524,10 +356,7 @@
       "id": "shaft.pump_hall.brake",
       "type": "shaft",
       "room": "room.pump_hall",
-      "surface_cell": [
-        12,
-        7
-      ],
+      "surface_cell": [12, 7],
       "under_station": "st.brake",
       "channel": 4,
       "travel_ticks": 8,
@@ -551,6 +380,168 @@
       "torque_decay": 0.05,
       "max_torque": 1.0,
       "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.pump_hall.sump",
+      "type": "repair",
+      "room": "room.pump_hall",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.55},
+      "doc": "First checkpoint: the sump, by the low bay. Surface work, and it comes dry early, so a pair can bank it long before the room is done.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.pump_hall.sump"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the high bay is dry"}
+      ],
+      "surface_cell": [2, 4]
+    },
+    {
+      "id": "repair.pump_hall.low",
+      "type": "repair",
+      "room": "room.pump_hall",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.3},
+      "doc": "Second checkpoint: the low bay itself, under the water line. Under work only, at the first of the three bays.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.pump_hall.low"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the high bay is dry"}
+      ],
+      "under_station": "st.low"
+    },
+    {
+      "id": "repair.pump_hall.pump",
+      "type": "repair",
+      "room": "room.pump_hall",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.12},
+      "doc": "Third checkpoint: the pump, worked from the mid bay. Under work only, and it needs the water driven almost out.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.pump_hall.pump"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the high bay is dry"}
+      ],
+      "under_station": "st.mid"
+    },
+    {
+      "id": "repair.pump_hall.high",
+      "type": "repair",
+      "room": "room.pump_hall",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface", "under"],
+      "requires": {"water_at_most": 0.03},
+      "doc": "Last checkpoint: the high bay, open to either layer and the deepest thing in the room, so the finish is shared. It pays the pair the reclaimed fitting.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.pump_hall.high"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the high bay is dry"}
+      ],
+      "surface_cell": [9, 6],
+      "under_station": "st.high",
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
+    },
+    {
+      "id": "repair.tide_weir.north",
+      "type": "repair",
+      "room": "room.tide_weir",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.5},
+      "doc": "First checkpoint: the north chamber, worked from the station the diver starts on. Under work only, and it comes dry before anything the surface can reach, so in this room the diver moves first.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.tide_weir.north"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the weir steps are dry"}
+      ],
+      "under_station": "st.north"
+    },
+    {
+      "id": "repair.tide_weir.sill",
+      "type": "repair",
+      "room": "room.tide_weir",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.32},
+      "doc": "Second checkpoint: the sill, above the north gate. Surface work, and it is still too wet when the diver has already banked theirs.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.tide_weir.sill"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the weir steps are dry"}
+      ],
+      "surface_cell": [2, 5]
+    },
+    {
+      "id": "repair.tide_weir.steps",
+      "type": "repair",
+      "room": "room.tide_weir",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface", "under"],
+      "requires": {"water_at_most": 0.1},
+      "doc": "Last checkpoint: the steps, worked from the south chamber by either layer. It pays the pair the reclaimed fitting.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.tide_weir.steps"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the weir steps are dry"}
+      ],
+      "surface_cell": [9, 7],
+      "under_station": "st.south",
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
+    },
+    {
+      "id": "repair.weir_walk.board",
+      "type": "repair",
+      "room": "room.weir_walk",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface", "under"],
+      "requires": {"water_at_most": 0.45},
+      "doc": "First checkpoint: the near board, open to either layer. It is the first thing that comes dry and it is where both of them enter, so this room starts with the two of them walking to the same place. No other room does.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.weir_walk.board"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the walk is sound again"}
+      ],
+      "surface_cell": [2, 5],
+      "under_station": "st.near"
+    },
+    {
+      "id": "repair.weir_walk.reach",
+      "type": "repair",
+      "room": "room.weir_walk",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.28},
+      "doc": "Second checkpoint: the reach by the board gate. Surface work, taken after the walk is steadied.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.weir_walk.reach"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the walk is sound again"}
+      ],
+      "surface_cell": [3, 3]
+    },
+    {
+      "id": "repair.weir_walk.sluice",
+      "type": "repair",
+      "room": "room.weir_walk",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.1},
+      "doc": "Last checkpoint: the sluice at the far end, under work only. The room has one way out and it is the diver who takes the last of it, with the surface holding the walk behind them. It pays the pair the reclaimed fitting.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.weir_walk.sluice"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the walk is sound again"}
+      ],
+      "under_station": "st.far",
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
     }
   ]
 }

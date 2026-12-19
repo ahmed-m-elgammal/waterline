@@ -142,6 +142,14 @@
                 3
               ],
               "kind": "lift_exit"
+            },
+            {
+              "id": "st.mouth",
+              "cell": [
+              1,
+              6
+            ],
+              "kind": "entry"
             }
           ]
         }
@@ -162,6 +170,8 @@
         "landing_node": "landing.east"
       },
       "repairs": [
+        "repair.shaft_nine.west",
+        "repair.shaft_nine.east",
         "repair.shaft_nine.stair"
       ],
       "art_ref": "art.shaft_nine.tiles",
@@ -202,7 +212,7 @@
         "physical": true
       },
       "brake_gate": "gate.shaft_nine.east",
-      "under_start_station": "st.east",
+      "under_start_station": "st.mouth",
       "channels_demanded": 2
     },
     {
@@ -300,15 +310,18 @@
           1
         ],
         "under_entry": [
-          1,
-          4
-        ],
+4,
+4
+],
         "landing": [
           8,
           1
-        ]
+        ],
+      "landing_node": "landing.market"
       },
       "repairs": [
+        "repair.low_market.awnings",
+        "repair.low_market.cellar",
         "repair.low_market.floor"
       ],
       "art_ref": "art.low_market.tiles",

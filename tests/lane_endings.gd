@@ -460,6 +460,21 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 	if bool(opts.get("finish", false)):
 		_step(sim, "surface", {"verb": "commit_repair", "repair": REPAIR})
 		_wait(sim, func() -> bool: return not bool(sim.state.brake().get("held", false)))
+		# The room is a ladder now and the lantern wants every checkpoint banked, so the staging walks
+		# and banks the other two: the under one from its own station, the surface one from its cell.
+		for r in reg.for_room("repair", ROOM):
+			if bool(sim.state.repair(str(r["id"])).get("committed", false)):
+				continue
+			var who: String = "surface" if (r.get("by", []) as Array).has("surface") else "under"
+			if who == "under":
+				_walk(sim, "under", str(r.get("under_station", "")))
+			else:
+				var c: Array = r.get("surface_cell", [])
+				_walk(sim, "surface", "%d,%d" % [int(c[0]), int(c[1])])
+			_step(sim, who, {"verb": "commit_repair", "repair": str(r["id"])})
+		# The finish is shared, so both of them have to be at the landing for it.
+		var landing: Array = reg.get_def(ROOM).get("doors", {}).get("landing", [])
+		_walk(sim, "surface", "%d,%d" % [int(landing[0]), int(landing[1])])
 		_walk(sim, "under", "st.stair")
 		_wait(sim, func() -> bool: return sim.state.at_reveal_landing())
 		if bool(opts.get("lamp", true)):

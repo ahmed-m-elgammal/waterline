@@ -109,6 +109,7 @@
         "surface",
         "under"
       ],
+      "under_station": "st.west",
       "grants": [
         {
           "op": "repair.commit",
@@ -120,6 +121,7 @@
           "note": "the weir gate is hung"
         }
       ],
+      "doc": "The far bay. The weir is the longest walk in the town, and the one thing in it that has to be fixed is at the end of the walk, so the diver crosses the room to do it while the surface holds the brake. The room asks whether a hold outlasts the tide; this is the repair that makes the question cost something.",
       "permanent": true,
       "art_ref": "art.sluice"
     }

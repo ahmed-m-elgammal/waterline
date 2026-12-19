@@ -128,37 +128,6 @@
       "art_ref": "art.drive_wheel"
     },
     {
-      "id": "repair.lantern_stair.rail",
-      "type": "repair",
-      "room": "room.lantern_stair",
-      "requires": {"water_at_most": 0.35},
-      "by": ["surface", "under"],
-      "grants": [
-        {"op": "repair.commit", "repair": "repair.lantern_stair.rail"},
-        {"op": "event.emit", "event": "repair.committed", "note": "the stair rail is dry"}
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice",
-      "doc": "First checkpoint of the long stair."
-    },
-    {
-      "id": "repair.lantern_stair.lamp",
-      "type": "repair",
-      "room": "room.lantern_stair",
-      "requires": {"water_at_most": 0.05},
-      "by": ["surface", "under"],
-      "grants": [
-        {"op": "repair.commit", "repair": "repair.lantern_stair.lamp"},
-        {"op": "event.emit", "event": "repair.committed", "note": "the stair lamp niche is dry"}
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice",
-      "doc": "Second checkpoint. A pair that fixes both leaves the next pair a room that starts nearly dry.",
-      "reclaimed_fitting": {
-        "choices": ["sheltered_seats", "quiet_gutter"]
-      }
-    },
-    {
       "id": "fixture.lantern_stair.brass_lamp",
       "type": "fixture",
       "room": "room.lantern_stair",
@@ -204,6 +173,70 @@
       "label": "Drag hook (survey)",
       "tool": "tool.drag_hook",
       "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "repair.lantern_stair.rail",
+      "type": "repair",
+      "room": "room.lantern_stair",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.35},
+      "doc": "First checkpoint: the rail at the head of the stair. Surface work, and it opens while the stair is still wet.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.lantern_stair.rail"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the stair lamp niche is dry"}
+      ],
+      "surface_cell": [3, 3]
+    },
+    {
+      "id": "repair.lantern_stair.pitch",
+      "type": "repair",
+      "room": "room.lantern_stair",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.25},
+      "doc": "Second checkpoint: the pitch at the far end of the stair, nineteen cells from the rail. Surface work again, so the first half of this room is one player climbing.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.lantern_stair.pitch"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the stair lamp niche is dry"}
+      ],
+      "surface_cell": [22, 12]
+    },
+    {
+      "id": "repair.lantern_stair.fork",
+      "type": "repair",
+      "room": "room.lantern_stair",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.12},
+      "doc": "Third checkpoint: the echo fork, under the second landing. Under work only, and the diver has had nothing of their own until now.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.lantern_stair.fork"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the stair lamp niche is dry"}
+      ],
+      "under_station": "st.mid"
+    },
+    {
+      "id": "repair.lantern_stair.lamp",
+      "type": "repair",
+      "room": "room.lantern_stair",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface", "under"],
+      "requires": {"water_at_most": 0.05},
+      "doc": "Last checkpoint: the lamp niche, worked from the south station. Open to either layer, and it is the deepest single dive in the game. It pays the pair the reclaimed fitting.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.lantern_stair.lamp"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the stair lamp niche is dry"}
+      ],
+      "surface_cell": [13, 7],
+      "under_station": "st.south",
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
     }
   ]
 }
