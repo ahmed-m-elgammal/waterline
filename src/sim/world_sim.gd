@@ -136,7 +136,7 @@ func _tick() -> void:
 			state.set_brake({"held": false})
 			if state.is_crossing_cell(state.actor("surface")["cell"]):
 				_interrupt_surface_walk()
-		_update_reveal_landing()
+	_update_reveal_landing()
 
 func _advance_shafts() -> void:
 	for sid in state.fittings("shafts").keys():
@@ -506,21 +506,25 @@ func _advance_walk(actor: String) -> void:
 		state.set_actor(actor, {"station": station})
 		# Arriving at the reveal means stopping there: a step that passes through the exit station on
 		# its way somewhere else is not an arrival, and neither is enqueued travel.
-		if actor == "under" and crossing.has("under_lift_exit_station") and station == str(crossing["under_lift_exit_station"]) and steps.size() == 1:
+		var authored_exit := str(_room_def().get("crossing", {}).get("under_lift_exit_station", ""))
+		if actor == "under" and not authored_exit.is_empty() and station == authored_exit and steps.size() == 1:
 			state.set_actor(actor, {"arrived_reveal": true})
 			if str(you["lift"]) == "riding":
 				state.set_actor(actor, {"lift": "arrived"})
 	state.advance_route(actor, state.tick() + _walk_ticks())
 
 func _update_reveal_landing() -> void:
-	if crossing.is_empty():
+	var authored: Dictionary = _room_def().get("crossing", {})
+	if str(authored.get("under_lift_exit_station", "")).is_empty():
 		state.set_reveal_landing(false)
 		return
 	var landing: Array = _room_def().get("doors", {}).get("landing", [])
 	var surface := state.actor("surface")
 	var under := state.actor("under")
 	var at_surface := _same_cell(surface["cell"], landing) and (surface.get("walk", {}) as Dictionary).is_empty()
-	var at_under := bool(under.get("arrived_reveal", false)) and str(under["station"]) == str(crossing["under_lift_exit_station"])
+	# Standing at the exit and not walking is an arrival. Enqueued travel is not: the walk dictionary
+	# is still populated while a route is in flight, so a client claim cannot fake the reveal.
+	var at_under := str(under["station"]) == str(authored.get("under_lift_exit_station", "")) and (under.get("walk", {}) as Dictionary).is_empty()
 	state.set_reveal_landing(at_surface and at_under)
 
 func _interrupt_surface_walk() -> void:

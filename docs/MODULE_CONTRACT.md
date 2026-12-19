@@ -290,3 +290,12 @@ RoomBuilder.stations(room_def) / landing(room_def)
 - add functions inside its own module directory
 - add tests to `tests/` (append a `_t_*` function and one call in `_initialize`)
 - add art refs and wire them to defs
+
+## An under verb may only take what the under projection shows
+
+The under player sees stations, and nothing else. So an under intent takes a station, never a clutch
+id, a shaft id, a gate id or any other surface-side name. A handle that resolves an id on the client
+is the same leak wearing a coat: it works until someone stores the id behind it. This rule exists
+because the same defect arrived three times (drop_plumb's shaft, hold_brake's gate, grip_clutch's
+clutch); the next lane that wants an id on the under side has to argue with this line, not with the
+merge point.

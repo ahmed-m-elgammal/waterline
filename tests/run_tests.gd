@@ -17,11 +17,12 @@ const SL := preload("res://src/core/defs/schema_loader.gd")
 const LaneHarness := preload("res://tests/harness.gd")
 const Lint := preload("res://src/view/projection_lint.gd")
 const Debug := preload("res://src/core/debug.gd")
+const Fitting := preload("res://src/econ/fitting.gd")
 
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 191
+const EXPECTED_CHECKS := 201
 
 var passed := 0
 var failed := 0
@@ -50,6 +51,7 @@ func _initialize() -> void:
 	_t_brake_is_free()
 	_t_use_tool_pin_param()
 	_t_commit_refused_when_the_town_cannot_save()
+	_t_nook_chain_end_to_end()
 	_t_brake_without_a_gate()
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
@@ -431,6 +433,48 @@ func _t_commit_refused_when_the_town_cannot_save() -> void:
 	check(not bool(r["ok"]), "the commit is refused", str(r.get("reason", "")))
 	check(not bool(sim.state.repair("repair.shaft_nine.stair").get("committed", false)), "the repair does not read as committed")
 	check(sim.state.balance("pair", "salvage") == 0, "nothing was paid out either")
+
+## The night's most important gap: nothing yet proved the whole chain, from a repair to a stranger's
+## nook. This is that chain, on a real town file and a real session, with every intent stamped.
+func _t_nook_chain_end_to_end() -> void:
+	print("[a repair earns a fitting, and a stranger's nook is different]")
+	var reg := _reg()
+	var path := TMP + "/nook_chain.json"
+	DirAccess.remove_absolute(path)
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var room := "room.lantern_stair"
+	var session := Session.Loopback.new(reg, town, null)
+	session.start(room, "pair.first", "session.first")
+	var sim = session.sim
+	sim.state.set_water(room, 0.0)
+	session.tick(1)
+	for rep in reg.for_room("repair", room):
+		if bool(sim.state.repair(str(rep["id"])).get("available", false)):
+			session.submit("surface", {"verb": "commit_repair", "repair": str(rep["id"])})
+	check(bool(sim.state.reclaimed_fitting_get().get("available", false)), "the permanent repair leaves one reclaimed fitting with the pair")
+	check(not bool(session.submit("surface", {"verb": "buy", "def": "quiet_gutter"})["ok"]), "a fitting cannot be spent before the reveal")
+	var doors: Dictionary = reg.get_def(room).get("doors", {})
+	var landing: Array = doors.get("landing", [])
+	session.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(landing[0]), int(landing[1])]})
+	_arrive(sim, "surface")
+	session.submit("under", {"verb": "walk", "to": str((reg.get_def(room).get("crossing", {}) as Dictionary).get("under_lift_exit_station", ""))})
+	_arrive(sim, "under")
+	session.tick(1)
+	check(bool(sim.state.at_reveal_landing()), "both players are at the landing at once")
+	check(Fitting.choices(sim.state, reg, sim.ctx).size() == 2, "the reveal offers both improvements")
+	check(bool(session.submit("surface", {"verb": "buy", "def": "quiet_gutter"})["ok"]), "the pair spends the fitting at the reveal")
+	check(str(town.landing_improvement(room)) == "quiet_gutter", "the town stores the choice and nothing else")
+	var reload := TownStore.new(path)
+	reload.load_or_seed()
+	var second := Session.Loopback.new(reg, reload, null)
+	second.start(room, "pair.second", "session.second")
+	check(str(second.sim.state.landing_improvement()) == "quiet_gutter", "a new pair inherits the improvement")
+	check(str(Views.surface(second.sim.state, reg).get("nook", "")) == "quiet_gutter" and str(Views.under(second.sim.state, reg).get("nook", "")) == "quiet_gutter", "both roles see the same nook")
+	check(Fitting.choices(second.sim.state, reg, second.sim.ctx).is_empty(), "an inherited improvement offers no second spend")
+	var elsewhere := Session.Loopback.new(reg, reload, null)
+	elsewhere.start("room.slackwater_weir", "pair.elsewhere", "session.elsewhere")
+	check(str(Views.surface(elsewhere.sim.state, reg).get("nook", "")) == "", "another room's nook is untouched")
 
 func _t_brake_without_a_gate() -> void:
 	print("[the under player holds the brake without naming a gate]")
