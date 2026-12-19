@@ -62,6 +62,13 @@ func _ready() -> void:
 	under_view = session.view("under")
 	for issue in Lint.check("surface", surface_view) + Lint.check("under", under_view):
 		printerr("projection lint: %s at %s: %s" % [str(issue["code"]), str(issue["path"]), str(issue["message"])])
+	# WHAT THE SCREEN SAYS, in words, so the gate can refuse a frame that is missing a line it is supposed
+	# to draw. A picture proves a frame was drawn; it cannot prove which words are on it.
+	if args.has("--print-readout"):
+		for i in Layout.readout(surface_view):
+			print("READOUT surface: " + str(i))
+		for i in Layout.readout(under_view):
+			print("READOUT under: " + str(i))
 	queue_redraw()
 
 	if args.has("--shot"):

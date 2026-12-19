@@ -55,6 +55,12 @@ static func run(session, trace: Array = [], opts: Dictionary = {}) -> Dictionary
 	# 4. The bridge beat. The under player stands at the brake, holds the span steady, and the surface
 	#    player crosses it while it is held. Holding costs the holder their own lift, which is the whole
 	#    sacrifice: the other player never sees the price.
+	# THE DIVER'S READ, when the caller asks for it. The read must be committed before the lift answers,
+	# and a run that never commits one has nothing for the under panel's read line to draw: the gate's own
+	# shot was byte-identical with and without the reader, which is a check that passes because it does not
+	# exercise the thing.
+	if OS.get_cmdline_user_args().has("--with-read"):
+		_step(session, trace, out, "under", {"verb": "read_room", "read": "held"}, clock)
 	var window := CrossingWindow.window_ticks(session.sim.room_def_for_test(), session.sim.rules)
 	var lift_ready := 0
 	while str(session.sim.state.actor("under")["lift"]) == "waiting" and lift_ready < 400:

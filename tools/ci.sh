@@ -51,9 +51,25 @@ echo "== the screen is drawn, not just described =="
 # display, which is why it is the one step that is skipped rather than failed when there is no xvfb.
 if command -v xvfb-run >/dev/null 2>&1; then
   shot="${TMPDIR:-/tmp}/waterline_ci_shot.png"
-  rm -f "$shot"
-  if ! xvfb-run -a "$GODOT" --path . res://scenes/greybox.tscn -- --fresh --stop-at 152 --shot "$shot" >/dev/null 2>&1; then
+  log="${TMPDIR:-/tmp}/waterline_ci_shot.log"
+  rm -f "$shot" "$log"
+  # --with-read makes the scripted proof commit the diver's read, so the frame has one to draw. Without
+  # it the shot is byte-identical with and without the reader, which is a check that passes because it
+  # does not exercise the thing.
+  if ! xvfb-run -a "$GODOT" --path . res://scenes/greybox.tscn -- --fresh --with-read --stop-at 200 --print-readout --shot "$shot" > "$log" 2>&1; then
     echo "CI FAILED: the greybox did not render a frame"
+    cat "$log"
+    exit 1
+  fi
+  # The picture proves a frame was drawn. It cannot prove which words are on it, so the readout the frame
+  # is drawn from is printed and checked for the line the read lives on.
+  if ! grep -q "^READOUT under: .*read: " "$log"; then
+    echo "CI FAILED: the frame does not draw the diver's read"
+    grep "^READOUT" "$log" || true
+    exit 1
+  fi
+  if grep -q "^READOUT surface: .*read: " "$log"; then
+    echo "CI FAILED: the surface panel draws the diver's read"
     exit 1
   fi
   if [ ! -s "$shot" ]; then
