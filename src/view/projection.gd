@@ -198,6 +198,27 @@ static func _sway(actor: Dictionary, tick: int) -> float:
 		_:
 			return 0.0
 
+## THE SPAN TAKES WEIGHT. A bridge with someone standing on it is a physical fact about the building, not
+## a message from the other player: the span loads and the rope takes strain. That is what lets a diver
+## hold at the right moment without being told, and there is no chat in this game and never will be.
+##
+## It is a function of weight on the crossing cells and of nothing else. It does not say who is on it,
+## which way they came, or what they mean to do. A diver who works out from it that their partner is
+## waiting to cross is reading the building, which is the game.
+static func _span_weight(state, room_def: Dictionary) -> String:
+	var crossing: Dictionary = room_def.get("crossing", {})
+	if crossing.is_empty():
+		return "no span"
+	var cells: Array = crossing.get("surface_cells", [])
+	if cells.is_empty():
+		return "no span"
+	var here: Array = state.actor("surface").get("cell", [])
+	for c in cells:
+		var cell: Array = c
+		if cell.size() == 2 and int(cell[0]) == int(here[0]) and int(cell[1]) == int(here[1]):
+			return "loaded"
+	return "empty"
+
 static func _cage_seen(actor: Dictionary, tick: int) -> String:
 	var lift := str(actor.get("lift", "waiting"))
 	match lift:
@@ -295,6 +316,7 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
 		"sway": _sway(under_actor, int(state.data["tick"])),
+		"span": _span_weight(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
 		"stations": [],

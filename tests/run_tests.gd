@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 300
+const EXPECTED_CHECKS := 307
 
 var passed := 0
 var failed := 0
@@ -82,6 +82,7 @@ func _initialize() -> void:
 	_t_crossing_validates()
 	_t_the_way_back_is_open()
 	_t_a_wheel_with_nothing_left_to_move_says_so()
+	_t_the_span_takes_weight()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -926,6 +927,49 @@ func _t_a_wheel_with_nothing_left_to_move_says_so() -> void:
 	check(not bool(spare.get("ok", false)), "a turn with nothing left to move is refused, not silently accepted", str(spare.get("detail", "")))
 	check(str(spare.get("reason", "")).contains("already open"), "and the refusal says the work is done", str(spare.get("reason", "")))
 	check(absf(float(sim.state.gate(gate_id).get("open", 0.0)) - open_now) < 0.001, "the refused turn undid nothing")
+
+## The span takes weight. A diver standing at the brake has to be able to tell that someone is on the
+## bridge, because there is no chat in this game and a hold that has to be guessed is a coin toss. What
+## it must NOT carry is anything about who is on it or what they mean to do: it is a fact about the
+## building, and a diver who works out their partner is waiting to cross is reading the building.
+func _t_the_span_takes_weight() -> void:
+	print("[the span takes weight, and says nothing else]")
+	var reg := _reg()
+	# The long weir's span is the longest in the game and its first cell is walkable from the entry.
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session("room.long_weir", "pair.span", "sess.span")
+	var under := Views.under(sim.state, reg)
+	check(str(under.get("span", "")) == "empty", "the span reads empty with nobody on it", str(under.get("span", "")))
+	var room: Dictionary = reg.get_def("room.long_weir")
+	# The nearest crossing cell to the surface's entry, so the move is a real walk rather than a teleport.
+	var entry: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [0, 0])
+	var crossing_cell: Array = (room["crossing"]["surface_cells"] as Array)[0]
+	var best := 999
+	for c in room["crossing"]["surface_cells"]:
+		var cell: Array = c
+		var d := absi(int(cell[0]) - int(entry[0])) + absi(int(cell[1]) - int(entry[1]))
+		if d < best:
+			best = d
+			crossing_cell = cell
+	# The span is only walkable while the brake is held, which is the mechanic: the diver holds, the
+	# surface crosses, and the weight on the bridge is what the diver feels.
+	check(_stand_at_brake(sim), "the diver stands at the brake")
+	var hold_ticks := CrossingWindow.window_ticks(room, reg.rules()) + 4
+	check(bool(sim.submit({"verb": "hold_brake", "actor": "under", "ticks": hold_ticks}).get("ok", false)), "and holds the span")
+	check(_walk_to(sim, "surface", "%d,%d" % [int(crossing_cell[0]), int(crossing_cell[1])]), "the surface can stand on the span while it is held", str(crossing_cell))
+	var loaded := Views.under(sim.state, reg)
+	check(str(loaded.get("span", "")) == "loaded", "the span reads loaded with someone standing on it", str(loaded.get("span", "")))
+	# Nothing else comes with it: the value is a state word, and the field adds no other key.
+	check(str(loaded.get("span", "")).length() <= 8, "and it is a state word, not a report", str(loaded.get("span", "")))
+	var before_keys: Array = under.keys()
+	before_keys.sort()
+	var after_keys: Array = loaded.keys()
+	after_keys.sort()
+	var added: Array = []
+	for k in after_keys:
+		if not before_keys.has(k):
+			added.append(k)
+	check(added == ["span"] or added.is_empty(), "the cue adds one field and no others", str(added))
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")
