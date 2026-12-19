@@ -354,17 +354,6 @@ class Surface extends RefCounted:
 			for g in v.get("gates", []):
 				gl.append("%s:%s:%.2f" % [str((g as Dictionary).get("id", "")).substr(15), str((g as Dictionary).get("cell", [])), float((g as Dictionary).get("open", 0.0))])
 			print("LAND t=%d me=%s landing=%s route=%d blocked=%s" % [tick, str(me), str(landing), route.size(), str(v.get("blocked", []))])
-		if route.is_empty():
-			# The landing can sit behind the span, and the span reads as a wall whenever the brake is
-			# off. Walk up to the door and knock: a route to a cell beside the landing is reachable,
-			# and the step onto the landing itself is what the room refuses until the other side holds.
-			for d2 in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
-				var near_cell := [int(landing[0]) + int(d2[0]), int(landing[1]) + int(d2[1])]
-				var to_near := Nav.path(me, near_cell, v.get("grid", [0, 0]), _passable(v))
-				if to_near.is_empty():
-					continue
-				_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(to_near[0][0]), int(to_near[0][1])]})
-				return
 		if not route.is_empty():
 			_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(route[0][0]), int(route[0][1])]})
 			return
