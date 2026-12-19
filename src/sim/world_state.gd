@@ -33,7 +33,6 @@ func _init() -> void:
 		"unlocked": [],
 		"meta": [],
 		"lanterns": [],
-		"crossing_cells": [],
 		"events": [],
 		"rejected": []
 	}
@@ -65,11 +64,17 @@ func shaft(id: String) -> Dictionary:
 func clutch(id: String) -> Dictionary:
 	return data["clutches"].get(id, {})
 
-func drive_at(station: String) -> Dictionary:
+func drive(id: String) -> Dictionary:
+	return data["drives"].get(id, {})
+
+func drive_id_at(station: String) -> String:
 	for id in data["drives"].keys():
-		if str(data["drives"][id].get("station", "")) == station:
-			return data["drives"][id]
-	return {}
+		if str(drive(id).get("station", "")) == station:
+			return id
+	return ""
+
+func drive_at(station: String) -> Dictionary:
+	return drive(drive_id_at(station))
 
 ## A station can hold more than one clutch (one per channel it serves). Prefer the one that has
 ## actually caught, because that is the one the wheel takes load from.
@@ -83,23 +88,6 @@ func clutch_at(station: String) -> Dictionary:
 			if bool(c.get("caught", false)):
 				return c
 	return first
-
-# --- surface-side access -----------------------------------------------------
-## Read-only, and the only state question the projection is allowed to ask: can the surface player
-## walk this cell right now? Crossing cells need the bridge held; a gate cell needs its gate open
-## past that gate's walk_open_at. There is deliberately no under-side equivalent.
-func surface_cell_accessible(cell: Array) -> bool:
-	if typeof(cell) != TYPE_ARRAY or cell.size() != 2:
-		return false
-	for gid in data["gates"].keys():
-		var g: Dictionary = data["gates"][gid]
-		var gc: Array = g.get("surface_cell", [])
-		if gc.size() == 2 and int(gc[0]) == int(cell[0]) and int(gc[1]) == int(cell[1]):
-			return float(g.get("open", 0.0)) >= float(g.get("walk_open_at", 0.0))
-	for cc in data.get("crossing_cells", []):
-		if int(cc[0]) == int(cell[0]) and int(cc[1]) == int(cell[1]):
-			return bool(data["brake"].get("held", false))
-	return true
 
 # --- wallets / inventory -----------------------------------------------------
 func wallet(scope: String) -> Dictionary:
@@ -132,7 +120,6 @@ func repair(id: String) -> Dictionary:
 		data["repairs"][id] = {"available": false, "committed": false, "inherited": false}
 	return data["repairs"][id]
 
-## One shape everywhere: {room, node}. The town store writes and reads the same two keys.
 func add_lantern(room: String, node: String) -> void:
 	data["lanterns"].append({"room": room, "node": node})
 
@@ -157,3 +144,91 @@ func hash() -> String:
 	if not Debug.enabled():
 		return ""
 	return JSON.stringify(data, "", true).sha256_text()
+
+# --- simulation writes -------------------------------------------------------
+func initialize_session(room: String, pair_id: String, session_id: String) -> void:
+	data["room"] = room
+	data["pair_id"] = pair_id
+	data["session_id"] = session_id
+	data["selected_channel"][room] = -1
+
+func tick() -> int:
+	return int(data["tick"])
+
+func advance_tick() -> void:
+	data["tick"] = tick() + 1
+
+func actor(layer: String) -> Dictionary:
+	return data["actors"][layer]
+
+func set_actor(layer: String, values: Dictionary) -> void:
+	data["actors"][layer].merge(values, true)
+
+func fittings(group: String) -> Dictionary:
+	return data[group]
+
+func set_fitting(group: String, id: String, values: Dictionary) -> void:
+	if not data[group].has(id):
+		data[group][id] = {}
+	data[group][id].merge(values, true)
+
+func select_channel(room: String, channel: int) -> void:
+	data["selected_channel"][room] = channel
+	data["selection_tick"] = tick()
+
+func selection_tick() -> int:
+	return int(data.get("selection_tick", -1))
+
+func selected_channel(room: String) -> int:
+	return int(data["selected_channel"].get(room, -1))
+
+func brake() -> Dictionary:
+	return data["brake"]
+
+func set_brake(values: Dictionary) -> void:
+	data["brake"].merge(values, true)
+
+func set_crossing_cells(cells: Array, physical: bool) -> void:
+	data["crossing_cells"] = cells.duplicate(true)
+	data["physical_crossing"] = physical
+
+## Dynamic passability only. The room grid and permanent blocked cells still apply.
+func surface_cell_accessible(cell: Array) -> bool:
+	if cell.size() != 2:
+		return false
+	var span_closed := not bool(brake().get("held", false)) and is_crossing_cell(cell)
+	var physical := bool(data.get("physical_crossing", false))
+	for g in fittings("gates").values():
+		var gate_cell: Array = g["surface_cell"]
+		if int(gate_cell[0]) == int(cell[0]) and int(gate_cell[1]) == int(cell[1]):
+			if float(g["open"]) < float(g.get("walk_open_at", 0.0)):
+				return false
+			if not physical:
+				return true
+	return not span_closed
+
+func is_crossing_cell(cell: Array) -> bool:
+	for c in data.get("crossing_cells", []):
+		if int(c[0]) == int(cell[0]) and int(c[1]) == int(cell[1]):
+			return true
+	return false
+
+func record_rejection(verb: String, actor_layer: String, reason: String) -> void:
+	data["rejected"].append({"tick": tick(), "verb": verb, "actor": actor_layer, "reason": reason})
+
+func session_lantern_placed() -> bool:
+	return bool(data.get("session_lantern", false))
+
+func mark_session_lantern_placed() -> void:
+	data["session_lantern"] = true
+
+func set_repair(id: String, values: Dictionary) -> void:
+	repair(id).merge(values, true)
+
+func advance_route(layer: String, next_tick: int) -> void:
+	var walk: Dictionary = actor(layer)["walk"]
+	walk["steps"].pop_front()
+	if walk["steps"].is_empty():
+		set_actor(layer, {"walk": {}})
+	else:
+		walk["next_tick"] = next_tick

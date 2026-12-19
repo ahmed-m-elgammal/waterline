@@ -1,0 +1,208 @@
+extends RefCounted
+## Lane-owned deterministic scenarios. The fixture has no room logic in its code:
+## it supplies the same room, gate, shaft, clutch and drive data the registry ships.
+
+const Registry := preload("res://src/core/defs/def_registry.gd")
+const Sim := preload("res://src/sim/world_sim.gd")
+const Views := preload("res://src/view/projection.gd")
+const Town := preload("res://src/meta/town_store.gd")
+const ROOM := "room.crossing_fixture"
+const REPAIR := "repair.crossing_fixture"
+const LANDING := "landing.fixture"
+const WALK_TICKS := 2
+const LIFT_WINDOW := 25
+const SHAFT_CELLS := [[2, 1], [2, 3], [3, 5]]
+const DRIVE_CELLS := [[2, 1], [3, 2], [4, 4]]
+const GATE_CELLS := [[4, 1], [4, 3], [4, 5]]
+
+func run(h) -> void:
+	_choices(h)
+	_crossing_cost(h)
+	_span_closure(h)
+	_lanterns(h)
+
+func _fixture() -> Registry:
+	var reg := Registry.new()
+	reg.load_all()
+	var blocks: Array = []
+	for y in range(7):
+		if y not in [1, 3, 5]:
+			blocks.push_back([4, y])
+		if y not in [3, 6]:
+			blocks.push_back([7, y])
+	var stations := [
+		{"id": "st.crank", "cell": [5, 3], "kind": "brake"},
+		{"id": "st.first_flight", "cell": [5, 6], "kind": "stairs"},
+		{"id": "st.second_flight", "cell": [9, 6], "kind": "stairs"},
+		{"id": "st.exit", "cell": [9, 3], "kind": "lift"}
+	]
+	for i in range(3):
+		stations.push_back({"id": "st.bay_%d" % i, "cell": DRIVE_CELLS[i], "kind": "drive_bay"})
+	reg._add_def({"id": ROOM, "type": "room", "title": "Crossing fixture", "art_ref": "art.shaft_nine.tiles",
+		"doors": {"surface_entry": [1, 3], "under_entry": [1, 3], "landing": [9, 3], "landing_node": LANDING},
+		"layers": {"surface": {"grid": [11, 7], "blocked": blocks}, "under": {"grid": [11, 7], "blocked": [], "stations": stations}},
+		"crossing": {"physical": true, "surface_cells": [[7, 3]], "under_brake_station": "st.crank",
+			"under_lift_exit_station": "st.exit", "under_lift_detour_stations": ["st.first_flight", "st.second_flight"],
+			"walk_ticks_per_cell": WALK_TICKS, "lift_window_ticks": LIFT_WINDOW}, "repairs": [REPAIR]}, "fixture")
+	for i in range(3):
+		var gate := "gate.fixture_%d" % i
+		var shaft := "shaft.fixture_%d" % i
+		var clutch := "clutch.fixture_%d" % i
+		var drive := "drive.fixture_%d" % i
+		var station := "st.bay_%d" % i
+		reg._add_def({"id": gate, "type": "gate", "room": ROOM, "channel": i, "under_station": station,
+			"surface_cell": GATE_CELLS[i], "walk_open_at": [0.4, 0.5, 0.6][i], "open_ticks": 5, "drain_rate": [0.8, 0.6, 0.4][i]}, "fixture")
+		reg._add_def({"id": shaft, "type": "shaft", "room": ROOM, "channel": i, "under_station": station,
+			"surface_cell": SHAFT_CELLS[i], "travel_ticks": [6, 4, 8][i]}, "fixture")
+		reg._add_def({"id": clutch, "type": "clutch", "room": ROOM, "channel": i, "under_station": station,
+			"grip_ticks": 100}, "fixture")
+		reg._add_def({"id": drive, "type": "drive", "room": ROOM, "under_station": station,
+			"torque_per_turn": 0.2, "torque_decay": 0.05, "max_torque": 1.0}, "fixture")
+	reg._add_def({"id": REPAIR, "type": "repair", "room": ROOM, "requires": {"water_at_most": 0.7},
+		"by": ["surface"], "grants": [{"op": "repair.commit", "repair": REPAIR}], "permanent": true}, "fixture")
+	return reg
+
+func _new_sim(reg: Registry, town = null) -> Sim:
+	var sim := Sim.new(reg, town)
+	sim.start_session(ROOM, "pair.secret", "sess.fixture")
+	return sim
+
+func _send(sim: Sim, layer: String, verb: String, args: Dictionary = {}) -> Dictionary:
+	var intent := {"actor": layer, "verb": verb}
+	intent.merge(args)
+	return sim.submit(intent)
+
+func _walk(sim: Sim, layer: String, dest: String) -> bool:
+	return bool(_send(sim, layer, "walk", {"to": dest})["ok"])
+
+func _walk_done(sim: Sim, layer: String) -> int:
+	var ticks := 0
+	while not (sim.state.actor(layer).get("walk", {}) as Dictionary).is_empty() and ticks < 200:
+		sim.step()
+		ticks += 1
+	return ticks
+
+func _shaft(i: int) -> String:
+	return "shaft.fixture_%d" % i
+
+func _wheel(sim: Sim) -> bool:
+	return bool(_send(sim, "under", "turn_wheel", {"turns": 5})["ok"])
+
+func _brake(sim: Sim, ticks: int = LIFT_WINDOW) -> Dictionary:
+	return _send(sim, "under", "hold_brake", {"ticks": ticks})
+
+func _choices(h) -> void:
+	var reg := _fixture()
+	var travel: Array = []
+	for i in range(3):
+		var sim := _new_sim(reg)
+		var cell: Array = SHAFT_CELLS[i]
+		h.check(_walk(sim, "surface", "%d,%d" % [int(cell[0]), int(cell[1])]), "L1: surface route to shaft %d starts" % i)
+		h.check(not bool(_send(sim, "surface", "drop_plumb", {"shaft": _shaft(i)})["ok"]), "L1: surface cannot drop until physically at shaft %d" % i)
+		travel.push_back(_walk_done(sim, "surface"))
+		_walk(sim, "under", "st.bay_%d" % i)
+		_walk_done(sim, "under")
+		h.check(_wheel(sim), "L1: blind turn at uncoupled wheel %d is accepted" % i)
+		h.check(float(sim.state.drive_at("st.bay_%d" % i)["torque"]) == 0.0, "L1: uncoupled wheel %d stores no load" % i)
+		h.check(bool(_send(sim, "surface", "drop_plumb", {"shaft": _shaft(i)})["ok"]), "L1: shaft %d selects only from its mouth" % i)
+		sim.step(10)
+		h.check(sim.state.water(ROOM) == 1.0, "L1: neither the plumb nor prior free spins drained channel %d" % i)
+		_wheel(sim)
+		sim.step(6)
+		for j in range(3):
+			h.check(sim.state.surface_cell_accessible(GATE_CELLS[j]) == (i == j), "L1: shaft %d makes only gate %d passable when they match" % [i, j])
+		sim.step(100)
+		h.check(not bool(sim.state.clutch("clutch.fixture_%d" % i)["caught"]), "L1: clutch %d stays released after its timed catch" % i)
+	h.check(travel[0] != travel[1] and travel[1] != travel[2] and travel[2] != travel[0], "L1: the three surface choices have different physical walking costs")
+
+func _stage(reg: Registry, town = null) -> Sim:
+	var sim := _new_sim(reg, town)
+	_walk(sim, "surface", "2,3")
+	_walk_done(sim, "surface")
+	_send(sim, "surface", "drop_plumb", {"shaft": _shaft(1)})
+	_walk(sim, "under", "st.bay_1")
+	_walk_done(sim, "under")
+	_wheel(sim)
+	sim.step(6)
+	_walk(sim, "surface", "6,3")
+	_walk(sim, "under", "st.crank")
+	_walk_done(sim, "surface")
+	_walk_done(sim, "under")
+	var guard := 0
+	while str(sim.state.actor("under")["lift"]) == "waiting" and guard < 100:
+		sim.step()
+		guard += 1
+	return sim
+
+func _crossing_cost(h) -> void:
+	var reg := _fixture()
+	var hold := _stage(reg)
+	var lift := _stage(reg)
+	h.check(hold.state.actor("surface")["cell"] == [6, 3] and hold.state.actor("under")["station"] == "st.crank", "L1: both reach the crossing setup through their own geometry")
+	h.check(Views.under(hold.state, reg)["you"]["lift"] == "available", "L1: lift window opens when the work is dry")
+	var short_hold := _brake(hold, 1)
+	h.check(bool(short_hold["ok"]), "L1: local handbrake works with no surface identifier")
+	h.check(not hold.state.brake().has("reward"), "L1: no reward is attached to the hold")
+	h.check(not _walk(hold, "under", "st.exit"), "L1: hands on the brake cannot board")
+	h.check(not _wheel(hold), "L1: hands on the brake cannot turn a wheel")
+	h.check(hold.state.surface_cell_accessible([7, 3]) and not lift.state.surface_cell_accessible([7, 3]), "L1: the span is walkable only while physically held")
+	_walk(hold, "surface", "9,3")
+	_walk(lift, "surface", "9,3")
+	var short_walk := _walk_done(hold, "surface")
+	h.check(_walk(lift, "under", "st.exit"), "L1: not holding preserves the available lift")
+	var lift_ticks := _walk_done(lift, "under")
+	var long_walk := _walk_done(lift, "surface") + lift_ticks
+	h.check(short_walk == 3 * WALK_TICKS and long_walk > short_walk, "L1: the holder takes the shorter route on the surface")
+	h.check(lift_ticks == WALK_TICKS and Views.under(lift.state, reg)["you"]["lift"] == "arrived", "L1: the lift really carries its rider to the exit")
+	hold.step(LIFT_WINDOW)
+	h.check(not hold.state.surface_cell_accessible([7, 3]), "L1: the span becomes impassable when the hold ends")
+	h.check(Views.under(hold.state, reg)["you"]["lift"] == "missed", "L1: even a short hold latches until the lift leaves")
+	h.check(_walk(hold, "under", "st.exit"), "L1: missing the lift starts a different route, not a lockout")
+	hold.step(lift_ticks)
+	h.check(Views.under(hold.state, reg)["you"]["station"] != "st.exit", "L1: the walk cannot reach the exit in lift time")
+	hold.step(2 * WALK_TICKS)
+	h.check(Views.under(hold.state, reg)["you"]["station"] == "st.first_flight", "L1: the first stair flight is felt as real station progress")
+	hold.step(4 * WALK_TICKS)
+	h.check(Views.under(hold.state, reg)["you"]["station"] == "st.second_flight", "L1: the second stair flight must also be walked")
+	h.check(_walk_done(hold, "under") == 3 * WALK_TICKS, "L1: the last stair leg still takes actual time")
+	h.check(Views.under(hold.state, reg)["you"]["station"] == "st.exit", "L1: the detour eventually reaches the same exit")
+	var s := JSON.stringify(Views.surface(hold.state, reg)).to_lower()
+	var u := JSON.stringify(Views.under(hold.state, reg)).to_lower()
+	h.check(not s.contains("brake") and not s.contains("lift") and not s.contains("pair.secret"), "L1: surface receives neither the sacrifice nor a pair identifier")
+	h.check(not u.contains("gate.") and not u.contains("shaft.") and not u.contains("channel"), "L1: under's lift and stairs reveal no surface routing data")
+
+func _span_closure(h) -> void:
+	var sim := _stage(_fixture())
+	sim.step(LIFT_WINDOW)
+	_brake(sim, WALK_TICKS)
+	_walk(sim, "surface", "7,3")
+	sim.step(WALK_TICKS)
+	h.check(sim.state.actor("surface")["cell"] == [6, 3], "L1: a span closing underfoot returns the walker to solid ground")
+
+func _lanterns(h) -> void:
+	var path := "user://crossing-l1-%d.json" % Time.get_ticks_usec()
+	var town := Town.new(path)
+	town.load_or_seed()
+	town.add_lantern(ROOM, "caller-injected", 1)
+	var reg := _fixture()
+	var sim := _stage(reg, town)
+	var surface := Views.surface(sim.state, reg)
+	h.check(surface["lanterns"].is_empty(), "L1: old noncanonical lantern text is never projected")
+	var denied := _send(sim, "surface", "place_lantern", {"node": "private message"})
+	h.check(not bool(denied["ok"]) and str(denied["reason"]).is_empty(), "L1: arbitrary lantern text is silently refused")
+	_brake(sim)
+	_walk(sim, "surface", "9,3")
+	_walk_done(sim, "surface")
+	_send(sim, "surface", "commit_repair", {"repair": REPAIR})
+	h.check(not bool(_send(sim, "surface", "place_lantern", {"node": LANDING})["ok"]), "L1: the surface cannot finish while the partner is still taking the stairs")
+	sim.step(LIFT_WINDOW)
+	_walk(sim, "under", "st.exit")
+	_walk_done(sim, "under")
+	h.check(bool(_send(sim, "under", "place_lantern", {"node": LANDING})["ok"]), "L1: the pair can hang a canonical lantern at the end")
+	h.check(not bool(_send(sim, "surface", "place_lantern", {"node": LANDING})["ok"]), "L1: the same session cannot add a second lantern")
+	var reopened := Town.new(path)
+	reopened.load_or_seed()
+	var next := _new_sim(reg, reopened)
+	h.check(Views.surface(next.state, reg)["lanterns"] == [{"room": ROOM, "node": LANDING}], "L1: the next pair inherits only the anonymous canonical lantern")
+	h.check(bool(next.state.repair(REPAIR)["inherited"]), "L1: the next pair also inherits the repair")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

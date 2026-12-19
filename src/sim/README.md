@@ -1,0 +1,9 @@
+# World and linkage
+
+A room opts into spatial travel with `crossing.physical: true`. Rooms without that flag retain legacy movement and the Shaft Nine proof. In a physical room a walk takes `walk_ticks_per_cell` per traversed grid cell, and the player must finish walking before dropping. A gate with `walk_open_at` is part of the walking route only at or above that opening. One plumb can be in flight at a time. It selects a clutch when it lands, and a wheel's stored load never follows a new selection.
+
+The lift arrives when the room's repairs are ready or already committed. The under player heads to `under_brake_station`, then walks to `under_lift_exit_station` to board while the lift is there. Holding the local brake (`hold_brake`, with no gate ID) keeps the span passable. The brake cannot be released before the current lift leaves, even for a short hold. After the lift has left, walking to the exit passes through `under_lift_detour_stations` in order, at the same walking pace. Author distinct, connected waypoints at distances that make the difference felt. Keep the deck traversable by a longer route if holding is meant to be a choice. If the supported route loses the span mid-walk, the walker returns to their last solid cell.
+
+No hold-related event goes to the surface. The surface gets the changed walkable topology; the under player sees their own lift and stair progress. Neither branch adds payment, an item, a badge, or a message of thanks. Both positions and committed repairs are required to hang a lantern in a physical room. The sim accepts only the room's `doors.landing_node` (default `landing`) and loads only anonymous, canonical rows from the town.
+
+`crossing_tests.gd` runs under `tools/ci.sh`. Its fixture uses three linked channels and tests each channel, the ride and stair routes, the bridge closing underfoot, view isolation, and the next pair's inherited lantern.
