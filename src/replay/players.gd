@@ -1,11 +1,10 @@
 extends RefCounted
-## Scripted players for the replay harness. A player is a set of tendencies, not a script:
-## the same profile behaves differently depending on what it can see and when its partner acts.
+## Scripted players for the replay harness. A player is a set of tendencies, not a script: the same
+## profile behaves differently depending on what it can see and when its partner acts.
 ##
-## Both agents read ONLY the projection their layer is allowed to see (src/view/projection.gd).
-## A surface agent has no idea a clutch exists; an under agent has no idea a channel exists.
-## That is the point: the measurement has to be about what a player can experience, not about
-## what the harness knows.
+## Both agents read ONLY the projection their layer is allowed to see. A surface agent has no idea a
+## clutch exists; an under agent has no idea a channel exists. Both poll their own walk state
+## (`you.walking`, `you.steps_left`) rather than discovering transit by being rejected.
 
 const SL := preload("res://src/core/defs/schema_loader.gd")
 
@@ -85,14 +84,14 @@ class Nav extends RefCounted:
 		return not path(from, to, grid, blocked).is_empty()
 
 ## --- surface ----------------------------------------------------------------
-## Sees the lanes, drops the keyed plumb, cannot move anything. Works out which channel would
-## open the way by walking the route with the sluices taken out of the wall, then drops the weight
-## there. Waits at the bridge when nothing it can do opens the way, and never learns why it opened.
+## Sees the lanes, drops the keyed plumb, cannot move anything. Works out which channel would open
+## the way by walking the route with the sluices taken out of the wall, then drops the weight there.
 class Surface extends RefCounted:
 	var p: Dictionary
 	var rng: RandomNumberGenerator
 	var next_ok := 0
 	var lantern_done := false
+	var reached_landing := false
 	var gave_up := false
 	var finished := false
 	var channels: Array = []
@@ -101,10 +100,16 @@ class Surface extends RefCounted:
 	var commits := 0
 	var landing_wait := 0
 	var commit_wait := -1
+	var hold_retries := 0
+	var now := 0
+	var landing_node := "landing"
 
-	func _init(profile: Dictionary, r: RandomNumberGenerator) -> void:
+	func _init(profile: Dictionary, r: RandomNumberGenerator, room_doors: Dictionary = {}) -> void:
 		p = profile
 		rng = r
+		# Where the lantern hangs, as a returning player knows the room. The projection gives the
+		# landing cell but not the node's name, so a client cannot name it without being told.
+		landing_node = str(room_doors.get("landing_node", "landing"))
 
 	func ready(tick: int) -> bool:
 		return tick >= next_ok
@@ -114,11 +119,16 @@ class Surface extends RefCounted:
 		var res: Dictionary = loop.submit("surface", intent)
 		if not bool(res.get("ok", false)):
 			rejects += 1
+		if str(intent.get("verb", "")) == "walk":
+			next_ok = maxi(next_ok, now + int(p.get("walk_wait_ticks", 2)))
 		return res
 
 	func act(loop, tick: int) -> void:
+		now = tick
 		next_ok = tick + int(p.get("act_every_ticks", 4))
 		var v: Dictionary = loop.view("surface")
+		if bool(v.get("you", {}).get("walking", false)):
+			return
 		var me: Array = v.get("you", {}).get("cell", [0, 0])
 		var pending: Array = []
 		var avail: Array = []
@@ -151,10 +161,9 @@ class Surface extends RefCounted:
 		var landing: Array = v.get("doors", {}).get("landing", [])
 		if landing.size() != 2:
 			return -1
-		var gates: Array = v.get("gates", [])
 		var gate_channel := {}
 		var gate_open := {}
-		for g in gates:
+		for g in v.get("gates", []):
 			var gd: Dictionary = g
 			var c: Array = gd.get("cell", [])
 			if c.size() != 2:
@@ -175,8 +184,8 @@ class Surface extends RefCounted:
 				return int(gate_channel[key])
 		return -1
 
-	func _work_a_shaft(loop, v: Dictionary, me: Array, hint: int) -> bool:
-		var shaft := _pick_shaft(v, me, hint)
+	func _work_a_shaft(loop, v: Dictionary, me: Array, hint: int, force_new: bool = false) -> bool:
+		var shaft := _pick_shaft(v, me, hint, force_new)
 		if shaft.is_empty():
 			return false
 		var cell: Array = shaft.get("cell", [])
@@ -201,27 +210,39 @@ class Surface extends RefCounted:
 			finished = true
 			return
 		if int(me[0]) == int(landing[0]) and int(me[1]) == int(landing[1]):
-			var res := _submit(loop, {"verb": "place_lantern", "node": "landing"})
+			reached_landing = true
+			var res := _submit(loop, {"verb": "place_lantern", "node": landing_node})
 			if bool(res.get("ok", false)):
 				lantern_done = true
-			finished = true
+				finished = true
+				return
+			# The landing refused it. A room is held, not merely fixed, and it can take more channels
+			# than this pair has opened; a lantern can also already hang here. Go and open another
+			# sluice, then come back.
+			# The landing can refuse for two different reasons: the room is not held yet (more
+			# channels), or the other side has not opened it from underneath. This player cannot tell
+			# which, so it waits and keeps trying, and only gives up on the same clock as any wait.
+			hold_retries += 1
+			landing_wait += int(p.get("act_every_ticks", 4))
+			if hold_retries >= int(p.get("hold_retries", 40)) or landing_wait >= int(p.get("give_up_ticks", 600)):
+				finished = true
+				return
+			_work_a_shaft(loop, v, me, -1, true)
 			return
-		var blocked: Array = v.get("blocked", [])
-		var route := Nav.path(me, landing, v.get("grid", [0, 0]), blocked)
+		var route := Nav.path(me, landing, v.get("grid", [0, 0]), v.get("blocked", []))
 		if not route.is_empty():
 			_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(route[0][0]), int(route[0][1])]})
 			return
 		# The way is shut. If a sluice can open it, work the sluice. Otherwise wait: this player
 		# cannot open the bridge and cannot see who is holding it.
-		var ch := _wanted_channel(v, me)
-		if _work_a_shaft(loop, v, me, ch):
+		if _work_a_shaft(loop, v, me, _wanted_channel(v, me)):
 			return
 		landing_wait += int(p.get("act_every_ticks", 4))
 		if landing_wait >= int(p.get("give_up_ticks", 400)):
 			gave_up = true
 			finished = true
 
-	func _pick_shaft(v: Dictionary, me: Array, hint: int) -> Dictionary:
+	func _pick_shaft(v: Dictionary, me: Array, hint: int, force_new: bool = false) -> Dictionary:
 		var shafts: Array = v.get("shafts", [])
 		var open_by_channel := {}
 		for g in v.get("gates", []):
@@ -229,22 +250,40 @@ class Surface extends RefCounted:
 		var on_route: Array = []
 		var fresh: Array = []
 		var any: Array = []
+		var untouched: Array = []
 		for s in shafts:
 			var sd: Dictionary = s
 			if bool(sd.get("loaded", false)):
 				continue
 			var ch_open := float(open_by_channel.get(int(sd.get("channel", -1)), 0.0))
-			var already_selected := bool(sd.get("landed", false)) and ch_open > 0.02
-			if already_selected:
+			if ch_open <= 0.02:
+				untouched.append(sd)
+			if force_new:
+				continue
+			if bool(sd.get("landed", false)) and ch_open > 0.02:
 				continue
 			any.append(sd)
 			if hint >= 0 and int(sd.get("channel", -1)) == hint:
 				on_route.append(sd)
 			if ch_open < 0.99:
 				fresh.append(sd)
+		if force_new:
+			# The room refused the lantern: it wants a channel this pair has never opened. Drop on a
+			# sluice whose gate is still shut, even if a plumb already sits in that shaft.
+			if untouched.is_empty():
+				return {}
+			return untouched[rng.randi() % untouched.size()]
 		var cands: Array = on_route if not on_route.is_empty() else (fresh if not fresh.is_empty() else any)
 		if cands.is_empty():
 			return {}
+		# Continue a sluice that is already moving rather than switching channels: switching pulls
+		# the catch out from under the other player, who is walking to it.
+		var started: Array = []
+		for s0 in cands:
+			if float(open_by_channel.get(int((s0 as Dictionary).get("channel", -1)), 0.0)) > 0.02:
+				started.append(s0)
+		if not started.is_empty() and hint < 0:
+			cands = started
 		var mode := str(p.get("shaft_choice", "nearest"))
 		if mode == "random":
 			return cands[rng.randi() % cands.size()]
@@ -261,26 +300,37 @@ class Surface extends RefCounted:
 		return best
 
 ## --- under ------------------------------------------------------------------
-## Feels which coupling caught, turns the wheel at that station, and can hold the bridge brake
-## while blind to the street. Never learns which channel it is working.
+## Feels which coupling caught, turns the wheel at that station, and can hold the bridge brake while
+## blind to the street. Never learns which channel it is working.
 class Under extends RefCounted:
 	var p: Dictionary
 	var rng: RandomNumberGenerator
 	var clutch_by_station: Dictionary = {}
+	var brake_station := ""
+	var exit_station := ""
 	var next_ok := 0
+	var now := 0
 	var actions := 0
 	var rejects := 0
 	var turns_done := 0
 	var brake_holds := 0
-	var stations_worked: Array = []
 	var brake_ready := 0
+	var stations_worked: Array = []
 	var gripped := {}
 	var last_station := ""
+	var committed_station := ""
+	var committed_until := 0
+	var patrol_until := 0
+	var arrived_reveal := false
 
-	func _init(profile: Dictionary, r: RandomNumberGenerator, clutches: Dictionary) -> void:
+	func _init(profile: Dictionary, r: RandomNumberGenerator, clutches: Dictionary, crossing: Dictionary = {}) -> void:
 		p = profile
 		rng = r
 		clutch_by_station = clutches
+		# The room as a returning player knows it: where the brake is held and where the way up
+		# starts. The room is persistent content a player learns; nothing here is the other side's state.
+		brake_station = str(crossing.get("under_brake_station", ""))
+		exit_station = str(crossing.get("under_lift_exit_station", ""))
 
 	func ready(tick: int) -> bool:
 		return tick >= next_ok
@@ -290,14 +340,49 @@ class Under extends RefCounted:
 		var res: Dictionary = loop.submit("under", intent)
 		if not bool(res.get("ok", false)):
 			rejects += 1
+		if str(intent.get("verb", "")) == "walk":
+			next_ok = maxi(next_ok, now + int(p.get("walk_wait_ticks", 2)))
 		return res
 
+	## The way up, once the work is done: walk to where the brake is held, hold it so the other side
+	## can cross, then take the lift (or the stairs) and open the landing from underneath.
+	func _try_ascent(loop, tick: int, v: Dictionary, me: String) -> bool:
+		if exit_station == "" or brake_station == "":
+			return false
+		if arrived_reveal:
+			return true
+		var lift := str(v.get("you", {}).get("lift", "waiting"))
+		var done := true
+		for r in v.get("repairs", []):
+			if not bool((r as Dictionary).get("committed", false)):
+				done = false
+		if not done and lift == "waiting":
+			return false
+		if me != brake_station:
+			_submit(loop, {"verb": "walk", "to": brake_station})
+			return true
+		if lift == "waiting":
+			if not bool(v.get("brake", {}).get("held", false)):
+				_submit(loop, {"verb": "hold_brake", "ticks": int(p.get("brake_ticks", 30))})
+				if brake_holds < int(p.get("max_brake_holds", 3)):
+					brake_holds += 1
+			return true
+		if lift == "available" or lift == "missed":
+			_submit(loop, {"verb": "walk", "to": exit_station})
+			return true
+		if lift == "arrived":
+			arrived_reveal = true
+		return true
+
 	func act(loop, tick: int) -> void:
+		now = tick
 		next_ok = tick + int(p.get("act_every_ticks", 4))
 		var v: Dictionary = loop.view("under")
+		if bool(v.get("you", {}).get("walking", false)):
+			return
 		var me := str(v.get("you", {}).get("station", ""))
-		var sts: Array = v.get("stations", [])
-		# The brake: held blind, on a guess about when the other side is at the bridge.
+		if _try_ascent(loop, tick, v, me):
+			return
 		var has_work := turns_done >= 1 or float(v.get("pressure", 1.0)) <= 0.6
 		if brake_holds < int(p.get("max_brake_holds", 3)) and tick >= brake_ready and has_work and rng.randf() <= float(p.get("helpfulness", 0.0)):
 			if float(v.get("pressure", 1.0)) <= float(p.get("brake_trigger", 0.3)):
@@ -307,7 +392,7 @@ class Under extends RefCounted:
 					brake_holds += 1
 					return
 		var caught: Array = []
-		for s in sts:
+		for s in v.get("stations", []):
 			if bool((s as Dictionary).get("caught", false)):
 				caught.append(s)
 		if not caught.is_empty():
@@ -315,6 +400,13 @@ class Under extends RefCounted:
 			if str(p.get("station_choice", "first")) == "random":
 				target = caught[rng.randi() % caught.size()]
 			var sid := str(target.get("id", ""))
+			# Once this player is walking to a bay it keeps walking: a catch that moves while you are
+			# halfway there is not a reason to turn around, it is a reason to arrive.
+			if committed_station != "" and tick < committed_until and me != committed_station:
+				sid = committed_station
+			else:
+				committed_station = sid
+				committed_until = tick + int(p.get("commit_walk_ticks", 40))
 			if me != sid:
 				_submit(loop, {"verb": "walk", "to": sid})
 				return
@@ -330,9 +422,14 @@ class Under extends RefCounted:
 			if bool(res2.get("ok", false)):
 				turns_done += 1
 			return
-		# nothing caught: patrol the bays, feel for a coupling under load
+		var sts: Array = v.get("stations", [])
 		if sts.is_empty():
 			return
+		# Nothing caught: stand still and feel for a while. A player who walks between bays every
+		# few ticks never feels anything, because the catch moves while they are in transit.
+		if tick < patrol_until:
+			return
+		patrol_until = tick + int(p.get("patrol_wait_ticks", 90))
 		var pick: Dictionary = sts[0]
 		if rng.randf() <= float(p.get("wander_chance", 0.0)):
 			pick = sts[rng.randi() % sts.size()]

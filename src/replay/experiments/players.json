@@ -7,18 +7,19 @@
       "act_every_ticks": 8,
       "turns": 2,
       "brake_trigger": 0.5,
-      "brake_ticks": 40,
+      "brake_ticks": 20,
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 12,
-      "give_up_ticks": 600,
+      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.1,
       "grip_first": true,
       "notes": "Slow hands, checks everything, holds the brake early and long. The partner who makes the crossing happen.",
       "max_brake_holds": 3,
-      "brake_cooldown_ticks": 70
+      "brake_cooldown_ticks": 70,
+      "hold_retries": 60
     },
     {
       "id": "fast",
@@ -37,7 +38,8 @@
       "grip_first": false,
       "notes": "Six turns a press, commits the instant a repair reads dry, holds the brake late and briefly.",
       "max_brake_holds": 3,
-      "brake_cooldown_ticks": 90
+      "brake_cooldown_ticks": 90,
+      "hold_retries": 60
     },
     {
       "id": "helper",
@@ -45,18 +47,19 @@
       "act_every_ticks": 4,
       "turns": 3,
       "brake_trigger": 0.6,
-      "brake_ticks": 40,
+      "brake_ticks": 20,
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 600,
+      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.0,
       "grip_first": true,
       "notes": "Competent and generous: the brake goes on early and stays on long enough for the other side to cross.",
       "max_brake_holds": 4,
-      "brake_cooldown_ticks": 60
+      "brake_cooldown_ticks": 60,
+      "hold_retries": 60
     },
     {
       "id": "never_helps",
@@ -75,7 +78,8 @@
       "grip_first": true,
       "notes": "Does the work and never touches the brake. The partner who leaves you on the wrong side.",
       "max_brake_holds": 0,
-      "brake_cooldown_ticks": 9999
+      "brake_cooldown_ticks": 9999,
+      "hold_retries": 60
     },
     {
       "id": "wanderer",
@@ -83,18 +87,19 @@
       "act_every_ticks": 5,
       "turns": 3,
       "brake_trigger": 0.35,
-      "brake_ticks": 30,
+      "brake_ticks": 20,
       "helpfulness": 0.5,
       "commit_probability": 0.8,
       "commit_delay_ticks": 6,
-      "give_up_ticks": 520,
+      "give_up_ticks": 420,
       "shaft_choice": "random",
       "station_choice": "random",
       "wander_chance": 0.5,
       "grip_first": true,
       "notes": "Takes the long way. Drops whichever weight it happens to be near; holds the brake when it feels like it.",
       "max_brake_holds": 2,
-      "brake_cooldown_ticks": 110
+      "brake_cooldown_ticks": 110,
+      "hold_retries": 60
     },
     {
       "id": "clumsy",
@@ -113,7 +118,8 @@
       "grip_first": true,
       "notes": "One turn at a time and a brake that is let go before anyone can use it.",
       "max_brake_holds": 2,
-      "brake_cooldown_ticks": 120
+      "brake_cooldown_ticks": 120,
+      "hold_retries": 60
     }
   ]
 }

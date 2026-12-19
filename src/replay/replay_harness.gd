@@ -123,8 +123,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	rs.seed = seed * 7919 + 11
 	var ru := RandomNumberGenerator.new()
 	ru.seed = seed * 7919 + 29
-	var surface := Players.Surface.new(surface_profile, rs)
-	var under := Players.Under.new(under_profile, ru, clutches)
+	var surface := Players.Surface.new(surface_profile, rs, (reg.get_def(room).get("doors", {}) as Dictionary))
+	var under := Players.Under.new(under_profile, ru, clutches, (reg.get_def(room).get("crossing", {}) as Dictionary))
 
 	var max_ticks := int(opts.get("max_ticks", 900))
 	var stall_ticks := int(opts.get("stall_ticks", 240))
@@ -134,6 +134,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var reason := "timeout"
 	var all_repairs: Array = reg.for_room("repair", room)
 	var grace := -1
+	var ascent_seen := false
 	while tick < max_ticks:
 		loop.tick(1)
 		tick += 1
@@ -146,6 +147,22 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 			grace += 1
 			if grace > 45:
 				break
+		if bool(opts.get("debug", false)) and tick % 100 == 0:
+			var uv: Dictionary = loop.view("under")
+			var sv: Dictionary = loop.view("surface")
+			var ncaught := 0
+			for st in uv["stations"]:
+				if bool((st as Dictionary)["caught"]):
+					ncaught += 1
+			var ncom := 0
+			for r in uv["repairs"]:
+				if bool((r as Dictionary)["committed"]):
+					ncom += 1
+			print("T%d under=%s lift=%s walking=%s caught=%d done=%d | surface=%s walking=%s water=%.2f" % [
+				tick, str(uv["you"]["station"]), str(uv["you"]["lift"]), str(uv["you"]["walking"]),
+				ncaught, ncom, str(sv["you"]["cell"]), str(sv["you"]["walking"]), float(sv["water"])])
+		if st_at_reveal(loop):
+			ascent_seen = true
 		if grace < 0 and tick % 8 == 0:
 			var sig := _progress(loop.sim.state, room)
 			if sig != last_sig:
@@ -179,7 +196,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"stations": under.stations_worked.duplicate(),
 		"brake_holds": under.brake_holds,
 		"turns": under.turns_done,
-		"crossed": surface.lantern_done,
+		"crossed": surface.reached_landing,
+		"ascent": ascent_seen,
 		"lantern": surface.lantern_done,
 		"gave_up": surface.gave_up,
 		"lift_missed": bool(st.data["actors"]["under"].get("lift_missed", false)),
@@ -188,6 +206,18 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"rejects": surface.rejects + under.rejects,
 		"tide": tide
 	}
+
+func st_at_reveal(loop) -> bool:
+	return bool(loop.sim.state.at_reveal_landing())
+
+func _last_reason(state, verb: String) -> String:
+	var out := ""
+	var n := 0
+	for r in (state.data["rejected"] as Array):
+		if str((r as Dictionary).get("verb", "")) == verb:
+			n += 1
+			out = str((r as Dictionary).get("reason", ""))
+	return "%d x %s" % [n, out]
 
 func _progress(state, room: String) -> String:
 	var committed := 0
