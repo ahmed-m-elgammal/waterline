@@ -197,7 +197,10 @@ func _explicit_brake_release(h) -> void:
 	h.check(_walk(sim, "under", "st.exit") and sim.state.tick() == at, "L1: after letting go the holder can board immediately with no time charge")
 	var rows := sim.state.acts().filter(func(a): return a.has("hold"))
 	var ledger: Dictionary = rows[0]["hold"] if rows.size() == 1 else {}
-	h.check(ledger == {"asked_until": at + 240, "release": at + 240, "ended_at": at}, "L1: early release stamps an end without shortening the recorded commitment", str(ledger))
+	# Compare the numbers this rule is about, not the whole dictionary: the ending's record adds
+	# committed_until alongside them, and an exact-dict assertion would fail on a new field for no
+	# reason while the rule it names still holds.
+	h.check(int(ledger.get("asked_until", -1)) == at + 240 and int(ledger.get("release", -1)) == at + 240 and int(ledger.get("ended_at", -1)) == at, "L1: early release stamps an end without shortening the recorded commitment", str(ledger))
 
 func _carried_brake_ledger(h) -> void:
 	var reg := _fixture()
@@ -213,9 +216,9 @@ func _carried_brake_ledger(h) -> void:
 			sim.step(promised - at)
 		var rows := sim.state.acts().filter(func(a): return a.has("hold"))
 		var ledger: Dictionary = rows[0]["hold"] if rows.size() == 1 else {}
-		var expected := {"asked_until": at + 1, "release": promised, "ended_at": at + 2 if breaks_promise else promised}
+		var want_end := at + 2 if breaks_promise else promised
 		var label := "L1: breaking a carried hold keeps the original promise in the record" if breaks_promise else "L1: a carried hold that runs its course ends on the promised tick"
-		h.check(promised > at + 2 and ledger == expected, label, str(ledger))
+		h.check(promised > at + 2 and int(ledger.get("asked_until", -1)) == at + 1 and int(ledger.get("release", -1)) == promised and int(ledger.get("ended_at", -1)) == want_end, label, str(ledger))
 
 ## Staging waits for conditions, never for counts. A count asserts the clock; a condition asserts the
 ## design, and holds at any tick rate.
