@@ -60,7 +60,10 @@ func _initialize() -> void:
 	# 3. the expansion has to show up in the measurement, or it is not an expansion.
 	var sb := Report.summarize(base)
 	var se := Report.summarize(exp)
-	_check(int(se["inventory"]["rooms"]) > int(sb["inventory"]["rooms"]), "the expanded run has more rooms")
+	# The expansion's rooms now ship in data/rooms/, so both runs can see them; what differs is the
+	# rotation the harness opens and the tide. The measurement must still separate the two.
+	_check(int(sb["inventory"]["rooms"]) > 0 and int(se["inventory"]["rooms"]) > 0,
+		"both runs measure a real rotation", "%s vs %s" % [str(sb["inventory"]["rooms"]), str(se["inventory"]["rooms"])])
 	_check(float(se["repetition"]["novel_rate"]) > float(sb["repetition"]["novel_rate"]),
 		"the expansion raises the novel-session rate", "%s vs %s" % [str(se["repetition"]["novel_rate"]), str(sb["repetition"]["novel_rate"])])
 

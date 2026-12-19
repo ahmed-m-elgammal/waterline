@@ -48,8 +48,11 @@
         "room.bindery",
         "room.lantern_stair",
         "room.low_market",
+        "room.pump_hall",
         "room.shaft_nine",
-        "room.slackwater_weir"
+        "room.slackwater_weir",
+        "room.tide_weir",
+        "room.weir_walk"
       ]
     }
   ]

@@ -4,6 +4,9 @@ extends RefCounted
 
 const Report := preload("res://src/replay/replay_report.gd")
 
+## Declared so a lane file that stops running cannot pass quietly.
+const CHECKS := 13
+
 func run(h) -> void:
 	_t_features_separate_sessions(h)
 	_t_repetition_counts_repeats(h)
