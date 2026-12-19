@@ -24,7 +24,7 @@ const ClockRules := preload("res://src/core/clock_rules.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 245
+const EXPECTED_CHECKS := 249
 
 var passed := 0
 var failed := 0
@@ -50,6 +50,7 @@ func _initialize() -> void:
 	_t_determinism()
 	_t_new_channel_is_data_only()
 	_t_no_tool_can_finish_a_room()
+	_t_live_only_is_a_performance_mode()
 	_t_catch_belongs_to_the_bay()
 	_t_a_body_is_a_position()
 	_t_seconds_are_seconds()
@@ -973,6 +974,22 @@ func _run_lane_tests() -> void:
 ## longer. This is the bug that put a three-second queue wait at ten seconds when tick_hz moved.
 ## A catch belongs to the bay, not to the player: the surface cannot undo it by trying again, and a
 ## grip that times out does not quietly re-arm because its channel happens to still be selected.
+## live_only is a performance mode: it drops what accumulates and nothing else. It may never be used
+## to hide something, and the test that matters is that the firewall does not depend on it.
+func _t_live_only_is_a_performance_mode() -> void:
+	print("[live_only drops what accumulates, not what is secret]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.state.push_event("test.note", "something happened", ["surface"])
+	sim.state.data["lanterns"].append({"room": "room.shaft_nine", "node": "landing.east"})
+	var full := Views.surface(sim.state, reg)
+	var live := Views.surface(sim.state, reg, true)
+	check(not (full["events"] as Array).is_empty(), "the full projection carries the run's events")
+	check((live["events"] as Array).is_empty(), "live mode carries no event log")
+	check((live["lanterns"] as Array).size() <= 1, "live mode carries at most the one current marker")
+	var under_live := Views.under(sim.state, reg, true)
+	check((under_live["events"] as Array).is_empty(), "live mode drops the under side's events too")
+
 func _t_catch_belongs_to_the_bay() -> void:
 	print("[a catch belongs to the bay]")
 	var reg := _reg()
