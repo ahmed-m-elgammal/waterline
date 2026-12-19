@@ -99,24 +99,18 @@ func _draw() -> void:
 		draw_rect(item["rect"], item["color"], true)
 
 	var bottom := origin.y + float(int(surface_view.get("grid", [0, 8])[1])) * CELL + 26.0
-	var gate_bits: Array = []
-	for g in surface_view.get("gates", []):
-		gate_bits.append("ch%d %.2f" % [int(g.get("channel", 0)), float(g.get("open", 0.0))])
-	# The cage is a thing in the building, so the surface reads it: coming, at the stop, rising, leaving
-	# empty, went up empty. It carries no heldness and no choice, and an empty cage leaving is the
-	# sacrifice the surface is meant to notice.
-	draw_string(font, Vector2(MARGIN, bottom), "water %.2f   gates: %s   repair %s   cage %s" % [
-		float(surface_view.get("water", 0.0)),
-		"  ".join(gate_bits),
-		"committed" if _repair_committed(surface_view) else "pending",
-		str(surface_view.get("cage", "still"))
-	], HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
-	draw_string(font, Vector2(under_origin.x, bottom), "pressure %.2f   brake %s   lift %s   clutches %d taut" % [
-		float(under_view.get("pressure", 0.0)),
-		"held" if bool(under_view.get("brake", {}).get("held", false)) else "free",
-		str(under_view.get("you", {}).get("cage", "still")),
-		_count_taut(under_view)
-	], HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
+	# The bottom line is built in Layout so a headless test can read exactly what is on the screen. The
+	# cage is a thing in the building, so the surface reads it: coming, at the stop, rising, leaving empty,
+	# went up empty. It carries no heldness and no choice, and an empty cage leaving is the sacrifice the
+	# surface is meant to notice.
+	# Two lines each and a fixed pitch, so the surface's readout cannot run into the under panel's: it did,
+	# on the first pass, and the numbers that matter were drawn on top of each other.
+	var s_lines: Array = Layout.readout(surface_view)
+	var u_lines: Array = Layout.readout(under_view)
+	for i in s_lines.size():
+		draw_string(font, Vector2(MARGIN, bottom + float(i) * 19.0), str(s_lines[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
+	for i in u_lines.size():
+		draw_string(font, Vector2(under_origin.x, bottom + float(i) * 19.0), str(u_lines[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
 
 	# Labels: the surface may read channels, the under layer may only read feel.
 	for s in surface_view.get("shafts", []):
@@ -129,15 +123,3 @@ func _draw() -> void:
 		var stc: Array = st.get("cell", [0, 0])
 		draw_string(font, under_origin + Vector2(float(stc[0]) * CELL - CELL * 0.2, float(stc[1]) * CELL + CELL * 1.15), str(st.get("feel", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
 
-func _repair_committed(view: Dictionary) -> bool:
-	for r in view.get("repairs", []):
-		if bool(r.get("committed", false)):
-			return true
-	return false
-
-func _count_taut(view: Dictionary) -> int:
-	var n := 0
-	for st in view.get("stations", []):
-		if bool(st.get("caught", false)):
-			n += 1
-	return n

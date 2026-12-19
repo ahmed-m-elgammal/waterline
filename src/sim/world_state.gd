@@ -336,6 +336,11 @@ func brake() -> Dictionary:
 func set_brake(values: Dictionary) -> void:
 	var was_held := bool(data["brake"].get("held", false))
 	data["brake"].merge(values, true)
+	if not was_held and bool(data["brake"].get("held", false)):
+		# When THIS hold began. A crossing recorded before this tick belongs to an earlier hold, and a
+		# screen that reads it as this one's would tell the under player to let go of a brake that has
+		# not carried anybody yet.
+		data["brake"]["since"] = tick()
 	if was_held and not bool(data["brake"].get("held", false)):
 		# The tick the brake actually let go, whatever let it go: the schedule, a hand, or the room
 		# ending. Every release path goes through here, so a hold's real end is recorded once and in one

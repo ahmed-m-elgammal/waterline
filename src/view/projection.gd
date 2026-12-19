@@ -254,9 +254,15 @@ static func _span_state(state, room_def: Dictionary) -> String:
 		return "no span"
 	if _on_the_span(state, cells):
 		return "weighted"
-	if int(state.span_cleared_tick()) >= 0:
+	var brake: Dictionary = state.brake()
+	var cleared_at := int(state.span_cleared_tick())
+	# Cleared belongs to the hold that produced it. A crossing stamped before this hold began is an
+	# earlier crossing, and reading it as this one's would tell the under player to let go of a brake
+	# that has not carried anybody yet: in the greybox, at tick 152, the field said "cleared" while the
+	# surface was walking out to a span the brake was holding for the first time.
+	if cleared_at >= 0 and (not bool(brake.get("held", false)) or cleared_at > int(brake.get("since", -1))):
 		return "cleared"
-	if bool(state.brake().get("held", false)):
+	if bool(brake.get("held", false)):
 		return "open"
 	return "shut"
 
