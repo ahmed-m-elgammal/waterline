@@ -319,14 +319,15 @@ func note_act(act: Dictionary) -> void:
 		data["acts_dropped"] = int(data["acts_dropped"]) + 1
 	acts.append(act)
 
+## Stamp the observed end without rewriting what the player had asked or what the brake had promised.
 func note_brake_release(at: int) -> void:
 	var record: Array = data["acts"]
 	for i in range(record.size() - 1, -1, -1):
 		var act: Dictionary = record[i]
 		if act.has("hold"):
 			var hold: Dictionary = act["hold"]
-			if int(hold["release"]) > at:
-				hold["release"] = at
+			if not hold.has("ended_at"):
+				hold["ended_at"] = at
 			return
 
 func acts() -> Array:
