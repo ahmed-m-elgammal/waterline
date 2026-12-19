@@ -43,7 +43,11 @@
       "auto_commit_repairs": false,
       "walk": {
         "ticks_per_cell": 4
-      }
+      },
+      "room_rotation": [
+        "room.shaft_nine",
+        "room.low_market"
+      ]
     }
   ]
 }

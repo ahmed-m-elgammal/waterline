@@ -640,6 +640,12 @@
               "min": 1
             }
           }
+        },
+        "room_rotation": {
+          "kind": "id_list",
+          "of": "room",
+          "required": true,
+          "doc": "Every room a pair may be sent to. A room not listed here is unreachable, and the validator refuses it."
         }
       }
     },

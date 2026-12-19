@@ -47,6 +47,19 @@ static func _surface_blocked(state, layer: Dictionary) -> Array:
 			seen[str(cell)] = true
 	return out
 
+## The nook is the one thing both players can see the same way, so it travels in the shared part of
+## both screens. The key is 'nook' and not 'landing_improvement': the landing is a surface door, the
+## lint refuses that word on the under side, and rightly so. The state accessor keeps its name. It carries the kind and nothing else: no attribution, no history, no
+## timestamp, no "someone did this for you". The whole of what anyone knows is that this place is
+## more sheltered or quieter than it was. A lane that wants to tell a player that a stranger did it
+## has ended the game's premise; that ban lives on this line, next to the field.
+## An improvement the room already carries is the normal inherited case, not a disabled state: it
+## reads as a place someone already fixed.
+static func _landing_improvement(state) -> String:
+	if not state.has_method("landing_improvement"):
+		return ""
+	return str(state.landing_improvement())
+
 static func surface(state, reg) -> Dictionary:
 	var room := str(state.data["room"])
 	var room_def: Dictionary = reg.get_def(room)
@@ -66,6 +79,7 @@ static func surface(state, reg) -> Dictionary:
 		"shafts": [],
 		"repairs": [],
 		"lanterns": _canonical_lanterns(state, room_def),
+		"nook": _landing_improvement(state),
 		"events": state.events_for("surface"),
 		"shop": Economy.shop(state, reg, "surface"),
 		"reading": Economy.reading(state, "surface"),
@@ -114,6 +128,7 @@ static func under(state, reg) -> Dictionary:
 		"pressure": state.water(room),
 		"you": {"station": str(under_actor.get("station", "")), "lift": str(under_actor.get("lift", "waiting")), "lift_missed": bool(under_actor.get("lift_missed", false))},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
+		"nook": _landing_improvement(state),
 		"stations": [],
 		"repairs": [],
 		"events": state.events_for("under"),

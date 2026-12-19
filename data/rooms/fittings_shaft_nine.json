@@ -140,7 +140,7 @@
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "One-time graybox checkpoint fixture issue. No profile currency, unlocks, or gameplay power.",
+      "doc": "A repair may pay the pair and the town. It may never pay the profile and may never grant a tool or an unlock: nothing follows the player, so a repair never becomes a transaction for them.",
       "surface_cell": [
         10,
         1

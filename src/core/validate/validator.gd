@@ -235,6 +235,14 @@ func _check_semantics() -> void:
 	for role in defaults:
 		if defaults[role] != 1:
 			_add("error", "utility_defaults", "data/tools", "Expected exactly one default tool for %s" % role)
+	# Nothing in data selected a room, so a fourth room validated and no pair was ever sent to it.
+	var rotation: Array = []
+	for rule in reg.of_type("session_rule"):
+		rotation = rule.get("room_rotation", [])
+	for room in reg.of_type("room"):
+		if not rotation.has(str(room.get("id", ""))):
+			_add("error", "room_unreachable", "room/%s" % str(room.get("id", "")), "not in session_rule.room_rotation, so no pair can be sent here")
+
 	# Every room's machinery must resolve inside the room, and every channel must be complete.
 	for room in reg.of_type("room"):
 		_check_room(room)
@@ -319,6 +327,32 @@ func _check_semantics() -> void:
 	# the other player is doing. Same rule as event text, applied to the shop and the meta tree.
 	for issue in Lint.check_shared_copy(reg):
 		_add("error", str(issue["code"]), str(issue["path"]), str(issue["message"]))
+
+	# A repair that pays must be a real repair: it carries repair.commit for itself and is permanent.
+	# Only a repair may grant a role-private currency, because a tool must never mint money.
+	for rep in reg.of_type("repair"):
+		var pays := false
+		var commits_self := false
+		for e in rep.get("grants", []):
+			var op := str((e as Dictionary).get("op", ""))
+			if op.begins_with("wallet."):
+				pays = true
+			if op == "repair.commit" and str((e as Dictionary).get("repair", "")) == str(rep.get("id", "")):
+				commits_self = true
+		if pays and not commits_self:
+			_add("error", "repair_pays_without_commit", "repair/%s" % str(rep.get("id", "")), "a repair that pays must carry repair.commit for itself")
+		if pays and not bool(rep.get("permanent", false)):
+			_add("error", "repair_pays_without_permanence", "repair/%s" % str(rep.get("id", "")), "a repair that pays must be permanent")
+	for d in reg.defs.keys():
+		var dfn: Dictionary = reg.defs[d]
+		if str(dfn.get("type", "")) == "repair" or typeof(dfn.get("effects", null)) != TYPE_ARRAY:
+			continue
+		for e in dfn["effects"]:
+			var op2 := str((e as Dictionary).get("op", ""))
+			if op2 == "wallet.grant":
+				var cur: Dictionary = reg.get_def(str((e as Dictionary).get("currency", "")))
+				if bool(cur.get("role_private", false)):
+					_add("error", "tool_mints_role_currency", "%s/%s" % [str(dfn.get("type", "")), str(d)], "only a repair may grant a role-private currency")
 
 	# A repair may pay the pair and the town, never a profile: personal progression is not for sale
 	# from a commit. It may not hand over a tool or an unlock either; those are bought.
@@ -415,7 +449,14 @@ func _check_room(room: Dictionary) -> void:
 		drive_stations.append(str(d.get("under_station", "")))
 	for c in reg.for_room("clutch", rid):
 		if not drive_stations.has(str(c.get("under_station", ""))):
-			_add("warning", "station_no_drive", "room/%s" % rid, "station '%s' has a clutch but no drive wheel" % str(c.get("under_station", "")))
+			_add("error", "station_no_drive", "room/%s" % rid, "station '%s' has a clutch but no drive wheel, so the catch can never be turned" % str(c.get("under_station", "")))
+
+	# Blocked cells are geometry too: a typo far outside the grid must not validate.
+	for layer_name in ["surface", "under"]:
+		var layer_def: Dictionary = room.get("layers", {}).get(layer_name, {})
+		var layer_grid: Array = layer_def.get("grid", [0, 0])
+		for blocked in layer_def.get("blocked", []):
+			_check_cell_inside(blocked, layer_grid, "room/%s %s blocked" % [rid, layer_name])
 
 	# Fixtures are pure data, but they still need room: inside the grid, off blocked cells, and clear
 	# of everything that moves on their layer.

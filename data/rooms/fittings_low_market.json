@@ -68,7 +68,7 @@
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "Commits the fix and nothing else. No currency, no signal, no unlock: the town's memory is the progression."
+      "doc": "A repair may pay the pair and the town. It may never pay the profile and may never grant a tool or an unlock: nothing follows the player, so a repair never becomes a transaction for them."
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "schema": "waterline.schema/1",
   "version": 1,
-  "doc": "Known-leaky shapes for each projection, and the allowlist of keys each side may carry. The lint reads this file, so a new leak is a data change. A key not in allowed_keys fails the build: a lane that invents a seventh read surface gets a failing test, not a review comment. A doors map is a surface-side convenience and may only contain doors a surface player could find. shop is ids and affordability only, never a wallet number; reading is the player's own private observation. Money is the town's or the pair's, never the player's account: no wallet-shaped key belongs on a screen.",
+  "doc": "Known-leaky shapes for each projection, and the allowlist of keys each side may carry. The lint reads this file, so a new leak is a data change. A key not in allowed_keys fails the build: a lane that invents a seventh read surface gets a failing test, not a review comment. A doors map is a surface-side convenience and may only contain doors a surface player could find. shop is ids and affordability only, never a wallet number; reading is the player's own private observation. Money is the town's or the pair's, never the player's account: no wallet-shaped key belongs on a screen. nook is the nook's kind (the state accessor is landing_improvement; the key is 'nook' because 'landing' is a surface door the under side may not name) and nothing else, and it is the only field both roles share verbatim: an improvement the room already carries is the normal inherited case, never a disabled state.",
   "allowed_keys": {
     "surface": [
       "layer",
@@ -49,7 +49,8 @@
       "reading",
       "value",
       "pinned",
-      "remaining_ticks"
+      "remaining_ticks",
+      "nook"
     ],
     "under": [
       "layer",
@@ -92,7 +93,8 @@
       "reading",
       "value",
       "pinned",
-      "remaining_ticks"
+      "remaining_ticks",
+      "nook"
     ]
   },
   "forbidden_keys": {
