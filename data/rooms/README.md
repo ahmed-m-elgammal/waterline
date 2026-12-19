@@ -30,12 +30,49 @@ registration — the game reads every `room` def in `data/`.
 - a room that pays out twice: one room pays once, and the paying repair must carry its own
   `repair.commit` and be `permanent`, so the town's record stops a second payout
 - a repair that pays the profile, or hands over a tool, an unlock or a meta node
+- a repair whose `surface_cell` cannot be walked to from the room's entry with every gate open
+  (`repair_place_unreachable`): a checkpoint nobody can stand at is a checkpoint nobody can work, and
+  it looks perfectly fine in the data
 
 ## What a repair may carry
 
 A repair commits a fix and may pay a reclaimed fitting. It may not pay the profile and may not grant
 a tool, an unlock or a meta node: fixing a room buys the next pair a drier room, not power for the
 pair that fixed it. The `service_tab` economy was cut; no shipped repair pays a currency.
+
+Every room's last checkpoint carries the fitting, and no other checkpoint does. Eight rooms offer the
+one part, so the part is not any room's secret: it is the thing you find at the bottom of whichever
+room you finish. `Fitting` refuses a second part while one is held, so eight rooms are eight chances
+at the one part, not eight parts. `improvement.kind` is a closed list in `data/core/def_types.json`;
+a ninth kind is the architect's, not a designer's.
+
+## The checkpoint ladder
+
+A room is not one repair. It is three checkpoints, four in the two biggest rooms, and the checkpoints
+differ by **who may take them**, not only by how low the water is. That is the difference between a
+list and a sequence: a checkpoint anyone can take is another tap, and a checkpoint only one layer can
+take is a handoff.
+
+| Position | `by` | Water | What it is |
+| --- | --- | --- | --- |
+| 1 | `["surface"]` | high | the surface's own errand, banked early |
+| 2 | `["under"]` | mid | the diver's alone: the surface holds the water and cannot watch |
+| 3 | `["under"]` | low | the long dive, in the four-checkpoint rooms only |
+| last | `["surface", "under"]` | lowest | the shared finish, and the one that pays the fitting |
+
+Rules the validator and the lane test hold:
+
+- the checkpoints open in order as the water falls, so one drain passes every threshold and the pair
+  banks each as it opens;
+- the first checkpoint is surface work and the last is open to both layers;
+- every layer that may take a checkpoint names a place on that layer: `surface_cell` for the surface,
+  `under_station` for the under player. A checkpoint with no place on a layer it belongs to is a
+  refusal with no lesson in it;
+- a checkpoint a layer may not take comes back refused, naming a layer. That refusal is the only
+  place a player learns who should have tried, so keep the two layers' checkpoints on places a
+  player can see;
+- **a lantern wants every checkpoint of the room banked.** With a ladder, "the work isn't finished
+  yet" means all three. Any staging path that hangs a lantern has to bank the ladder first.
 
 ## The rule a room must pass: no cycles
 
@@ -71,13 +108,21 @@ cannot reach them:
 Chebyshev on the layer grid. Default 2. A rack next to the thing the room is about invites the
 player to think the tool can do the job, so keep it away.
 
-## The three rooms that ship
+## The eight rooms that ship
 
 | Room | Grid | Channels | Checkpoints | What it is for |
 | --- | --- | --- | --- | --- |
-| `room.slackwater_weir` | 11x7 | 1 | 1 | teaches the chain |
-| `room.bindery` | 15x9 | 2 | 2 | the sacrifice: the span at [7,4] |
-| `room.lantern_stair` | 25x15 | 3 | 2 | the long stair, the read fork, the one reclaimed fitting |
+| `room.slackwater_weir` | 11x7 | 1 | 3 | teaches the chain, then the handoff |
+| `room.low_market` | 10x6 | 1 | 3 | one station, so the diver works everything from it |
+| `room.tide_weir` | 12x9 | 3 | 3 | three chambers, one per channel |
+| `room.weir_walk` | 10x7 | 2 | 3 | two bays and one way out; deliberately tight |
+| `room.bindery` | 15x9 | 2 | 3 | the sacrifice: the span at [7,4] |
+| `room.shaft_nine` | 12x8 | 2 | 3 | the proving room, and the one every suite walks |
+| `room.lantern_stair` | 25x15 | 3 | 4 | the long stair and the read fork |
+| `room.pump_hall` | 14x8 | 4 | 4 | four channels, four checkpoints |
+
+Twenty-six checkpoints across the eight rooms. Every one of them pays the town a drier room, and each
+room's last one pays the pair the fitting.
 
 ## What still needs code
 
