@@ -21,11 +21,12 @@ const Fitting := preload("res://src/econ/fitting.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const ClockRules := preload("res://src/core/clock_rules.gd")
 const ProjectionLint := preload("res://src/view/projection_lint.gd")
+const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 257
+const EXPECTED_CHECKS := 266
 
 var passed := 0
 var failed := 0
@@ -53,6 +54,7 @@ func _initialize() -> void:
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
 	_t_a_room_a_diver_cannot_finish_fails_the_build()
+	_t_the_screen_draws_what_the_projection_says()
 	_t_the_diver_learns_where_to_go()
 	_t_the_carriage_and_the_override()
 	_t_catch_belongs_to_the_bay()
@@ -1026,6 +1028,44 @@ func _t_a_room_a_diver_cannot_finish_fails_the_build() -> void:
 		(d["defs"][0]["clutch"] as Dictionary)["default_grip_ticks"] = 10)
 	var issues := _validate(tight)
 	check(_codes(issues).has("room_not_completable_by_a_diver"), "a room whose round outlasts a catch fails the build", str(_codes(issues)))
+
+## The structural half of a screen check: headless, deterministic, no pixels. Every item the screen draws
+## comes from a projection that exists, and the board it draws is the board the projection describes. This
+## closes the class that let the greybox read a key no projection carried: a lane that adds a read gets a
+## red build instead of a readout that is permanently blank.
+func _t_the_screen_draws_what_the_projection_says() -> void:
+	print("[the screen draws the board the projection describes]")
+	var reg := _reg()
+	var town := TownStore.new(TMP + "/town_screen.json")
+	town.load_or_seed()
+	var session := Session.Loopback.new(reg, town, null)
+	session.start("room.shaft_nine", "pair.screen", "sess.screen")
+	Scenario.run(session, [])
+	for layer in ["surface", "under"]:
+		var view: Dictionary = session.view(layer)
+		var grid: Array = view.get("grid", [0, 0])
+		var cell_px := 40.0
+		var bound := Vector2(float(int(grid[0])) * cell_px, float(int(grid[1])) * cell_px)
+		var items: Array = GreyboxLayout.panel(view, Vector2.ZERO, cell_px)
+		var kinds := {}
+		var outside := 0
+		for it in items:
+			var k := str((it as Dictionary).get("kind", ""))
+			kinds[k] = int(kinds.get(k, 0)) + 1
+			var r: Rect2 = (it as Dictionary)["rect"]
+			if r.position.x < -0.01 or r.position.y < -0.01 or r.end.x > bound.x + 0.01 or r.end.y > bound.y + 0.01:
+				outside += 1
+		var cells := int(grid[0]) * int(grid[1])
+		var drawn := int(kinds.get("floor", 0)) + int(kinds.get("blocked", 0))
+		check(drawn == cells, "%s draws every cell of its own board" % layer, "%d of %d" % [drawn, cells])
+		check(outside == 0, "%s draws nothing outside its own board" % layer, str(outside))
+		check(int(kinds.get("you", 0)) == 1, "%s draws exactly one player marker" % layer, str(kinds.get("you", 0)))
+		if layer == "surface":
+			check(int(kinds.get("gate_frame", 0)) == (view.get("gates", []) as Array).size(), "surface draws one frame per gate")
+			check(int(kinds.get("shaft", 0)) == (view.get("shafts", []) as Array).size(), "surface draws one item per shaft")
+		else:
+			var stations := (view.get("stations", []) as Array).size()
+			check(int(kinds.get("station_taut", 0)) + int(kinds.get("station_slack", 0)) == stations, "under draws one item per station", str(stations))
 
 func _t_the_diver_learns_where_to_go() -> void:
 	print("[the diver learns where to go, not that they were wrong]")

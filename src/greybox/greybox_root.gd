@@ -103,7 +103,7 @@ func _draw() -> void:
 	draw_string(font, Vector2(under_origin.x, bottom), "pressure %.2f   brake %s   lift %s   clutches %d taut" % [
 		float(under_view.get("pressure", 0.0)),
 		"held" if bool(under_view.get("brake", {}).get("held", false)) else "free",
-		str(under_view.get("you", {}).get("lift", "waiting")),
+		str(under_view.get("you", {}).get("cage", "still")),
 		_count_taut(under_view)
 	], HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
 
