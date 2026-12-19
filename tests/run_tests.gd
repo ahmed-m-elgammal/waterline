@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 318
+const EXPECTED_CHECKS := 325
 
 var passed := 0
 var failed := 0
@@ -85,6 +85,7 @@ func _initialize() -> void:
 	_t_the_span_takes_weight()
 	_t_the_town_makes_the_next_pair_drier()
 	_t_the_threshold_opens_full()
+	_t_a_dead_catch_does_not_keep_a_load()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -1040,6 +1041,41 @@ func _t_the_threshold_opens_full() -> void:
 				(x as Dictionary).erase("opens_full_water_reason"))
 	var issues := _validate(root)
 	check(_codes(issues).has("opens_full_water_without_reason"), "an exemption without a reason fails the build", str(_codes(issues)))
+
+## A catch that expires takes its load with it, and says so. Before this, a drive kept the dead catch's
+## identity and torque, the next tick's transmit saw a mismatch, and the diver's work vanished between one
+## tick and the next with nothing said. That is the one failure mode this game may not have.
+func _t_a_dead_catch_does_not_keep_a_load() -> void:
+	print("[a catch that expires takes its load with it, and says so]")
+	var reg := _reg()
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session("room.bindery", "pair.dead", "sess.dead")
+	var shaft_def: Dictionary = reg.get_def("shaft.bindery.east")
+	var cell: Array = shaft_def.get("surface_cell", [])
+	_walk_to(sim, "surface", "%d,%d" % [int(cell[0]), int(cell[1])])
+	sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.bindery.east"})
+	sim.step(int(shaft_def.get("travel_ticks", 6)) + 2)
+	check(bool(sim.state.clutch("clutch.bindery.east").get("caught", false)), "the catch arms")
+	_walk_to(sim, "under", "st.bind")
+	sim.submit({"verb": "grip_clutch", "actor": "under", "clutch": "clutch.bindery.east"})
+	sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 1})
+	check(float(sim.state.drive("drive.bindery.east").get("torque", 0.0)) > 0.0, "the wheel takes a load")
+	# Run the catch almost out, then take a load again so there is something to lose at the moment it
+	# lets go. A catch that expires with no load on it costs the diver nothing and says nothing.
+	var left := int(sim.state.clutch("clutch.bindery.east").get("grip_left", 1))
+	sim.step(maxi(0, left - 3))
+	sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 1})
+	check(float(sim.state.drive("drive.bindery.east").get("torque", 0.0)) > 0.0, "the wheel takes a load again")
+	sim.step(5)
+	check(not bool(sim.state.clutch("clutch.bindery.east").get("caught", false)), "the catch lets go")
+	check(absf(float(sim.state.drive("drive.bindery.east").get("torque", 0.0))) < 0.001, "and the load goes with it, at the moment it lets go", str(sim.state.drive("drive.bindery.east")))
+	check(str(sim.state.drive("drive.bindery.east").get("loaded_clutch", "x")) == "", "the drive keeps no dead catch's identity")
+	var told := false
+	for e in sim.state.events_for("under"):
+		var ev: Dictionary = e
+		if str(ev.get("name", "")).contains("slack") or str(ev.get("note", "")).contains("slack"):
+			told = true
+	check(told, "and the diver is told the load went slack", str(sim.state.events_for("under")))
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")

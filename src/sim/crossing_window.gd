@@ -23,6 +23,49 @@ static func ticks_for_cells(cells: int, rules: Dictionary) -> int:
 	var pace := int((rules.get("pace", {}) as Dictionary).get("slowest_ticks_per_action", SLOWEST_TICKS_PER_ACTION_DEFAULT))
 	return cells * maxi(1, pace)
 
+## THE RUN-UP: how long before a cage arrives the diver is told it is coming. Not a flat number. A diver
+## at the farthest work bay has to be able to reach the brake and still choose, and a diver who lets go
+## the moment it sways has to be able to reach the exit before it arrives. So the warning is the longer of
+## those two walks, plus two ticks for acting and for being human.
+##
+## A CELL IS A TICK. _walk_ticks() returns 1, so a body moves one cell per tick and a destination is one
+## action. Nothing here is multiplied by a pace: slowest_ticks_per_action is how often a player issues
+## their NEXT decision, not how fast a body walks. Any formula that multiplies a distance by a pace is
+## measuring a person who thinks while walking, and nobody in this game does.
+##
+## A flat eighteen would be a third of a small room's cycle, and a signal that is always on is not a
+## signal. Every room's run-up fits inside its dwell, so this never lengthens the cadence.
+static func run_up_ticks(room_def: Dictionary, rules: Dictionary) -> int:
+	var crossing: Dictionary = room_def.get("crossing", {})
+	if crossing.is_empty():
+		return 0
+	var under: Dictionary = room_def.get("layers", {}).get("under", {})
+	var cells: Dictionary = {}
+	for st in under.get("stations", []):
+		cells[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+	var brake := str(crossing.get("under_brake_station", ""))
+	var exit_station := str(crossing.get("under_lift_exit_station", ""))
+	if not cells.has(brake) or not cells.has(exit_station):
+		return 0
+	var blocked: Dictionary = {}
+	for b in under.get("blocked", []):
+		blocked[str(b)] = true
+	var grid: Array = under.get("grid", [0, 0])
+	var farthest := 0
+	for st in under.get("stations", []):
+		var s: Dictionary = st
+		var kind := str(s.get("kind", ""))
+		if kind != "drive_bay" and kind != "tool_bay":
+			continue
+		var d := _distance(s.get("cell", []), cells[brake], grid, blocked)
+		if d > farthest:
+			farthest = d
+	var to_exit := _distance(cells[brake], cells[exit_station], grid, blocked)
+	var worse := maxi(farthest, to_exit)
+	if worse < 0:
+		return 0
+	return worse + 2
+
 ## Cells on the under grid from the brake station to the lift exit, avoiding blocked cells. -1 if none.
 static func cells_between(room_def: Dictionary) -> int:
 	var crossing: Dictionary = room_def.get("crossing", {})

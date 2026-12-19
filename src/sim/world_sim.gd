@@ -224,6 +224,20 @@ func _expire_catches() -> void:
 		if left <= 0:
 			state.set_fitting("clutches", cid, {"caught": false})
 			state.push_event("clutch.released", "the clutch let go at %s" % str(c["station"]), ["under"])
+			# A LOAD TIED TO A CATCH THAT HAS GONE IS NOT A LOAD. The drive used to keep the dead catch's
+			# identity and torque, and the next tick's transmit saw a mismatch and zeroed it with nothing
+			# said: the diver's work disappeared between one tick and the next. Clearing it here means the
+			# stale identity cannot outlive the catch that earned it, and the diver is told either way.
+			for did_release in state.fittings("drives").keys():
+				var d_rel := state.drive(did_release)
+				if str(d_rel.get("loaded_clutch", "")) == cid:
+					# The identity goes whether or not any torque is left: a dead catch's name on a drive
+					# is what makes the next re-catch a mismatch, and the diver hears about the load only
+					# if there was one to lose.
+					var had_load := float(d_rel.get("torque", 0.0)) > 0.0
+					state.set_fitting("drives", did_release, {"torque": 0.0, "loaded_clutch": ""})
+					if had_load:
+						state.push_event("wheel.slack", "the load went slack at %s" % str(c["station"]), ["under"])
 
 func _gate_for_channel(channel: int) -> String:
 	for gid in state.fittings("gates").keys():
@@ -242,7 +256,11 @@ func _transmit_torque() -> void:
 		var catch_id := str(d.get("loaded_clutch", ""))
 		var c := state.clutch(catch_id)
 		if c.is_empty() or not bool(c["caught"]) or int(c["caught_tick"]) != int(d["caught_tick"]):
-			state.set_fitting("drives", did, {"torque": 0.0})
+			# Belt and braces behind the release above: if a drive ever holds an identity the catch does
+			# not recognise, the torque goes AND the diver is told. Nothing in this game may throw away an
+			# accepted action quietly.
+			state.set_fitting("drives", did, {"torque": 0.0, "loaded_clutch": ""})
+			state.push_event("wheel.slack", "the wheel's load has gone: the catch it was tied to is not the one that is caught", ["under"])
 			continue
 		var channel := int(c["channel"])
 		var gate_id := _gate_for_channel(channel)
