@@ -507,6 +507,49 @@ func _check_semantics() -> void:
 		if not reach_l.has(_cell_key(landing_l)):
 			_room_warning("landing_needs_the_brake", rid_l, "the landing %s cannot be reached from the surface entry with the brake off, so the surface can only stand on it while the diver holds a brake they must release to ride: the pair cannot both leave" % str(landing_l))
 
+	# doors.under_entry and under_start_station are two ways of saying where the diver begins. They agree
+	# in every shipped room only because a lane made them agree by hand; nothing makes the next room
+	# agree, and a disagreement starts a body on an empty station or inside a wall.
+	for room in reg.of_type("room"):
+		var rid_s := str(room.get("id", ""))
+		var start_s := str(room.get("under_start_station", ""))
+		if start_s.is_empty():
+			continue
+		var entry_s: Array = (room.get("doors", {}) as Dictionary).get("under_entry", [])
+		var cells_s: Dictionary = {}
+		for st in (room.get("layers", {}).get("under", {}) as Dictionary).get("stations", []):
+			cells_s[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		if not cells_s.has(start_s):
+			_add("error", "under_start_station_unknown", "room/%s" % rid_s, "under_start_station '%s' is not a station of this room" % start_s)
+		elif not entry_s.is_empty() and _cell_key(entry_s) != _cell_key(cells_s[start_s]):
+			_room_warning("under_start_disagrees_with_the_door", rid_s, "doors.under_entry %s and under_start_station '%s' at %s are two answers to one question: the body would begin at the door and be recorded at the station" % [str(entry_s), start_s, str(cells_s[start_s])])
+
+	# The stair chain is authored as stations and only their existence was checked. A broken leg refuses
+	# the diver at the top of the climb, after the sacrifice, which is the worst moment to find out.
+	for room in reg.of_type("room"):
+		var rid_d := str(room.get("id", ""))
+		var cr_d: Dictionary = room.get("crossing", {})
+		if cr_d.is_empty():
+			continue
+		var under_d: Dictionary = room.get("layers", {}).get("under", {})
+		var cells_d: Dictionary = {}
+		for st in under_d.get("stations", []):
+			cells_d[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		var blocked_d: Dictionary = {}
+		for b in under_d.get("blocked", []):
+			blocked_d[_cell_key(b)] = true
+		var chain: Array = [str(cr_d.get("under_brake_station", ""))]
+		for st_id in cr_d.get("under_lift_detour_stations", []):
+			chain.append(str(st_id))
+		chain.append(str(cr_d.get("under_lift_exit_station", "")))
+		for i in range(chain.size() - 1):
+			var a_d := str(chain[i])
+			var b_d := str(chain[i + 1])
+			if not cells_d.has(a_d) or not cells_d.has(b_d):
+				continue
+			if _cell_distance(cells_d[a_d], cells_d[b_d], under_d.get("grid", [0, 0]), blocked_d) < 0:
+				_add("error", "stair_chain_does_not_walk", "room/%s" % rid_d, "the stair chain cannot get from '%s' to '%s': a diver who missed the lift is refused at the top of the climb" % [a_d, b_d])
+
 	# A repair the under layer may commit has to say which station it is fixed at, because the under
 	# player walks station to station and a cell is the surface's language. A warning while the rooms
 	# catch up; it becomes an error once every repair that lists 'under' authors one.
@@ -518,6 +561,8 @@ func _check_semantics() -> void:
 				continue
 			if str(rep.get("under_station", "")).is_empty():
 				_room_warning("repair_without_under_station", rid_r, "repair '%s' may be committed by the under layer but names no under_station, so the diver can only learn by refusal" % str(rep.get("id", "")))
+			if (rep.get("by", []) as Array).has("surface") and not rep.has("surface_cell"):
+				_room_warning("repair_without_surface_cell", rid_r, "repair '%s' may be committed by the surface layer but names no surface_cell, so it can be committed from anywhere in the room" % str(rep.get("id", "")))
 
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
