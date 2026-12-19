@@ -178,17 +178,19 @@ func _resolve_clutches() -> void:
 	var selection_tick := state.selection_tick()
 	for cid in state.fittings("clutches").keys():
 		var c := state.clutch(cid)
-		if sel >= 0 and int(c["channel"]) == sel:
-			if int(c.get("selection_tick", -1)) != selection_tick:
-				state.set_fitting("clutches", cid, {"caught": true, "grip_left": int(c["grip_ticks"]), "selection_tick": selection_tick})
-				state.push_event("clutch.caught", "a clutch caught at %s" % str(c["station"]), ["under"])
-			elif bool(c["caught"]):
-				var left := int(c["grip_left"]) - 1
-				state.set_fitting("clutches", cid, {"grip_left": left})
-				if left <= 0:
-					_release_clutch(cid, c)
-		elif bool(c["caught"]):
-			_release_clutch(cid, c)
+		if bool(c["caught"]):
+			# A catch belongs to the bay, not to the player. Nothing the surface does and no walk away
+			# from the bay releases it: the plumb is in the shaft and the clutch has it, and nothing
+			# about someone looking elsewhere changes that. It ends on its own clock, because a clutch
+			# cannot hold forever, and a catch that times out does not re-catch: arming is an event,
+			# not a state, so only a fresh landing on that shaft starts a new grip.
+			var left := int(c["grip_left"]) - 1
+			state.set_fitting("clutches", cid, {"grip_left": left})
+			if left <= 0:
+				_release_clutch(cid, c)
+		elif sel >= 0 and int(c["channel"]) == sel and int(c.get("selection_tick", -1)) != selection_tick:
+			state.set_fitting("clutches", cid, {"caught": true, "grip_left": int(c["grip_ticks"]), "selection_tick": selection_tick})
+			state.push_event("clutch.caught", "a clutch caught at %s" % str(c["station"]), ["under"])
 
 func _release_clutch(id: String, clutch: Dictionary) -> void:
 	state.set_fitting("clutches", id, {"caught": false, "grip_left": 0})
@@ -268,6 +270,10 @@ func submit(intent: Dictionary) -> Dictionary:
 	if state == null:
 		return {"ok": false, "verb": verb, "reason": "no active session"}
 	var actor := str(intent.get("actor", ""))
+	# A closed session takes no more intents. The flag existed and nothing read it, which is latent only
+	# until something publishes the ending.
+	if state.session_closed():
+		return _reject(verb, actor, "this run has ended")
 	var result := _dispatch(verb, actor, intent)
 	_note_act(actor, verb, intent, result)
 	return result
@@ -687,7 +693,9 @@ func _do_drop_plumb(actor: String, shaft_id: String) -> Dictionary:
 	# Dropping a plumb changes the selection. It must not un-land a shaft it did not land on, and it must
 	# not kill a live catch on a channel it is not touching: a catch is one-shot per selection and lasts
 	# grip_ticks, so clearing another channel's shaft silently reverses the other player's work.
-	state.select_channel(room_id, -1)
+	# A drop releases nothing: the selection changes when a plumb lands, and a catch on any bay stays
+	# caught until its own grip runs out. Clearing the selection here used to release every live catch
+	# on the way down, so the surface could undo work it cannot see by trying again.
 	state.set_fitting("shafts", shaft_id, {"loaded": true, "travel_left": int(s["travel_ticks"]), "landed": false})
 	state.push_event("plumb.dropped", "the plumb went down %s" % shaft_id, ["surface"])
 	return _ok("drop_plumb", actor, "plumb falling down %s (%d ticks)" % [shaft_id, int(s["travel_ticks"])])
@@ -778,6 +786,13 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 		return _reject("commit_repair", actor, "repair '%s' is not in %s" % [repair_id, room_id])
 	if not (r.get("by", []) as Array).has(actor):
 		return _reject("commit_repair", actor, "the %s layer cannot commit this repair" % actor)
+	# The walk to the repair is the point of the room. Every other spatial verb checks the body, and
+	# this one did not: a repair could be committed from anywhere in the room, which made the walk the
+	# rooms are built around not exist. A repair that authors its cell is committed from that cell.
+	if r.has("surface_cell") and actor == "surface":
+		var here: Array = state.actor("surface")["cell"]
+		if not _same_cell(here, r["surface_cell"]):
+			return _reject("commit_repair", actor, "you must stand at the repair to fix it (%s)" % str(r["surface_cell"]))
 	var rec: Dictionary = state.repair(repair_id)
 	if bool(rec.get("committed", false)):
 		return _reject("commit_repair", actor, "already repaired")

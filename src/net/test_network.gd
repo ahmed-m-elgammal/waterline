@@ -122,6 +122,9 @@ func _disconnect_test() -> void:
 	host.tick(20)
 	_check(_send(host, "b", {"verb": "turn_wheel", "turns": 4}), "under keeps the drive turned")
 	host.tick(60)
+	# The repair is committed at the repair: the surface walks there, because a body is a position.
+	_send(host, "a", {"verb": "walk", "to": "10,1"})
+	host.tick(40)
 	_check(_send(host, "a", {"verb": "commit_repair", "repair": REPAIR}) and town.has_repair(REPAIR), "completed cooperative repair really reaches the shared town")
 	_check(_send(host, "b", {"verb": "walk", "to": "st.east"}), "under reaches the brake station")
 	_send(host, "b", {"verb": "walk", "to": "st.east"})
