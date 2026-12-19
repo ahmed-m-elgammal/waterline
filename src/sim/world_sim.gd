@@ -649,9 +649,9 @@ func _record_meeting() -> void:
 func _interrupt_surface_walk() -> void:
 	var cell: Array = state.actor("surface")["cell"]
 	if state.is_crossing_cell(cell):
-		# Forced off the span because the brake let go. Still a departure: the span is not needed any
-		# more, whatever the reason it stopped being held.
-		state.note_span_cleared(state.tick())
+		# Forced off the span because the brake let go. Still a departure, and a different one from a
+		# walk-off: somebody was put back on the near side of a gap they were already crossing.
+		state.note_span_cleared(state.tick(), true)
 	state.set_actor("surface", {"cell": state.actor("surface")["stable_cell"], "walk": {}})
 	state.push_event("walk.interrupted", "the way across closed", ["surface"])
 

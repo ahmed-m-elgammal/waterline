@@ -44,6 +44,7 @@ func _init() -> void:
 		"acts": [],
 		"acts_dropped": 0,
 		"span_cleared_tick": -1,
+		"span_forced": false,
 		"crossing_complete": false,
 		"crossing_complete_tick": -1,
 		"last_repair_in_town": false,
@@ -357,12 +358,19 @@ func acts() -> Array:
 func acts_dropped() -> int:
 	return int(data["acts_dropped"])
 
-## The tick the surface player last stepped off the crossing span. -1 when nobody ever crossed it.
-func note_span_cleared(at: int) -> void:
+## The tick the surface player last stepped off the crossing span, and whether they stepped off or were
+## put off. A span that shut under somebody is not the same as a span somebody walked off, and the
+## difference is not something a reader can recover from the tick alone.
+func note_span_cleared(at: int, forced: bool = false) -> void:
 	data["span_cleared_tick"] = at
+	if forced:
+		data["span_forced"] = true
 
 func span_cleared_tick() -> int:
 	return int(data["span_cleared_tick"])
+
+func span_forced() -> bool:
+	return bool(data["span_forced"])
 
 ## Latched, because the landing closes again the moment somebody walks away and the ending still
 ## needs to know that it opened once. The tick is kept so the ending can show the moment it claims.

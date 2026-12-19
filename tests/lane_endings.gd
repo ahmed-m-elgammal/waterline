@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 78
+const CHECKS := 83
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -46,6 +46,7 @@ func run(h) -> void:
 	_t_a_run_where_nobody_moved(h, reg)
 	_t_the_towns_last_repair(h, reg)
 	_t_letting_go_early_is_not_a_stay(h, reg, stayed)
+	_t_the_span_closed_under_somebody(h, reg)
 
 # --- the vocabulary -----------------------------------------------------------
 ## An ending may only ask what the record answers. The question list lives in code and the clause list
@@ -258,8 +259,8 @@ func _t_a_run_where_nobody_moved(h, reg) -> void:
 	# the fallback would be standing in for a case the game can describe, which is the fault this test
 	# exists because of.
 	var uncovered: Array = []
-	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town"]
-	for mask in range(64):
+	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town", "the_span_closed_under_somebody"]
+	for mask in range(128):
 		var facts := {"record_complete": true}
 		for i in names.size():
 			facts[names[i]] = bool(mask & (1 << i))
@@ -322,6 +323,23 @@ func _t_letting_go_early_is_not_a_stay(h, reg, stayed: Dictionary) -> void:
 	h.check(not bool(early["facts"]["someone_stayed_past_the_crossing"]), "a hold given up before the crossing is not a stay")
 	h.check(str(early.get("ending", "")) != "ending.stayed", "and the ending it earned is withdrawn", str(early.get("ending", "")))
 
+## The ending the game was missing. One of them lets go while the other is still out on the span, the
+## span shuts, and the one on it is put back and has to walk round. The plain crossing would say nobody
+## held anything past the moment it was needed, which is true and is the wrong thing to tell two people
+## when one of them is standing on the wrong side of a gap. The copy says what happened, never why, and
+## never who: the record does not know either, so the ending does not pretend to.
+func _t_the_span_closed_under_somebody(h, reg) -> void:
+	print("[the span closed under somebody]")
+	var played := _play(reg, {"hold": 4, "span": true, "span_path": ["8,0", "10,0"], "finish": true})
+	var sim: Variant = played["sim"]
+	h.check(sim.state.span_forced(), "the record knows the span was shut under somebody rather than walked off", str(sim.state.span_cleared_tick()))
+	var rec := Ending.record(sim.state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.span_closed", "a span that shut under somebody is its own ending", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["the_span_closed_under_somebody"]) and bool(rec["facts"]["finished"]), "and the record shows both the crossing and the shut span")
+	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "nobody stayed, so it is not the stay")
+	var text := " ".join(rec["lines"]).to_lower()
+	h.check(not text.contains("you let") and not text.contains("gave up") and not text.contains("fault"), "the copy does not blame whoever let go", text)
+
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and
 ## the tick the brake was asked for, so a caller can measure the crossing rather than assume it.
@@ -353,7 +371,11 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 		_step(sim, "under", {"verb": "hold_brake", "ticks": int(opts["hold"])})
 		# The span is the only way onto row 0, so a player who takes it has to be held for. The other
 		# route is one cell down and always open.
-		_walk(sim, "surface", "10,0" if bool(opts.get("span", true)) else "8,1")
+		# The span is the only way onto row 0, so a player who takes it has to be held for. The other route
+		# is one cell down and always open.
+		var path: Array = opts.get("span_path", ["10,0"] if bool(opts.get("span", true)) else ["8,1"])
+		for waypoint in path:
+			_walk(sim, "surface", str(waypoint))
 		_walk(sim, "surface", "10,1")
 	if bool(opts.get("finish", false)):
 		_step(sim, "surface", {"verb": "commit_repair", "repair": REPAIR})
