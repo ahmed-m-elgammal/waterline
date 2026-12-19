@@ -76,7 +76,7 @@ static func world(palette: Dictionary) -> Dictionary:
 ## the street against the quay's far edge; the under side reads it as the chamber's own surface,
 ## which starts at the ceiling and falls to the floor. One function, so they cannot drift.
 const SURFACE_WATER_HIGH := 0.472   # lapping the deck's far edge
-const SURFACE_WATER_LOW := 0.318    # the quay stands clear of it
+const SURFACE_WATER_LOW := 0.372    # the quay stands clear of it
 const UNDER_WATER_HIGH := 0.262     # brim full: above the ceiling line
 const UNDER_WATER_LOW := 0.902      # a film on the floor
 

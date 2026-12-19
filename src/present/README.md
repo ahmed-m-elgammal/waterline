@@ -61,3 +61,26 @@ sway's amplitude. The greenhouse's warm base light is art; how much warmer it ge
    adds `lift_window` to the lift that main has since replaced with a tide: on main the cage arrives on
    its own cadence, stands for a dwell, and `lift_due` means something else. The merge is small (2
    commits, 13 files, +1178/-7) but `_advance_lift` is a semantic conflict, not a textual one.
+
+## The nine plan frames (22:30, for Ali's approval)
+
+`scenes/plan.tscn` renders the whole spine, open to end, one PNG per screen:
+
+```
+GODOT=/path/to/godot tools/plan_frames.sh              # all nine into /tmp/plan
+GODOT=/path/to/godot tools/plan_frames.sh 4 /tmp/plan/04.png
+```
+
+Every frame that shows the room is a frame of a real projection at a real tick of the CI proof run
+(`stage.gd` wraps the session in a recorder and runs `src/greybox/scenario.gd` through it, so nothing
+is staged for the picture). Every frame that shows a screen the game does not have yet says `DRAWN` in
+its corner, and is drawn from the data that screen would read: the town store for the town, the
+ending record for the end.
+
+- Real, off the run: 03 the pair (tick 0), 04 the room (tick 151), 05 the beat (tick 145), 06 the
+  lantern (tick 373).
+- Drawn: 01 launch, 02 matching, 07 the town between rooms, 08 the end, 09 the next pair. 08's words
+  are the ending module's own output for this run, not copy written for the picture.
+
+These are blocked-in on purpose. Flat masses, one light above and one below, and the shapes a player
+has to be able to name. Nothing here is a build.
