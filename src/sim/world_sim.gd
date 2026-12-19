@@ -626,7 +626,30 @@ func _walk_under(dest: String) -> Dictionary:
 	if here == dest:
 		return _ok("walk", "under", "you are already there")
 	if here == exit:
-		return _reject("walk", "under", "the way back is closed")
+		# THE WAY BACK IS OPEN. Riding up into a room that is not held is a mistake the game invites: the
+		# only signal a diver has that the work is done is that the repairs read done, and the room is
+		# held by channels, not by repairs. Refusing the ride would remove the judgement, and punishing
+		# the mistake with a dead end would punish it with a fault rather than with time. So they come
+		# back down the way they came up, at the cost of the climb and the lift cycle they spent, and they
+		# learn they were wrong from the room: the channels are still unheld when they get there.
+		if state.channels_held() >= state.channels_required():
+			return _reject("walk", "under", "the room is held and you are standing on its landing; there is nothing below you to go back for")
+		# Down the way they came up: the stairs, in reverse, to the brake, and then on to wherever they
+		# asked for. The exit is not a cell you can walk off in any direction, which is why the way back
+		# has to be the chain rather than a straight line.
+		var down: Array = (crossing.get("under_lift_detour_stations", []) as Array).duplicate()
+		down.reverse()
+		down.push_back(brake_station)
+		if dest != exit and not _station_cell(dest).is_empty() and not down.has(dest):
+			down.push_back(dest)
+		var down_steps: Array = []
+		var down_from: Array = you["cell"]
+		for stop_down in down:
+			if not _append_under_route(down_steps, down_from, str(stop_down)):
+				return _reject("walk", "under", "there's no way back down")
+			down_from = _station_cell(str(stop_down))
+		_begin_walk("under", down_steps)
+		return _ok("walk", "under", "you climb back down (%d stations)" % down.size())
 	if dest != exit:
 		var steps: Array = []
 		if not _append_under_route(steps, you["cell"], dest):
@@ -683,7 +706,7 @@ func _advance_walk(actor: String) -> void:
 		if actor == "under" and not authored_exit.is_empty() and station == authored_exit and steps.size() == 1:
 			state.set_actor(actor, {"arrived_reveal": true})
 			if str(you["lift"]) == "riding":
-				state.set_actor(actor, {"lift": "arrived"})
+				state.set_actor(actor, {"lift": "arrived", "lift_return_at": state.tick() + _lift_dwell()})
 	state.advance_route(actor, state.tick() + _walk_ticks())
 
 func _update_reveal_landing() -> void:
@@ -763,6 +786,17 @@ func _advance_lift() -> void:
 	elif lift == "available" and state.tick() >= int(you.get("lift_due", 0)):
 		state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick()})
 		state.push_event("lift.missed", "the lift goes up empty", ["under"])
+	elif lift == "arrived" and state.tick() >= int(you.get("lift_return_at", 0)):
+		# A CAGE THAT GOES UP COMES BACK DOWN. It had no way out of "arrived", so once a diver rode up
+		# the pair could never meet again: the surface waited at the landing and the diver was stranded
+		# at the top with nothing to ride. That is not a lift, it is a one-way door with a view.
+		#
+		# The return is not a second chance at the lift they missed. lift_next_arrival was already set a
+		# full window ahead when this cage was offered, so the next arrival is a full cycle away and this
+		# only puts the cage back at the bottom where the next one will come. The cadence does not move
+		# and the sacrifice does not change.
+		state.set_actor("under", {"lift": "waiting"})
+		state.push_event("lift.returned", "the cage goes back down", ["under"])
 
 ## The one moment the room answers a read: the diver is standing at the top of the lift, carried up or
 ## up the stairs. Not when the cage appears and not when it leaves without them, because while the cage
@@ -833,6 +867,20 @@ func _do_turn(actor: String, turns: int) -> Dictionary:
 	var remaining := float(d["torque"]) if str(d.get("loaded_clutch", "")) == clutch_id and int(d.get("caught_tick", -1)) == int(c["caught_tick"]) else 0.0
 	if remaining <= 0.0 and float(d["torque"]) > 0.0:
 		return _reject("turn_wheel", actor, "the wheel is still under load")
+	# NOTHING MAY SILENTLY UNDO OR IGNORE AN ACCEPTED ACTION. Once the sluice this wheel drives is fully
+	# open there is nothing left for the wheel to move, and a turn that reports "torque 1.00" while the
+	# gate stands still is a game telling a player they did the right thing and showing them nothing. The
+	# walker found a diver doing exactly that for 222 ticks in bindery. Refused, and the refusal says the
+	# work is done, which is the information they needed.
+	# What this does not prove: that the gate is the only thing the wheel moves. If a drive is ever wired
+	# to something else, this is the line that has to learn about it.
+	var channel_here := int(c.get("channel", -1))
+	if channel_here >= 0:
+		var gate_here := _gate_for_channel(channel_here)
+		if not gate_here.is_empty():
+			var g_here := state.gate(gate_here)
+			if float(g_here.get("open", 0.0)) >= float(g_here.get("max_open", 1.0)):
+				return _reject("turn_wheel", actor, "the sluice this wheel drives is already open: there is nothing left for the wheel to move")
 	var load := remaining + float(d["torque_per_turn"]) * float(turns)
 	var capped := minf(float(d["max_torque"]), load)
 	if capped > 0.0:

@@ -275,9 +275,13 @@ class Player extends RefCounted:
 			if not wait_here.is_empty():
 				return wait_here
 			return {}
+		if bool(learned.get("short", false)) and _all_gates_started():
+			# Every sluice on this screen has moved, so the part that was missing has been done.
+			learned["short"] = false
+			learned["wait_at_landing"] = false
 		# The work is done: the lamp is the next thing a person does, and if the room wants more
 		# channels it will say so. Pushing a sluice from half open to wide open is not a plan.
-		if _repairs_done() and not _is_dead("lantern|" + _node_name()):
+		if _repairs_done() and not bool(learned.get("short", false)) and not _is_dead("lantern|" + _node_name()):
 			var lamp := _landing_goal(me)
 			if not lamp.is_empty():
 				return lamp
@@ -381,7 +385,7 @@ class Player extends RefCounted:
 	## player can only do the half it can see: pick a shaft whose way is still shut, get to its mouth,
 	## drop. A channel nobody has touched is worth more than one already moving.
 	func _pick_shaft(me: Array) -> Dictionary:
-		if bool(learned.get("wait_at_landing", false)) and _repairs_done():
+		if bool(learned.get("wait_at_landing", false)) and _repairs_done() and not bool(learned.get("short", false)):
 			return {}
 		for s in view.get("shafts", []):
 			if bool((s as Dictionary).get("loaded", false)):
@@ -457,6 +461,11 @@ class Player extends RefCounted:
 	## The lantern hangs at a node with a name. The screen never says the name; a lantern somebody
 	## already hung here does, and otherwise a person guesses the plain word and finds out.
 	func _node_name() -> String:
+		# The screen says what the landing is called, so a player never has to guess a string.
+		var named := str(view.get("doors", {}).get("landing_node", ""))
+		if named != "":
+			return named
+		# Older projections did not, and a lantern somebody already hung here still does.
 		for l in view.get("lanterns", []):
 			var n := str((l as Dictionary).get("node", ""))
 			if n != "":
@@ -474,6 +483,10 @@ class Player extends RefCounted:
 		return _under_pursue()
 
 	func _under_goal() -> Dictionary:
+		# Being at the top is a place, not a fact about the rest of the run: the way back is open now,
+		# so a diver that comes back down is not arrived any more.
+		if arrived and str(view.get("you", {}).get("station", "")) != _station_of_kind("lift_exit"):
+			arrived = false
 		var work_done := true
 		for r in view.get("repairs", []):
 			if not bool((r as Dictionary).get("committed", false)):
@@ -685,9 +698,27 @@ class Player extends RefCounted:
 				_mark_dead("lantern|" + str(intent.get("node", "")))
 				if said.find("takes") >= 0:
 					notes.append({"tick": tick, "said": said})
+					# "it takes N channels and the pair has held M". A person who is told the room
+					# still wants a channel goes and opens one, and keeps that in mind when the landing
+					# later says something else about itself.
+					var need := _int_after(said, "takes")
+					# "has held", not "held": the first "held" in that sentence is "isn't held yet".
+					var have := _int_after(said, "has held")
+					learned["short"] = have < need
 					learned["wait_at_landing"] = false
 				elif said.find("isn't ready") >= 0:
-					learned["wait_at_landing"] = true
+					# "Not ready" is about the landing, not about the work. It is only a reason to
+					# stand still if this player does not already know the room wants another channel.
+					learned["wait_at_landing"] = not bool(learned.get("short", false))
+				if said.find("landing is called") >= 0:
+					# It named the place. A person reads it off the message and tries again.
+					var at := said.find("'")
+					var to := said.find("'", at + 1)
+					if at >= 0 and to > at:
+						learned["node"] = said.substr(at + 1, to - at - 1)
+						_mark_dead("lantern|" + str(intent.get("node", "")))
+						goal = {}
+						return
 				if said.strip_edges() == "":
 					# The room refused the only verb left and gave no reason at all. There is nothing
 					# for a person to read here, and nothing left to try.
@@ -798,6 +829,31 @@ class Player extends RefCounted:
 			if str(sd.get("kind", "")) == kind:
 				return str(sd.get("id", ""))
 		return ""
+
+	## Every sluice this screen shows has begun to move.
+	func _all_gates_started() -> bool:
+		var gates: Array = view.get("gates", [])
+		if gates.is_empty():
+			return false
+		for g in gates:
+			if float((g as Dictionary).get("open", 0.0)) <= 0.02:
+				return false
+		return true
+
+	## The first whole number after a marker, or -1.
+	func _int_after(text: String, marker: String) -> int:
+		var at := text.find(marker)
+		if at < 0:
+			return -1
+		var rest := text.substr(at + marker.length())
+		var digits := ""
+		for i in rest.length():
+			var c := rest.substr(i, 1)
+			if c >= "0" and c <= "9":
+				digits += c
+			elif digits != "":
+				break
+		return int(digits) if digits != "" else -1
 
 	func _channel_has_gate(channel: int) -> bool:
 		for g in view.get("gates", []):
