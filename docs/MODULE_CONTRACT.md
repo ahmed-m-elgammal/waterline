@@ -33,6 +33,16 @@ Nothing else exists. A lane that needs a new directory says so first.
    A test (`tests/run_tests.gd`, "projection firewall") fails the build if the surface view learns
    about clutches, torque, brakes or the under player, or if the under view learns about channels,
    shafts, gates, doors or surface cells.
+1a. **A field may say what the room is doing. It may never say what the other player did or intends.**
+   "The bridge is held" and "someone is on the bridge" are facts about the bridge, and a player inferring
+   a person from them is the game. "Your partner is holding the brake", "they gave up", "you were left"
+   are facts about a person, and the moment a screen carries one the room stops being two people reading
+   one world and becomes two people reading each other. The line holds everywhere a screen, a refusal or
+   an ending speaks: a refusal may name the place and the room's condition, never the other player's act
+   or their reason. The under side may not be told how many channels the room wants, because that is the
+   diver's judgement about their partner, and the surface may not be told that anyone is holding, because
+   the bridge is up because the bridge is up.
+
 2. **Only the sim writes state.** L2 and L3 expose functions the sim calls; they do not reach into
    `WorldState.data` from anywhere else. Every mutation goes through a `WorldState` method.
 3. **Data, not code.** A new room, gate, shaft, clutch, drive, repair, tool, currency, unlock, meta
