@@ -532,6 +532,29 @@ func _check_semantics() -> void:
 			# surface stays on the landing after it comes off. Hand-played through the real sim, all three
 			# rooms this flags finish. The verdict comes from a run, not from this.
 			_room_warning("landing_needs_the_brake", rid_l, "the surface's route to the landing %s depends on the brake being held. That is a screen, not a verdict: it can be one order rather than a deadlock. long_weir is the same shape and finishes. Play it before changing it." % str(landing_l))
+		# THE SAME SHAPE, EVERYWHERE THE SURFACE HAS TO STAND. The landing is not the only place behind
+		# the span: a repair the surface commits from a cell that is only reachable across it is the same
+		# fault one room along, and the landing check cannot see it. shaft_nine's stair stood on the
+		# landing itself and was caught; its repair stood in the same place and was not.
+		# A warning, for the reason above: reachability with the span shut cannot tell a deadlock from an
+		# order, and a room that crosses and comes back finishes.
+		var behind: Array = []
+		for r_behind in reg.for_room("repair", rid_l):
+			var rb: Dictionary = r_behind
+			if not (rb.get("by", []) as Array).has("surface"):
+				continue
+			if not rb.has("surface_cell"):
+				continue
+			if not reach_l.has(_cell_key(rb["surface_cell"])):
+				behind.append(str(rb.get("id", "")))
+		for g_behind in reg.for_room("gate", rid_l):
+			var gb: Dictionary = g_behind
+			if not gb.has("surface_cell"):
+				continue
+			if not reach_l.has(_cell_key(gb["surface_cell"])):
+				behind.append(str(gb.get("id", "")))
+		if not behind.is_empty():
+			_room_warning("surface_work_behind_the_span", rid_l, "the surface's place for %s is only reachable across the crossing. That is the landing shape one room along, and it is a screen, not a verdict: a pair who cross and come back finish. Play it before changing it." % ", ".join(behind))
 		# A landing with no name is a landing nobody can hang a lamp on: place_lantern takes the room's
 		# landing_node, and a room that authors none falls back to the literal 'landing', which a client
 		# cannot know. doors.landing names the cell; this names the place. An error, since all thirteen
