@@ -384,6 +384,18 @@ func _check_semantics() -> void:
 		if not parked.is_empty():
 			_add("error", "shaft_on_lift_exit", "room/%s" % rid, "'%s' is this room's lift exit and it is also a work bay (%s). A workable bay must not be parked on the lift exit: the exit is a one-way door, so a body that walks there to work a catch cannot walk back, and the channel is dead in play. Move the bay. If you are tempted to move the exit instead, know that it changes the brake-to-exit walk and therefore the derived lift window." % [exit4, ", ".join(parked)])
 
+	# A repair the under layer may commit has to say which station it is fixed at, because the under
+	# player walks station to station and a cell is the surface's language. A warning while the rooms
+	# catch up; it becomes an error once every repair that lists 'under' authors one.
+	for room in reg.of_type("room"):
+		var rid_r := str(room.get("id", ""))
+		for r in reg.for_room("repair", rid_r):
+			var rep: Dictionary = r
+			if not (rep.get("by", []) as Array).has("under"):
+				continue
+			if str(rep.get("under_station", "")).is_empty():
+				_room_warning("repair_without_under_station", rid_r, "repair '%s' may be committed by the under layer but names no under_station, so the diver can only learn by refusal" % str(rep.get("id", "")))
+
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
 		var rid := str(room.get("id", ""))

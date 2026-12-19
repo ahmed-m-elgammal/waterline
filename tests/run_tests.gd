@@ -24,7 +24,7 @@ const ClockRules := preload("res://src/core/clock_rules.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 252
+const EXPECTED_CHECKS := 255
 
 var passed := 0
 var failed := 0
@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_t_new_channel_is_data_only()
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
+	_t_the_diver_learns_where_to_go()
 	_t_the_carriage_and_the_override()
 	_t_catch_belongs_to_the_bay()
 	_t_a_body_is_a_position()
@@ -997,6 +998,25 @@ func _t_live_only_is_a_performance_mode() -> void:
 
 ## The carriage and the override are different things and both have to work: taking the brake while the
 ## cage is standing commits you to its departure, and release_brake gets you out on any tick anyway.
+## A client must be able to see its own state well enough to act without failing at it first. The diver
+## walks station to station, so the repair they may commit says which station, and the refusal names it.
+func _t_the_diver_learns_where_to_go() -> void:
+	print("[the diver learns where to go, not that they were wrong]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	var rows: Array = Views.under(sim.state, reg)["repairs"]
+	var stair := {}
+	for r in rows:
+		if str((r as Dictionary).get("id", "")) == "repair.shaft_nine.stair":
+			stair = r
+	check(str(stair.get("station", "")) == "st.west", "the under projection says which station a repair is fixed at", str(stair))
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	var wrong := sim.submit({"verb": "commit_repair", "actor": "under", "repair": "repair.shaft_nine.stair"})
+	check(not bool(wrong["ok"]) and str(wrong.get("reason", "")).contains("st.west"), "a repair committed from the wrong station names the station", str(wrong.get("reason", "")))
+	_walk_to(sim, "under", "st.west")
+	check(bool(sim.submit({"verb": "commit_repair", "actor": "under", "repair": "repair.shaft_nine.stair"})["ok"]), "and from the station it is fixed at, the diver can commit it")
+
 func _t_the_carriage_and_the_override() -> void:
 	print("[the carriage is a promise, the release is a choice]")
 	var reg := _reg()

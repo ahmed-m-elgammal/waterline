@@ -861,6 +861,12 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 		var here: Array = state.actor("surface")["cell"]
 		if not _same_cell(here, r["surface_cell"]):
 			return _reject("commit_repair", actor, "you must stand at the repair to fix it (%s)" % str(r["surface_cell"]))
+	# The under player walks station to station, so a repair is fixed at a station or not at all: a cell
+	# is the surface's language and the diver does not speak it.
+	if r.has("under_station") and actor == "under":
+		var at := str(state.actor("under")["station"])
+		if at != str(r["under_station"]):
+			return _reject("commit_repair", actor, "this one is fixed at %s" % str(r["under_station"]))
 	var rec: Dictionary = state.repair(repair_id)
 	if bool(rec.get("committed", false)):
 		return _reject("commit_repair", actor, "already repaired")
