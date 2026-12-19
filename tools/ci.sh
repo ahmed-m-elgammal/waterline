@@ -12,7 +12,7 @@ echo "== godot =="
 echo "== data validation =="
 "$GODOT" --headless --path . --script res://src/cli/validate_data.gd
 
-echo "== tests =="
+echo "== tests (lane-owned test files are discovered automatically) =="
 "$GODOT" --headless --path . --script res://tests/run_tests.gd
 
 echo "== greybox boots and runs the proof =="

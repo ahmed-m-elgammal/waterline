@@ -30,6 +30,7 @@ func _init() -> void:
 		"unlocked": [],
 		"meta": [],
 		"lanterns": [],
+		"crossing_cells": [],
 		"events": [],
 		"rejected": []
 	}
@@ -79,6 +80,23 @@ func clutch_at(station: String) -> Dictionary:
 			if bool(c.get("caught", false)):
 				return c
 	return first
+
+# --- surface-side access -----------------------------------------------------
+## Read-only, and the only state question the projection is allowed to ask: can the surface player
+## walk this cell right now? Crossing cells need the bridge held; a gate cell needs its gate open
+## past that gate's walk_open_at. There is deliberately no under-side equivalent.
+func surface_cell_accessible(cell: Array) -> bool:
+	if typeof(cell) != TYPE_ARRAY or cell.size() != 2:
+		return false
+	for gid in data["gates"].keys():
+		var g: Dictionary = data["gates"][gid]
+		var gc: Array = g.get("surface_cell", [])
+		if gc.size() == 2 and int(gc[0]) == int(cell[0]) and int(gc[1]) == int(cell[1]):
+			return float(g.get("open", 0.0)) >= float(g.get("walk_open_at", 0.0))
+	for cc in data.get("crossing_cells", []):
+		if int(cc[0]) == int(cell[0]) and int(cc[1]) == int(cell[1]):
+			return bool(data["brake"].get("held", false))
+	return true
 
 # --- wallets / inventory -----------------------------------------------------
 func wallet(scope: String) -> Dictionary:

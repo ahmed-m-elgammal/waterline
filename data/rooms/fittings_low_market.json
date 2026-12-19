@@ -1,22 +1,74 @@
 {
   "schema": "waterline.defs/1",
   "defs": [
-    {"id": "gate.low_market.main", "type": "gate", "room": "room.low_market", "channel": 1,
-     "surface_cell": [5, 0], "under_station": "st.market", "drain_rate": 1.2, "max_open": 1.0, "open_ticks": 10, "art_ref": "art.sluice"},
-    {"id": "shaft.low_market.main", "type": "shaft", "room": "room.low_market", "surface_cell": [2, 1],
-     "under_station": "st.market", "channel": 1, "travel_ticks": 6, "art_ref": "art.plumb"},
-    {"id": "clutch.low_market.main", "type": "clutch", "room": "room.low_market", "under_station": "st.market",
-     "channel": 1, "grip_ticks": 300, "art_ref": "art.clutch"},
-    {"id": "drive.low_market.main", "type": "drive", "room": "room.low_market", "under_station": "st.market",
-     "torque_per_turn": 0.3, "torque_decay": 0.05, "max_torque": 1.0, "art_ref": "art.drive_wheel"},
-    {"id": "repair.low_market.floor", "type": "repair", "room": "room.low_market",
-     "requires": {"water_at_most": 0.10},
-     "by": ["surface", "under"],
-     "grants": [
-       {"op": "wallet.grant", "wallet": "pair", "currency": "salvage", "amount": 30},
-       {"op": "wallet.grant", "wallet": "profile", "currency": "signal", "amount": 10},
-       {"op": "repair.commit", "repair": "repair.low_market.floor"}
-     ],
-     "permanent": true, "art_ref": "art.sluice"}
+    {
+      "id": "gate.low_market.main",
+      "type": "gate",
+      "room": "room.low_market",
+      "channel": 1,
+      "surface_cell": [
+        5,
+        0
+      ],
+      "under_station": "st.market",
+      "drain_rate": 1.2,
+      "max_open": 1.0,
+      "open_ticks": 10,
+      "art_ref": "art.sluice",
+      "walk_open_at": 0.5
+    },
+    {
+      "id": "shaft.low_market.main",
+      "type": "shaft",
+      "room": "room.low_market",
+      "surface_cell": [
+        2,
+        1
+      ],
+      "under_station": "st.market",
+      "channel": 1,
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.low_market.main",
+      "type": "clutch",
+      "room": "room.low_market",
+      "under_station": "st.market",
+      "channel": 1,
+      "grip_ticks": 300,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.low_market.main",
+      "type": "drive",
+      "room": "room.low_market",
+      "under_station": "st.market",
+      "torque_per_turn": 0.3,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.low_market.floor",
+      "type": "repair",
+      "room": "room.low_market",
+      "requires": {
+        "water_at_most": 0.1
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
+      "grants": [
+        {
+          "op": "repair.commit",
+          "repair": "repair.low_market.floor"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "doc": "Commits the fix and nothing else. No currency, no signal, no unlock: the town's memory is the progression."
+    }
   ]
 }

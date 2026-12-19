@@ -4,10 +4,17 @@ extends RefCounted
 
 var reg
 var store
+var town
 
-func _init(registry, profile) -> void:
+func _init(registry, profile, town_store = null) -> void:
 	reg = registry
 	store = profile
+	town = town_store
+
+func town_repairs() -> int:
+	if town == null:
+		return 0
+	return town.data.get("repairs", {}).size()
 
 func nodes() -> Array:
 	var out: Array = reg.of_type("meta")
@@ -26,7 +33,9 @@ func is_available(node_id: String) -> bool:
 		return false
 	if store.unlocked_meta(node_id):
 		return false
-	return requires_met(node)
+	if not requires_met(node):
+		return false
+	return town_repairs() >= int(node.get("requires_town_repairs", 0))
 
 func next_tier() -> Array:
 	var out: Array = []

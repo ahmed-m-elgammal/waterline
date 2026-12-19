@@ -50,6 +50,9 @@ static func normalize_numbers(value):
 			return value
 
 static func list_json(dir_path: String) -> Array:
+	return list_by_ext(dir_path, ".json")
+
+static func list_by_ext(dir_path: String, ext: String) -> Array:
 	var files: Array = []
 	var d := DirAccess.open(dir_path)
 	if d == null:
@@ -62,8 +65,8 @@ static func list_json(dir_path: String) -> Array:
 			continue
 		var full := dir_path.path_join(name)
 		if d.current_is_dir():
-			files.append_array(list_json(full))
-		elif name.ends_with(".json"):
+			files.append_array(list_by_ext(full, ext))
+		elif name.ends_with(ext):
 			files.append(full)
 		name = d.get_next()
 	d.list_dir_end()

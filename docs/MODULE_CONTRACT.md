@@ -49,6 +49,36 @@ Nothing else exists. A lane that needs a new directory says so first.
    clutch that has already caught. Two tests assert that either layer alone leaves the room flooded.
    Do not add a verb, tool, or effect that lets one layer open a gate by itself.
 
+## Lane-owned tests (nobody edits CI again)
+
+A lane test file is any `res://tests/lane_*.gd` or `res://src/**/*_tests.gd` that exposes
+`run(harness)`. `tests/run_tests.gd` discovers them and `tools/ci.sh` runs the suite, so a lane adds
+tests by adding a file. The harness (`tests/harness.gd`) gives `check(cond, name, detail)` and its
+counts roll into the same green line. `src/net/net_tests.gd` is the working example.
+
+## Standing rule: persistence is write-then-mark
+
+`TownStore.commit` and `TownStore.add_lantern` return whether the write landed. Nothing is marked
+committed, repaired or hung until it has. `EffectRunner` refuses the effect on a false return and the
+sim propagates the refusal. A repair that reads as done and did not persist is the one failure this
+design cannot survive; a test forces the save to fail and asserts the repair does not read as
+committed.
+
+## Standing rule: event text is a projection
+
+An event visible to one layer may never describe the other layer's state, its player, or its
+actions, even in prose. The validator rejects event notes that name a player, and a test scans every
+event a layer can see for the other side's vocabulary.
+
+## Standing rule: no under-side intent names a surface identifier
+
+An under-side intent may not require a gate id, a shaft id or any other surface-side identifier as a
+parameter. An under client that must name a gate id knows a gate exists, which is the exact leak the
+firewall prevents. Crossing beats target their configured brake station through the existing verb;
+`hold_brake` takes an optional legacy `gate` and otherwise resolves the room's
+`crossing.under_brake_station`. The validator enforces this (code `under_intent_names_surface_id`).
+If a future lane needs a surface identifier under there, that is a design smell and it comes to me.
+
 ## Ruling on record: the bridge brake is free
 
 Holding the bridge brake costs zero tabs and zero charges. Its cost is the empty lift leaving and

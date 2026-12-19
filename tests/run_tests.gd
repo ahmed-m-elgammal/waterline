@@ -13,6 +13,7 @@ const Economy := preload("res://src/econ/economy.gd")
 const Session := preload("res://src/net/session.gd")
 const Scenario := preload("res://src/greybox/scenario.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
+const LaneHarness := preload("res://tests/harness.gd")
 
 const TMP := "user://waterline_tests"
 
@@ -37,6 +38,14 @@ func _initialize() -> void:
 	_t_no_tool_can_finish_a_room()
 	_t_brake_is_free()
 	_t_use_tool_pin_param()
+	_t_commit_refused_when_the_town_cannot_save()
+	_t_brake_without_a_gate()
+	_t_under_intent_cannot_require_a_surface_id()
+	_t_crossing_validates()
+	_t_meta_has_no_purchasable_power()
+	_t_surface_accessor_is_one_way()
+	_t_event_text_does_not_leak_a_role()
+	_run_lane_tests()
 	print("")
 	print("---- %d passed, %d failed ----" % [passed, failed])
 	for f in failures:
@@ -172,8 +181,8 @@ func _t_coop_scenario() -> void:
 	check(int(summary["lanterns"]) == 1, "a lantern was hung at the landing")
 	check(bool(summary["lift_missed"]), "the under player missed their lift holding the brake")
 	check(town.has_repair("repair.shaft_nine.stair"), "the repair reached the town store")
-	check(int(session.sim.state.balance("pair", "salvage")) == 40, "the pair was paid in salvage")
-	check(int(session.sim.state.balance("profile", "signal")) == 15, "the profile earned signal")
+	check(int(session.sim.state.balance("pair", "salvage")) == 0, "the commit paid the pair nothing")
+	check(int(session.sim.state.balance("profile", "signal")) == 0, "the commit paid the profile nothing")
 
 func _t_solo_surface_cannot_finish() -> void:
 	print("[solo: the surface player cannot finish alone]")
@@ -265,12 +274,15 @@ func _t_meta_tree() -> void:
 	var reg := _reg()
 	var profile := ProfileStore.new(TMP + "/profile_meta.json")
 	profile.load()
-	var prog := Progression.new(reg, profile)
-	check(not prog.is_available("meta.steady_hand"), "tier 1 is locked before tier 0")
-	check(prog.is_available("meta.first_light"), "tier 0 is available")
-	profile.add_meta("meta.first_light")
-	check(prog.is_available("meta.steady_hand"), "tier 1 opens after tier 0")
-	check(prog.owned().has("meta.first_light"), "the profile remembers the node")
+	var town := TownStore.new(TMP + "/town_meta.json")
+	town.load_or_seed()
+	var prog := Progression.new(reg, profile, town)
+	check(not prog.is_available("meta.bridge_brake"), "the brake node waits for the town to remember a repair")
+	town.commit("repair.shaft_nine.stair", "room.shaft_nine", 10)
+	check(prog.is_available("meta.bridge_brake"), "it opens once the town remembers one")
+	profile.add_meta("meta.bridge_brake")
+	check(not prog.is_available("meta.bridge_brake"), "an owned node is not offered again")
+	check(prog.owned().has("meta.bridge_brake"), "the profile remembers the node")
 
 func _t_determinism() -> void:
 	print("[determinism]")
@@ -339,6 +351,154 @@ func _t_no_tool_can_finish_a_room() -> void:
 		(d["defs"][0] as Dictionary)["scope"] = "town")
 	var issues2 := _validate(root2)
 	check(_codes(issues2).has("role_private_scope"), "a role-private currency outside pair scope fails the build", str(_codes(issues2)))
+
+func _t_commit_refused_when_the_town_cannot_save() -> void:
+	print("[a commit that cannot persist does not happen]")
+	var reg := _reg()
+	var town := TownStore.new("/dev/null/waterline_town.json")
+	town.load_or_seed()
+	check(not town.commit("repair.shaft_nine.stair", "room.shaft_nine", 1), "the town reports the failed save")
+	var sim := WorldSim.new(reg, town, null)
+	sim.start_session("room.shaft_nine", "pair.save", "sess.save")
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	check(bool(sim.state.repair("repair.shaft_nine.stair").get("available", false)), "the repair is available")
+	var r := sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})
+	check(not bool(r["ok"]), "the commit is refused", str(r.get("reason", "")))
+	check(not bool(sim.state.repair("repair.shaft_nine.stair").get("committed", false)), "the repair does not read as committed")
+	check(sim.state.balance("pair", "salvage") == 0, "nothing was paid out either")
+
+func _t_brake_without_a_gate() -> void:
+	print("[the under player holds the brake without naming a gate]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 30})
+	check(bool(held["ok"]), "hold_brake needs no gate id", str(held.get("reason", "")))
+	check(str(sim.state.data["brake"]["gate"]) == "gate.shaft_nine.east", "it resolved the room's crossing brake station")
+	sim.step(32)
+	check(bool(sim.state.data["actors"]["under"].get("lift_missed", false)), "and it still costs the lift")
+
+func _t_under_intent_cannot_require_a_surface_id() -> void:
+	print("[no under intent may require a surface identifier]")
+	var reg := _reg()
+	var spec: Dictionary = reg.intents.get("hold_brake", {})
+	check(not bool((spec.get("params", {}).get("gate", {}) as Dictionary).get("required", false)), "hold_brake's gate is optional")
+	var root := _copy_data("case_under_names_gate")
+	_mutate(root, "rules/intents.json", func(d):
+		(d["intents"]["hold_brake"]["params"]["gate"] as Dictionary)["required"] = true)
+	var issues := _validate(root)
+	check(_codes(issues).has("under_intent_names_surface_id"), "a required gate id on an under verb fails the build", str(_codes(issues)))
+
+func _t_crossing_validates() -> void:
+	print("[crossing beats are checked against the room]")
+	var reg := _reg()
+	var room: Dictionary = reg.get_def("room.shaft_nine")
+	check(room.has("crossing"), "Shaft Nine ships a crossing beat")
+	var root := _copy_data("case_crossing")
+	_mutate(root, "rooms/room_shaft_nine.json", func(d):
+		for r in d["defs"]:
+			if str(r.get("id", "")) == "room.shaft_nine":
+				(r["crossing"] as Dictionary)["under_brake_station"] = "st.nowhere")
+	var issues := _validate(root)
+	check(_codes(issues).has("crossing_unknown_station"), "a crossing pointing at a missing station fails the build", str(_codes(issues)))
+
+func _t_meta_has_no_purchasable_power() -> void:
+	print("[the meta tree sells no power]")
+	var reg := _reg()
+	check(reg.get_def("meta.first_light").is_empty(), "the prototype power node is retired")
+	check(reg.get_def("meta.steady_hand").is_empty(), "the second prototype power node is retired")
+	var clean := true
+	for n in reg.of_type("meta"):
+		if not (n.get("costs", []) as Array).is_empty():
+			clean = false
+		for g in n.get("grants", []):
+			if ["tool.grant", "unlock.grant"].has(str((g as Dictionary).get("op", ""))):
+				clean = false
+	check(clean, "no meta node costs currency or grants a tool")
+	check(not reg.of_type("meta").is_empty(), "the tree still has town-memory nodes")
+
+func _t_surface_accessor_is_one_way() -> void:
+	print("[one named accessor, surface side only]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	check(sim.state.has_method("surface_cell_accessible"), "the surface accessor exists")
+	check(not sim.state.has_method("under_cell_accessible"), "there is no under-side equivalent")
+	var crossing: Dictionary = reg.get_def("room.shaft_nine").get("crossing", {})
+	var mid_cell: Array = (crossing.get("surface_cells", [[0, 0]]) as Array)[1]
+	check(_blocked_has(Views.surface(sim.state, reg), mid_cell), "a crossing cell is blocked while the bridge is not held")
+	sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 10})
+	check(not _blocked_has(Views.surface(sim.state, reg), mid_cell), "holding the bridge opens the crossing cell")
+	var under_view := JSON.stringify(Views.under(sim.state, reg), "", true)
+	check(not under_view.contains("crossing"), "the under projection carries no crossing state")
+	check(not under_view.contains("accessible"), "the under projection has no accessor output")
+	# gate cells join the blocked list until the gate is open past its threshold
+	var gate_cell := [5, 0]
+	check(_blocked_has(Views.surface(sim.state, reg), gate_cell), "a closed gate cell is blocked")
+	sim.state.add_gate_open("gate.shaft_nine.west", 0.6)
+	check(not _blocked_has(Views.surface(sim.state, reg), gate_cell), "an open enough gate cell is walkable")
+
+func _t_event_text_does_not_leak_a_role() -> void:
+	print("[event text is a read surface too]")
+	var reg := _reg()
+	var town := TownStore.new(TMP + "/town_events.json")
+	town.load_or_seed()
+	var session := Session.Loopback.new(reg, town, null)
+	session.start("room.shaft_nine", "pair.events", "sess.events")
+	Scenario.run(session, [])
+	var ids: Array = reg.defs.keys()
+	ids.sort()
+	var surface_banned := ["under", "clutch", "wheel", "brake", "lift", "torque", "station", "below"]
+	var under_banned := ["surface", "channel", "shaft", "plumb", "gate", "street", "cell", "above", "landing", "doors"]
+	var leaks: Array = []
+	for layer in ["surface", "under"]:
+		var banned: Array = surface_banned if layer == "surface" else under_banned
+		for e in session.sim.state.events_for(layer):
+			var text := (str(e.get("name", "")) + " " + str(e.get("note", ""))).to_lower()
+			for id in ids:
+				text = text.replace(str(id).to_lower(), "<id>")
+			for word in banned:
+				if text.contains(word):
+					leaks.append("%s sees '%s' in '%s'" % [layer, word, str(e.get("note", ""))])
+	check(leaks.is_empty(), "no event visible to one layer describes the other", str(leaks))
+	var root := _copy_data("case_event_role")
+	_mutate(root, "progression/meta.json", func(d):
+		for n in d["defs"]:
+			if str(n.get("id", "")) == "meta.bridge_brake":
+				(n["grants"] as Array)[0] = {"op": "event.emit", "event": "meta.brake_known", "note": "the under player can now hold the bridge brake"})
+	var issues := _validate(root)
+	check(_codes(issues).has("event_names_a_role"), "an event note naming a player fails the build", str(_codes(issues)))
+
+func _blocked_has(view: Dictionary, cell: Array) -> bool:
+	for b in view.get("blocked", []):
+		if typeof(b) == TYPE_ARRAY and int(b[0]) == int(cell[0]) and int(b[1]) == int(cell[1]):
+			return true
+	return false
+
+func _run_lane_tests() -> void:
+	var files: Array = []
+	for p in SL.list_by_ext("res://tests", ".gd"):
+		if str(p).get_file().begins_with("lane_"):
+			files.append(str(p))
+	for p in SL.list_by_ext("res://src", ".gd"):
+		if str(p).get_file().ends_with("_tests.gd"):
+			files.append(str(p))
+	files.sort()
+	print("[lane-owned test files: %d]" % files.size())
+	var h := LaneHarness.new()
+	for f in files:
+		var script = load(f)
+		if script == null:
+			check(false, "lane test file loads: " + str(f).get_file())
+			continue
+		var inst = script.new()
+		if inst == null or not inst.has_method("run"):
+			check(false, "lane test file exposes run(harness): " + str(f).get_file())
+			continue
+		print("  -- " + str(f).get_file())
+		inst.run(h)
+	passed += h.passed
+	failed += h.failed
+	failures.append_array(h.failures)
 
 func _t_brake_is_free() -> void:
 	print("[the bridge brake is free]")

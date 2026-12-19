@@ -137,6 +137,13 @@ func _check_value(value, spec: Dictionary, label: String, where: String) -> void
 		"cell":
 			if typeof(value) != TYPE_ARRAY or value.size() != 2 or typeof(value[0]) != TYPE_INT or typeof(value[1]) != TYPE_INT:
 				_add("error", "bad_cell", where, "%s must be [x, y] ints" % label)
+		"string_list":
+			if typeof(value) != TYPE_ARRAY:
+				_add("error", "bad_kind", where, "%s must be an array of strings" % label)
+				return
+			for item in value:
+				if typeof(item) != TYPE_STRING:
+					_add("error", "bad_kind", where, "%s contains a non-string entry" % label)
 		"point_list":
 			if typeof(value) != TYPE_ARRAY:
 				_add("error", "bad_kind", where, "%s must be an array of [x,y]" % label)
@@ -231,7 +238,59 @@ func _check_semantics() -> void:
 			if bool(reg.effect_ops.get(op, {}).get("room_completing", false)):
 				_add("error", "tool_completes_room", "%s/%s" % [str(d.get("type", "")), str(did)], "effect '%s' can finish a room by itself; a carried thing may support a player, never replace the other one" % op)
 
-	# Role-private currency must stay in the pair scope; WorldState namespaces the balance.
+	# Event text is a projection by another name. A note on an event seen by both layers may not
+	# name either player, and an event seen by one layer may not describe the other's state.
+	# Ruling of 19 Dec, after meta.brake_known leaked "the under player" to the surface.
+	for did in reg.defs.keys():
+		var d: Dictionary = reg.defs[did]
+		var lists: Array = []
+		if typeof(d.get("effects", null)) == TYPE_ARRAY:
+			lists.append(d["effects"])
+		if typeof(d.get("grants", null)) == TYPE_ARRAY:
+			lists.append(d["grants"])
+		for lst in lists:
+			for e in lst:
+				if str((e as Dictionary).get("op", "")) != "event.emit":
+					continue
+				var text := (str((e as Dictionary).get("event", "")) + " " + str((e as Dictionary).get("note", ""))).to_lower()
+				for phrase in ["under player", "surface player", "the under side", "the surface side", "player above", "player below"]:
+					if text.contains(phrase):
+						_add("error", "event_names_a_role", "%s/%s" % [str(d.get("type", "")), str(did)], "event text says '%s'; an event that either layer can read may not name a player" % phrase)
+
+	# An under-side intent may not require a surface identifier. Naming a gate id is knowing a gate
+	# exists, which is exactly what the firewall keeps from the under player. Ruling of 19 Dec.
+	for verb in reg.intents.keys():
+		var spec: Dictionary = reg.intents[verb]
+		if (spec.get("layers", []) as Array) != ["under"]:
+			continue
+		for pname in spec.get("params", {}).keys():
+			var pspec: Dictionary = spec["params"][pname]
+			if str(pspec.get("kind", "")) == "id_ref" and ["gate", "shaft", "room"].has(str(pspec.get("of", ""))) and bool(pspec.get("required", false)):
+				_add("error", "under_intent_names_surface_id", "intents/%s" % str(verb), "the under layer may not be required to name a '%s' (%s)" % [str(pspec.get("of", "")), str(pname)])
+
+	# Crossing beats must resolve inside their room.
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		if not room.has("crossing"):
+			continue
+		var cr: Dictionary = room["crossing"]
+		var ugrid: Array = room.get("layers", {}).get("under", {}).get("grid", [0, 0])
+		var sgrid: Array = room.get("layers", {}).get("surface", {}).get("grid", [0, 0])
+		var station_ids: Array = []
+		for st in room.get("layers", {}).get("under", {}).get("stations", []):
+			station_ids.append(str(st.get("id", "")))
+		for key in ["under_brake_station", "under_lift_exit_station"]:
+			if not station_ids.has(str(cr.get(key, ""))):
+				_add("error", "crossing_unknown_station", "room/%s" % rid, "crossing.%s names '%s', not a station of this room" % [key, str(cr.get(key, ""))])
+		for st_id in cr.get("under_lift_detour_stations", []):
+			if not station_ids.has(str(st_id)):
+				_add("error", "crossing_unknown_station", "room/%s" % rid, "crossing detour names '%s', not a station of this room" % str(st_id))
+		for cell in cr.get("surface_cells", []):
+			_check_cell_inside(cell, sgrid, "room/%s crossing.surface_cells" % rid)
+		if ugrid.size() != 2:
+			_add("error", "bad_grid", "room/%s" % rid, "under layer needs a grid for a crossing beat")
+
+	# A repair is the town's memory, never a transaction; WorldState namespaces the balance.
 	for cur in reg.of_type("currency"):
 		if bool(cur.get("role_private", false)) and str(cur.get("scope", "")) != "pair":
 			_add("error", "role_private_scope", "currency/%s" % str(cur.get("id", "")), "role_private currencies must use scope 'pair', got '%s'" % str(cur.get("scope", "")))

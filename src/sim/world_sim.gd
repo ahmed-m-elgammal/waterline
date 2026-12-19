@@ -53,6 +53,7 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 			"channel": int(g.get("channel", 0)),
 			"drain_rate": float(g.get("drain_rate", 0.0)),
 			"open_ticks": int(g.get("open_ticks", 12)),
+			"walk_open_at": float(g.get("walk_open_at", 0.0)),
 			"surface_cell": g.get("surface_cell", [0, 0]).duplicate(),
 			"station": str(g.get("under_station", ""))
 		}
@@ -95,7 +96,13 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 			rec["committed"] = true
 			rec["inherited"] = true
 	if ctx.get("town") != null:
+		for l in ctx["town"].lanterns_in_room(room):
+			state.data["lanterns"].append((l as Dictionary).duplicate(true))
 		ctx["town"].bump_pairs()
+	var crossing: Dictionary = room_def.get("crossing", {})
+	if not crossing.is_empty():
+		for cell in crossing.get("surface_cells", []):
+			state.data["crossing_cells"].append((cell as Array).duplicate())
 	state.push_event("session.started", "pair %s enters %s" % [pair_id, room])
 
 # --- tick --------------------------------------------------------------------
@@ -364,9 +371,23 @@ func _do_turn(actor: String, turns: int) -> Dictionary:
 	state.push_event("wheel.loaded", "the wheel takes the load at %s" % station, ["under"])
 	return _ok("turn_wheel", actor, "torque %.2f into the caught clutch at %s" % [float(d["torque"]), station])
 
+func _brake_gate() -> String:
+	# The under player holds the brake at a station, never by naming a gate. Resolve the room's
+	# crossing brake station first, then fall back to the station the player is standing at.
+	var crossing: Dictionary = _room_def().get("crossing", {})
+	var station := str(crossing.get("under_brake_station", ""))
+	if station == "":
+		station = str(state.data["actors"]["under"].get("station", ""))
+	for gid in state.data["gates"].keys():
+		if str(state.data["gates"][gid].get("station", "")) == station:
+			return str(gid)
+	return ""
+
 func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
+	if gate_id == "":
+		gate_id = _brake_gate()
 	if not state.data["gates"].has(gate_id):
-		return _reject("hold_brake", actor, "gate '%s' is not in this room" % gate_id)
+		return _reject("hold_brake", actor, "there is no brake to hold from %s" % str(state.data["actors"]["under"].get("station", "")))
 	var b: Dictionary = state.data["brake"]
 	b["held"] = true
 	b["gate"] = gate_id
@@ -389,6 +410,9 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 	if not bool(rec.get("available", false)):
 		return _reject("commit_repair", actor, "the room is still too wet to fix this (water %.2f)" % state.water(room_id))
 	var results := EffectRunner.apply_all(state, r.get("grants", []), ctx)
+	for res in results:
+		if not bool((res as Dictionary).get("ok", true)):
+			return _reject("commit_repair", actor, str((res as Dictionary).get("detail", "the commit did not land")))
 	return _ok("commit_repair", actor, "committed %s (%d effects)" % [repair_id, results.size()])
 
 func _do_lantern(actor: String, node: String) -> Dictionary:

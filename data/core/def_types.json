@@ -79,6 +79,36 @@
         },
         "notes": {
           "kind": "string"
+        },
+        "crossing": {
+          "kind": "dict",
+          "doc": "The crossing beat: the surface walks a fixed path while the under player holds the brake. Optional.",
+          "fields": {
+            "surface_cells": {
+              "kind": "point_list",
+              "required": true
+            },
+            "under_brake_station": {
+              "kind": "string",
+              "required": true
+            },
+            "under_lift_exit_station": {
+              "kind": "string",
+              "required": true
+            },
+            "under_lift_detour_stations": {
+              "kind": "string_list"
+            },
+            "walk_ticks_per_cell": {
+              "kind": "int",
+              "required": true,
+              "min": 1
+            },
+            "lift_window_ticks": {
+              "kind": "int",
+              "min": 1
+            }
+          }
         }
       }
     },
@@ -120,6 +150,12 @@
         "art_ref": {
           "kind": "id_ref",
           "of": "art_ref"
+        },
+        "walk_open_at": {
+          "kind": "float",
+          "min": 0.0,
+          "max": 1.0,
+          "doc": "How far open this gate must be before its cell is walkable."
         }
       }
     },
@@ -389,7 +425,7 @@
         },
         "costs": {
           "kind": "cost_list",
-          "required": true
+          "doc": "Optional. Empty means the node is not for sale; it opens on town memory alone."
         },
         "grants": {
           "kind": "effect_list",
@@ -398,6 +434,11 @@
         "art_ref": {
           "kind": "id_ref",
           "of": "art_ref"
+        },
+        "requires_town_repairs": {
+          "kind": "int",
+          "min": 0,
+          "doc": "Committed repairs in the town store before this node opens."
         }
       }
     },
@@ -528,6 +569,11 @@
             "min_wait_ticks": {
               "kind": "int",
               "min": 0
+            },
+            "idle_timeout_ticks": {
+              "kind": "int",
+              "required": true,
+              "min": 1
             }
           }
         },

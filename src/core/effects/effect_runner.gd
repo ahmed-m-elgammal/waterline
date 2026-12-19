@@ -63,12 +63,17 @@ static func apply(state, effect: Dictionary, ctx: Dictionary = {}) -> Dictionary
 				ctx["profile"].add_meta(node)
 			out["detail"] = "meta %s" % node
 		"repair.commit":
+			# The town is the truth. If the write does not land, nothing is marked repaired: a
+			# commit that reads as done and did not persist is the one failure this design cannot survive.
 			var rid := str(effect["repair"])
 			var r: Dictionary = state.repair(rid)
+			if ctx.get("town") != null:
+				if not bool(ctx["town"].commit(rid, str(state.data["room"]), int(state.data["tick"]))):
+					out["ok"] = false
+					out["detail"] = "the town did not save %s; refusing to mark it repaired" % rid
+					return out
 			r["committed"] = true
 			r["available"] = false
-			if ctx.get("town") != null:
-				ctx["town"].commit(rid, str(state.data["room"]), int(state.data["tick"]))
 			out["detail"] = "committed %s" % rid
 		"water.set":
 			state.set_water(str(effect["room"]), float(effect["value"]))
@@ -82,9 +87,12 @@ static func apply(state, effect: Dictionary, ctx: Dictionary = {}) -> Dictionary
 		"lantern.place":
 			var room := str(effect["room"])
 			var node := str(effect["node"])
-			state.add_lantern(room, node)
 			if ctx.get("town") != null:
-				ctx["town"].add_lantern(room, node, int(state.data["tick"]))
+				if not bool(ctx["town"].add_lantern(room, node, int(state.data["tick"]))):
+					out["ok"] = false
+					out["detail"] = "the town did not save the lantern at %s" % node
+					return out
+			state.add_lantern(room, node)
 			out["detail"] = "lantern at %s/%s" % [room, node]
 		_:
 			out["ok"] = false

@@ -8,6 +8,29 @@ static func _palette(reg, room_def: Dictionary) -> Dictionary:
 	var art: Dictionary = reg.get_def(str(room_def.get("art_ref", "")))
 	return art.get("palette", {}).duplicate()
 
+## The one place the surface projection asks the state a question, through the single named
+## accessor WorldState.surface_cell_accessible. Crossing cells that are not passable and gate cells
+## below their threshold join the existing blocked list; no new field is added.
+static func _surface_blocked(state, layer: Dictionary) -> Array:
+	var out: Array = (layer.get("blocked", []) as Array).duplicate(true)
+	var seen: Dictionary = {}
+	for b in out:
+		seen[str(b)] = true
+	var extra: Array = []
+	for cell in state.data.get("crossing_cells", []):
+		extra.append(cell)
+	for gid in state.data["gates"].keys():
+		extra.append(state.data["gates"][gid].get("surface_cell", []))
+	for cell in extra:
+		if typeof(cell) != TYPE_ARRAY or cell.size() != 2:
+			continue
+		if seen.has(str(cell)):
+			continue
+		if not state.surface_cell_accessible(cell):
+			out.append((cell as Array).duplicate())
+			seen[str(cell)] = true
+	return out
+
 static func surface(state, reg) -> Dictionary:
 	var room := str(state.data["room"])
 	var room_def: Dictionary = reg.get_def(room)
@@ -18,7 +41,7 @@ static func surface(state, reg) -> Dictionary:
 		"room": room,
 		"room_title": str(room_def.get("title", "")),
 		"grid": (layer.get("grid", [0, 0]) as Array).duplicate(),
-		"blocked": (layer.get("blocked", []) as Array).duplicate(true),
+		"blocked": _surface_blocked(state, layer),
 		"water": state.water(room),
 		"you": {"cell": (state.data["actors"]["surface"]["cell"] as Array).duplicate()},
 		"doors": (room_def.get("doors", {}) as Dictionary).duplicate(true),

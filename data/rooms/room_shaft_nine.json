@@ -8,22 +8,191 @@
       "tier": 0,
       "layers": {
         "surface": {
-          "grid": [12, 8],
-          "blocked": [[0,0],[11,0],[0,7],[11,7],[5,3],[5,4],[6,3],[6,4],[9,5],[9,6],[2,5],[2,6]]
+          "grid": [
+            12,
+            8
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              11,
+              0
+            ],
+            [
+              0,
+              7
+            ],
+            [
+              11,
+              7
+            ],
+            [
+              5,
+              3
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              6,
+              3
+            ],
+            [
+              6,
+              4
+            ],
+            [
+              9,
+              5
+            ],
+            [
+              9,
+              6
+            ],
+            [
+              2,
+              5
+            ],
+            [
+              2,
+              6
+            ]
+          ]
         },
         "under": {
-          "grid": [12, 8],
-          "blocked": [[0,0],[11,0],[0,7],[11,7],[4,5],[4,6],[5,5],[5,6],[7,2],[7,3],[7,4],[7,5]],
+          "grid": [
+            12,
+            8
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              11,
+              0
+            ],
+            [
+              0,
+              7
+            ],
+            [
+              11,
+              7
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              5,
+              5
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              7,
+              2
+            ],
+            [
+              7,
+              3
+            ],
+            [
+              7,
+              4
+            ],
+            [
+              7,
+              5
+            ]
+          ],
           "stations": [
-            {"id": "st.west", "cell": [3, 3], "kind": "drive_bay"},
-            {"id": "st.east", "cell": [8, 3], "kind": "drive_bay"}
+            {
+              "id": "st.west",
+              "cell": [
+                3,
+                3
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.east",
+              "cell": [
+                8,
+                3
+              ],
+              "kind": "drive_bay"
+            }
           ]
         }
       },
-      "doors": {"surface_entry": [1, 1], "under_entry": [1, 6], "landing": [10, 1]},
-      "repairs": ["repair.shaft_nine.stair"],
+      "doors": {
+        "surface_entry": [
+          1,
+          1
+        ],
+        "under_entry": [
+          1,
+          6
+        ],
+        "landing": [
+          10,
+          1
+        ]
+      },
+      "repairs": [
+        "repair.shaft_nine.stair"
+      ],
       "art_ref": "art.shaft_nine.tiles",
-      "notes": "The proving room. Two channels, two drive bays, one landing."
+      "notes": "The proving room. Two channels, two drive bays, one landing.",
+      "crossing": {
+        "surface_cells": [
+          [
+            5,
+            0
+          ],
+          [
+            6,
+            0
+          ],
+          [
+            7,
+            0
+          ],
+          [
+            8,
+            0
+          ],
+          [
+            9,
+            0
+          ],
+          [
+            10,
+            0
+          ]
+        ],
+        "under_brake_station": "st.east",
+        "under_lift_exit_station": "st.west",
+        "under_lift_detour_stations": [
+          "st.east",
+          "st.west"
+        ],
+        "walk_ticks_per_cell": 4,
+        "lift_window_ticks": 30
+      }
     },
     {
       "id": "room.low_market",
@@ -31,11 +200,106 @@
       "title": "Low Market",
       "tier": 1,
       "layers": {
-        "surface": {"grid": [10, 6], "blocked": [[0,0],[9,0],[0,5],[9,5],[4,2],[4,3],[5,2],[5,3]]},
-        "under": {"grid": [10, 6], "blocked": [[0,0],[9,0],[0,5],[9,5],[6,2],[6,3]], "stations": [{"id": "st.market", "cell": [4, 4], "kind": "drive_bay"}]}
+        "surface": {
+          "grid": [
+            10,
+            6
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              9,
+              0
+            ],
+            [
+              0,
+              5
+            ],
+            [
+              9,
+              5
+            ],
+            [
+              4,
+              2
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              5,
+              2
+            ],
+            [
+              5,
+              3
+            ]
+          ]
+        },
+        "under": {
+          "grid": [
+            10,
+            6
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              9,
+              0
+            ],
+            [
+              0,
+              5
+            ],
+            [
+              9,
+              5
+            ],
+            [
+              6,
+              2
+            ],
+            [
+              6,
+              3
+            ]
+          ],
+          "stations": [
+            {
+              "id": "st.market",
+              "cell": [
+                4,
+                4
+              ],
+              "kind": "drive_bay"
+            }
+          ]
+        }
       },
-      "doors": {"surface_entry": [1, 1], "under_entry": [1, 4], "landing": [8, 1]},
-      "repairs": ["repair.low_market.floor"],
+      "doors": {
+        "surface_entry": [
+          1,
+          1
+        ],
+        "under_entry": [
+          1,
+          4
+        ],
+        "landing": [
+          8,
+          1
+        ]
+      },
+      "repairs": [
+        "repair.low_market.floor"
+      ],
       "art_ref": "art.low_market.tiles",
       "notes": "Second room, added to prove the content pipeline: one channel, one bay."
     }

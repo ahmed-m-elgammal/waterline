@@ -1,17 +1,24 @@
 {
   "schema": "waterline.defs/1",
   "defs": [
-    {"id": "meta.first_light", "type": "meta", "title": "First light", "tier": 0,
-     "requires": [], "costs": [{"currency": "signal", "amount": 10}],
-     "grants": [{"op": "tool.grant", "tool": "tool.brass_lamp", "amount": 1}],
-     "art_ref": "art.lantern"},
-    {"id": "meta.steady_hand", "type": "meta", "title": "Steady hand", "tier": 1,
-     "requires": ["meta.first_light"], "costs": [{"currency": "signal", "amount": 25}],
-     "grants": [{"op": "unlock.grant", "unlock": "unlock.winch_bay"}],
-     "art_ref": "art.drive_wheel"},
-    {"id": "meta.bridge_brake", "type": "meta", "title": "Bridge brake", "tier": 1,
-     "requires": [], "costs": [{"currency": "signal", "amount": 15}],
-     "grants": [{"op": "event.emit", "event": "meta.brake_known", "note": "the under player can now hold the bridge brake"}],
-     "art_ref": "art.clutch"}
-  ]
+    {
+      "id": "meta.bridge_brake",
+      "type": "meta",
+      "title": "Bridge brake",
+      "tier": 1,
+      "requires": [],
+      "costs": [],
+      "grants": [
+        {
+          "op": "event.emit",
+          "event": "meta.brake_known",
+          "note": "the bridge brake can be held"
+        }
+      ],
+      "art_ref": "art.clutch",
+      "requires_town_repairs": 1,
+      "doc": "Knowledge of the bridge brake. The note is deliberately role-neutral: an event seen by both layers may not name either player."
+    }
+  ],
+  "doc": "Town-memory milestones. Nothing here is for sale and nothing here pays: a node opens when the town remembers enough repairs. The prototype purchasable power nodes were retired on 19 Dec along with the repair payout."
 }

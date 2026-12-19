@@ -60,8 +60,8 @@
       "params": {
         "gate": {
           "kind": "id_ref",
-          "required": true,
-          "of": "gate"
+          "of": "gate",
+          "doc": "Legacy and optional. Prefer omitting it: an under client that must name a gate id knows a gate exists, which is the leak the firewall prevents. The sim resolves the room's crossing brake station."
         },
         "ticks": {
           "kind": "int",

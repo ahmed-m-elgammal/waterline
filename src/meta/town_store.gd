@@ -29,11 +29,15 @@ func load_or_seed() -> void:
 func save() -> bool:
 	return SL.write_json(path, data)
 
-func commit(repair_id: String, room: String, tick: int) -> void:
+## Returns whether the write actually landed. Callers must not mark anything committed on false.
+func commit(repair_id: String, room: String, tick: int) -> bool:
 	if not data.has("repairs"):
 		data["repairs"] = {}
 	data["repairs"][repair_id] = {"room": room, "tick": tick}
-	save()
+	if not save():
+		data["repairs"].erase(repair_id)
+		return false
+	return true
 
 func has_repair(repair_id: String) -> bool:
 	return data.get("repairs", {}).has(repair_id)
@@ -45,11 +49,23 @@ func committed_in_room(room: String) -> Array:
 			out.append(rid)
 	return out
 
-func add_lantern(room: String, node: String, tick: int) -> void:
+## Same shape as lanterns_in_room(): {room, node, tick}. Returns whether the write landed.
+func add_lantern(room: String, node: String, tick: int) -> bool:
 	if not data.has("lanterns"):
 		data["lanterns"] = []
-	data["lanterns"].append({"room": room, "node": node, "tick": tick})
-	save()
+	var rec := {"room": room, "node": node, "tick": tick}
+	data["lanterns"].append(rec)
+	if not save():
+		data["lanterns"].erase(rec)
+		return false
+	return true
+
+func lanterns_in_room(room: String) -> Array:
+	var out: Array = []
+	for l in data.get("lanterns", []):
+		if str((l as Dictionary).get("room", "")) == room:
+			out.append((l as Dictionary).duplicate(true))
+	return out
 
 func wallet() -> Dictionary:
 	return data.get("wallet", {})
