@@ -4,7 +4,8 @@ extends RefCounted
 
 const SL := preload("res://src/core/defs/schema_loader.gd")
 const SaveFile := preload("res://src/meta/save_file.gd")
-const VERSION := 1
+const VERSION := 2
+const LANDING_IMPROVEMENTS := ["sheltered_seats", "quiet_gutter"]
 
 var path: String = "user://town_state.json"
 var seed_path: String = "res://data/town/town_seed.json"
@@ -35,7 +36,7 @@ func load_or_seed() -> void:
 			_writable = false
 
 func _migrate(snapshot: Dictionary, version: int) -> Dictionary:
-	if version != 0 and version != VERSION:
+	if version < 0 or version > VERSION:
 		return {}
 	var town_id = snapshot.get("town_id", "")
 	var old_repairs = snapshot.get("repairs", {})
@@ -57,8 +58,26 @@ func _migrate(snapshot: Dictionary, version: int) -> Dictionary:
 		if not (entry is Dictionary and entry.get("room") is String and entry.get("node") is String and not entry["room"].is_empty() and not entry["node"].is_empty()):
 			return {}
 		lanterns.append({"room": entry["room"], "node": entry["node"]})
+	# v1 -> v2: no older save had room choices. Keep those rooms plain, and
+	# only restore the one anonymous choice from a v2 room record.
+	var rooms := {}
+	if version >= 2:
+		var stored_rooms = snapshot.get("rooms", {})
+		if not stored_rooms is Dictionary:
+			return {}
+		for room in stored_rooms:
+			var record = stored_rooms[room]
+			if not (room is String and not room.is_empty() and record is Dictionary):
+				return {}
+			if not record.has("landing_improvement"):
+				continue
+			var choice = record["landing_improvement"]
+			if not (choice is String and LANDING_IMPROVEMENTS.has(choice)):
+				return {}
+			rooms[room] = {"landing_improvement": choice}
 	return {"version": VERSION, "town_id": town_id, "repairs": repairs,
-		"lanterns": lanterns, "wallet": old_wallet.duplicate(true), "pairs_seen": pairs}
+		"lanterns": lanterns, "wallet": old_wallet.duplicate(true), "pairs_seen": pairs,
+		"rooms": rooms}
 
 func _persist(snapshot: Dictionary) -> bool:
 	if not _writable:
@@ -111,6 +130,22 @@ func lanterns_in_room(room: String) -> Array:
 		if entry["room"] == room:
 			lanterns.append(entry.duplicate())
 	return lanterns
+
+## Empty means the room has no inherited improvement.
+func landing_improvement(room: String) -> String:
+	return _data.get("rooms", {}).get(room, {}).get("landing_improvement", "")
+
+## The sim validates and spends the fitting; this call only stores the room's first choice.
+## True means this exact choice is durable, including when retrying a saved choice.
+func commit_landing_improvement(room: String, improvement: String) -> bool:
+	if not _writable or room.is_empty() or not LANDING_IMPROVEMENTS.has(improvement):
+		return false
+	var existing := landing_improvement(room)
+	if not existing.is_empty():
+		return existing == improvement
+	var next := _data.duplicate(true)
+	next["rooms"][room] = {"landing_improvement": improvement}
+	return _persist(next)
 
 func wallet() -> Dictionary:
 	return _data.get("wallet", {}).duplicate(true)
