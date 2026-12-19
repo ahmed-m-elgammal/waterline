@@ -1408,26 +1408,9 @@ func _cell_key(cell: Array) -> String:
 	return "%d,%d" % [int(cell[0]), int(cell[1])]
 
 func _reachable_from(grid: Array, blocked: Dictionary, start: Array) -> Dictionary:
-	var seen: Dictionary = {}
-	var begin := _cell_key(start)
-	if begin == "?" or blocked.has(begin):
-		return seen
-	seen[begin] = true
-	var queue: Array = [start]
-	var head := 0
-	while head < queue.size():
-		var cur: Array = queue[head]
-		head += 1
-		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
-			var n := [int(cur[0]) + int(d[0]), int(cur[1]) + int(d[1])]
-			if int(n[0]) < 0 or int(n[1]) < 0 or int(n[0]) >= int(grid[0]) or int(n[1]) >= int(grid[1]):
-				continue
-			var k := _cell_key(n)
-			if seen.has(k) or blocked.has(k):
-				continue
-			seen[k] = true
-			queue.append(n)
-	return seen
+	if _cell_key(start) == "?":
+		return {}
+	return CrossingWindow.reachable_from(grid, blocked, start)
 
 func _check_room_facts() -> void:
 	room_facts = {"rooms": {}, "ticks": {}}

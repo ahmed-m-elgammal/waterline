@@ -150,6 +150,36 @@ static func _earned_window(room_def: Dictionary, rules: Dictionary) -> int:
 	var walk := ticks_for_cells(cells, rules)
 	return int(ceil(float(walk) * float(SAFETY_NUMERATOR) / float(SAFETY_DENOMINATOR)))
 
+## WHICH CELLS A BODY CAN REACH, and the one copy of it. This was written three times: once in the
+## validator, once in lane L5's room tests, and a third shape in the walker's route finding. Three copies
+## of a flood fill is three chances for a room to pass a check it does not pass, so the shared one lives
+## here and the callers delegate.
+##
+## blocked is keyed "x,y" and the return is the same key set, so a caller can ask a cell by name.
+static func reachable_from(grid: Array, blocked: Dictionary, start: Array) -> Dictionary:
+	var seen: Dictionary = {}
+	if start.size() != 2:
+		return seen
+	var begin := "%d,%d" % [int(start[0]), int(start[1])]
+	if blocked.has(begin):
+		return seen
+	seen[begin] = true
+	var queue: Array = [start]
+	var head := 0
+	while head < queue.size():
+		var cur: Array = queue[head]
+		head += 1
+		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			var n := [int(cur[0]) + int(d[0]), int(cur[1]) + int(d[1])]
+			if int(n[0]) < 0 or int(n[1]) < 0 or int(n[0]) >= int(grid[0]) or int(n[1]) >= int(grid[1]):
+				continue
+			var k := "%d,%d" % [int(n[0]), int(n[1])]
+			if seen.has(k) or blocked.has(k):
+				continue
+			seen[k] = true
+			queue.append(n)
+	return seen
+
 static func _distance(a: Array, b: Array, grid: Array, blocked: Dictionary) -> int:
 	if a.size() != 2 or b.size() != 2:
 		return -1

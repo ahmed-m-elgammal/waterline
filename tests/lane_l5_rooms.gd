@@ -10,6 +10,7 @@ const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const TownStore := preload("res://src/meta/town_store.gd")
 const Session := preload("res://src/net/session.gd")
 const Views := preload("res://src/view/projection.gd")
+const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
 const Validator := preload("res://src/core/validate/validator.gd")
 
@@ -479,26 +480,9 @@ func _key(cell: Array) -> String:
 	return "%d,%d" % [int(cell[0]), int(cell[1])]
 
 func _reach(grid: Array, blocked: Dictionary, start: Array) -> Dictionary:
-	var seen := {}
-	var begin := _key(start)
-	if blocked.has(begin):
-		return seen
-	seen[begin] = true
-	var queue: Array = [start]
-	var head := 0
-	while head < queue.size():
-		var cur: Array = queue[head]
-		head += 1
-		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
-			var n := [int(cur[0]) + int(d[0]), int(cur[1]) + int(d[1])]
-			if int(n[0]) < 0 or int(n[1]) < 0 or int(n[0]) >= int(grid[0]) or int(n[1]) >= int(grid[1]):
-				continue
-			var k := _key(n)
-			if seen.has(k) or blocked.has(k):
-				continue
-			seen[k] = true
-			queue.append(n)
-	return seen
+	# One flood fill, in the shared home. This file had its own copy, and a room can pass one and fail the
+	# other, which is the sort of thing that makes a green test worth less than it looks.
+	return CrossingWindow.reachable_from(grid, blocked, start)
 
 func _t_no_room_is_a_cycle(h, reg) -> void:
 	for room in reg.of_type("room"):
