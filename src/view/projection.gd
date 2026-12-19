@@ -285,7 +285,16 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		})
 	for r in reg.for_room("repair", room):
 		var rec: Dictionary = state.repair(str(r["id"]))
-		out["repairs"].append({"id": str(r["id"]), "available": bool(rec.get("available", false)), "committed": bool(rec.get("committed", false))})
+		var srow := {"id": str(r["id"]), "available": bool(rec.get("available", false)), "committed": bool(rec.get("committed", false))}
+		# The diver's row already names the station a repair is fixed at, because a client that had to
+		# learn the place by failing walks the room first. The surface's row named nothing, so the same
+		# walk-the-room-first shape was on the other screen and nobody noticed: the under side carried
+		# the place and the surface side did not. A cell is the surface's language; this is the place it
+		# must stand, for a repair it may take, and it is room content rather than the other player's
+		# state.
+		if (r.get("by", []) as Array).has("surface") and r.has("surface_cell"):
+			srow["surface_cell"] = (r["surface_cell"] as Array).duplicate()
+		out["repairs"].append(srow)
 	return out
 
 static func under(state, reg, live_only: bool = false) -> Dictionary:

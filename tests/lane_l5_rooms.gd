@@ -327,6 +327,7 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 		var last: Array = (reg.for_room("repair", rid)[reg.for_room("repair", rid).size() - 1] as Dictionary).get("by", [])
 		if last.size() == 1:
 			single.append(rid)
+	# THIS ASSERTION MOVED WITH THE RULE: it allowed one single-layer finish and now allows two.
 	# Two rooms now: weir_walk ends on the diver at the far bay, which is the room's subject, and the
 	# choke ends on the surface because its last checkpoint is on the far side of the room's only door
 	# and a diver who can take it from below can leave the surface stranded. Both say why in their own
@@ -343,6 +344,7 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 	h.check(float(throat.get("close_rate", 0.0)) > 0.0, "and it falls shut unless the diver keeps turning it")
 	var choke: Dictionary = reg.get_def("repair.choke.choke")
 	var req: Dictionary = choke.get("requires", {})
+	# THIS ASSERTION USED TO ASSERT THE TRAP. It read "the far checkpoint has a window at both ends".
 	# It had a window at both ends and the floor was a trap: the water only falls, so a pair still
 	# walking when it passed the floor lost the checkpoint for the rest of the run, silently, and the
 	# room kept taking their actions. The checkpoint is one-sided now and it is the surface's, because a

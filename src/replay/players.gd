@@ -87,6 +87,7 @@ class Nav extends RefCounted:
 ## Sees the lanes, drops the keyed plumb, cannot move anything. Works out which channel would open
 ## the way by walking the route with the sluices taken out of the wall, then drops the weight there.
 class Surface extends RefCounted:
+	static var _cell_re: RegEx = null
 	var p: Dictionary
 	var rng: RandomNumberGenerator
 	var next_ok := 0
@@ -113,6 +114,15 @@ class Surface extends RefCounted:
 	var last_drop := {}
 
 	var repair_cells := {}
+
+	static func _cell_in(text: String) -> Array:
+		if _cell_re == null:
+			_cell_re = RegEx.new()
+			_cell_re.compile("\\(([0-9]+),\\s*([0-9]+)\\)")
+		var hit := _cell_re.search(text)
+		if hit == null:
+			return []
+		return [int(hit.get_string(1)), int(hit.get_string(2))]
 
 	func _init(profile: Dictionary, r: RandomNumberGenerator, room_doors: Dictionary = {}, rooms_repairs: Dictionary = {}) -> void:
 		p = profile
@@ -166,6 +176,16 @@ class Surface extends RefCounted:
 				var r0: Dictionary = avail[0]
 				var where: Array = repair_cells.get(str(r0.get("id", "")), [])
 				if where.size() != 2:
+					# A player who has not been told where the work is tries it where they stand. The
+					# room answers with the place, and that answer is the only thing on this screen that
+					# names it: "you must stand at the repair to fix it (7,4)". Reading it back is what a
+					# person does with a refusal, and it is how the Threshold's one illegible step is
+					# legible after all.
+					var attempt := _submit(loop, {"verb": "commit_repair", "repair": str(r0.get("id", ""))})
+					if not bool(attempt.get("ok", false)):
+						var m := _cell_in(str(attempt.get("reason", "")))
+						if m.size() == 2:
+							repair_cells[str(r0.get("id", ""))] = m
 					return
 				if int(me[0]) != int(where[0]) or int(me[1]) != int(where[1]):
 					var step := Nav.step(me, where, v.get("grid", [0, 0]), _passable(v))
@@ -315,6 +335,11 @@ class Surface extends RefCounted:
 			return
 		if int(me[0]) == int(landing[0]) and int(me[1]) == int(landing[1]):
 			reached_landing = true
+			# The landing's name comes off this player's own screen. It used to come from room content,
+			# which meant no walker ever tested that a client could name the place it was standing on.
+			var named := str((v.get("doors", {}) as Dictionary).get("landing_node", ""))
+			if not named.is_empty():
+				landing_node = named
 			var res := _submit(loop, {"verb": "place_lantern", "node": landing_node})
 			if bool(res.get("ok", false)):
 				lantern_done = true

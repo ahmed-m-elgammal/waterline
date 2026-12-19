@@ -145,7 +145,9 @@ func _t_each_room_asks_something_new(h, reg) -> void:
 	# lean on three different things.
 	var pool: Dictionary = reg.get_def("room.standing_pool")
 	var pool_rep: Dictionary = reg.get_def("repair.standing_pool.sill")
-	# The sill used to want a floor under the water as well as a ceiling, and that floor was a trap:
+	# THIS ASSERTION USED TO ASSERT THE TRAP. It read "the standing pool's sill can only be set while
+	# there is water", and the pair who drained it could not set it at all. The sill used to want a floor
+	# under the water as well as a ceiling, and that floor was a trap:
 	# the water only falls, so a slow pair lost the only checkpoint in the room for good and nothing
 	# said so. The rule now is one-sided, and the assertion is that the shape cannot come back.
 	h.check(not pool_rep["requires"].has("water_at_least"), "the standing pool's sill has no floor under the water, so a slow pair cannot lose the room for good", str(pool_rep["requires"]))
