@@ -20,7 +20,6 @@ const NAMES := [
 	"someone_held_a_span_nobody_used",
 	"someone_held_after_the_other_stopped",
 	"the_last_repair_in_the_town",
-	"the_span_closed_under_somebody",
 	"the_diver_rode_the_lift",
 ]
 
@@ -102,6 +101,5 @@ static func of(state) -> Dictionary:
 		"someone_held_a_span_nobody_used": unused,
 		"someone_held_after_the_other_stopped": after,
 		"the_last_repair_in_the_town": bool(state.last_repair_in_town()),
-		"the_span_closed_under_somebody": bool(state.span_forced()) and not holds.is_empty(),
 		"the_diver_rode_the_lift": bool(state.rode_lift()),
 	}

@@ -63,25 +63,6 @@
       ]
     },
     {
-      "id": "ending.span_closed",
-      "type": "ending",
-      "title": "The span closed under one of you",
-      "order": 22,
-      "when": [
-        "record_complete",
-        "finished",
-        "the_span_closed_under_somebody"
-      ],
-      "lines": [
-        "You both came out at the same landing, and one of you got there the long way round.",
-        "The span shut while somebody was still on it. They were put back on the near side and had to walk it again.",
-        "The record says when it shut. It does not say why, and it does not say who was holding it. Neither of you can know that from here, and this will not guess."
-      ],
-      "town_lines": [
-        "The stair stays dry. Whoever comes next inherits the work and not the pair."
-      ]
-    },
-    {
       "id": "ending.rode_up",
       "type": "ending",
       "title": "One of you came up in the lift",
