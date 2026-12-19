@@ -9,6 +9,7 @@ const Views := preload("res://src/view/projection.gd")
 const TownStore := preload("res://src/meta/town_store.gd")
 const ProfileStore := preload("res://src/meta/profile_store.gd")
 const Progression := preload("res://src/meta/progression.gd")
+const Wallets := preload("res://src/econ/wallets.gd")
 const Economy := preload("res://src/econ/economy.gd")
 const Session := preload("res://src/net/session.gd")
 const Scenario := preload("res://src/greybox/scenario.gd")
@@ -38,6 +39,10 @@ func _initialize() -> void:
 	_t_authority_is_enforced()
 	_t_repairs_persist_and_are_inherited()
 	_t_economy()
+	_t_economy_persistence_and_race()
+	_t_utility_privacy_and_lifecycle()
+	_t_authored_economy_fixtures()
+	_t_unsafe_tool_defs()
 	_t_meta_tree()
 	_t_determinism()
 	_t_new_channel_is_data_only()
@@ -195,7 +200,7 @@ func _t_coop_scenario() -> void:
 	check(int(summary["lanterns"]) == 1, "a lantern was hung at the landing")
 	check(bool(summary["lift_missed"]), "the under player missed their lift holding the brake")
 	check(town.has_repair("repair.shaft_nine.stair"), "the repair reached the town store")
-	check(int(session.sim.state.balance("pair", "salvage")) == 0, "the commit paid the pair nothing")
+	check(int(session.sim.state.balance("pair", "salvage")) == 40, "the checkpoint issued run-only pair salvage")
 	check(int(session.sim.state.balance("profile", "signal")) == 0, "the commit paid the profile nothing")
 
 func _t_solo_surface_cannot_finish() -> void:
@@ -270,6 +275,9 @@ func _t_economy() -> void:
 	var reg := _reg()
 	var sim := _new_sim(reg)
 	sim.state.data["wallets"]["town"]["chit"] = 12
+	var public_buy := sim.submit({"verb": "buy", "actor": "surface", "def": "tool.tally_book", "legacy_economy": true})
+	check(not bool(public_buy["ok"]), "legacy tools are unavailable even if a client sends their flag")
+	sim.ctx["legacy_economy"] = true
 	var rich := sim.submit({"verb": "buy", "actor": "surface", "def": "tool.tally_book"})
 	check(bool(rich["ok"]), "buying the tally book with 12 chit", str(rich.get("reason", rich.get("detail", ""))))
 	check(sim.state.inventory_count("tool.tally_book") == 1, "the tool is in the inventory")
@@ -685,15 +693,21 @@ func _t_use_tool_pin_param() -> void:
 	print("[use_tool takes an optional pin]")
 	var reg := _reg()
 	var sim := _new_sim(reg)
-	sim.state.inventory_add("tool.brass_lamp", 1)
-	var plain := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.brass_lamp"})
+	_econ_test_fixtures(sim)
+	Wallets.grant(sim.state, "service_tab", 2, reg, sim.ctx, "surface")
+	var plain := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.lane_glass"})
 	check(bool(plain["ok"]), "use_tool without pin is still valid", str(plain.get("reason", "")))
-	sim.state.inventory_add("tool.brass_lamp", 1)
-	var pinned := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.brass_lamp", "pin": true})
+	sim.step(10)
+	var pinned := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.lane_glass", "pin": true})
 	check(bool(pinned["ok"]), "use_tool with pin:true is valid", str(pinned.get("reason", "")))
-	sim.state.inventory_add("tool.brass_lamp", 1)
-	var bad := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.brass_lamp", "pin": "yes"})
+	var bad := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.lane_glass", "pin": "yes"})
 	check(not bool(bad["ok"]), "pin must be a bool")
+
+func _econ_test_fixtures(sim) -> void:
+	sim.ctx["economy_rack"] = func(_actor): return true
+	sim.ctx["economy_snapshot_local"] = func(_actor, _source, _cells): return true
+	sim.ctx["economy_survey"] = func(_actor, survey):
+		return {"source": "test-mark", "sample": 0.2 if survey in ["tide", "drain"] else "left"}
 
 # --- helpers -----------------------------------------------------------------
 func _copy_data(case_name: String) -> String:
@@ -726,3 +740,134 @@ func _validate(root: String) -> Array:
 	reg.load_all(root)
 	var v := Validator.new()
 	return v.validate(reg)
+
+func _t_economy_persistence_and_race() -> void:
+	print("[economy: persistence and duplicate-repair race]")
+	var reg := _reg()
+	var path := TMP + "/town_economy.json"
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var a := Session.Loopback.new(reg, town, null)
+	var b := Session.Loopback.new(reg, town, null)
+	a.start("room.shaft_nine", "pair.a", "session.a")
+	b.start("room.shaft_nine", "pair.b", "session.b")
+	var claim := {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"}
+	# Both sessions have drained their room when the two repair requests become ready together.
+	a.sim.state.set_water(a.sim.room_id, 0.0)
+	b.sim.state.set_water(b.sim.room_id, 0.0)
+	a.tick()
+	b.tick()
+	var first: Dictionary = a.submit("surface", claim)
+	var duplicate: Dictionary = b.submit("surface", claim)
+	check(bool(first["ok"]) and not bool(duplicate["ok"]), "only one already-open session claims the repair")
+	check(a.sim.state.balance("pair", "salvage") == 40 and b.sim.state.balance("pair", "salvage") == 0, "only winning pair receives salvage")
+	check(Wallets.balance(a.sim.state, reg, "service_tab", "surface") == 2 and Wallets.balance(a.sim.state, reg, "service_tab", "under") == 2, "tabs issue independently to winning roles")
+	check(Wallets.balance(b.sim.state, reg, "service_tab", "surface") == 0 and Wallets.balance(b.sim.state, reg, "service_tab", "under") == 0, "stale session cannot mint either role's tabs")
+	check(int(town.wallet()["chit"]) == 10, "town receives exactly one chit grant")
+	check(not bool(a.submit("surface", claim)["ok"]), "repeating the winning request earns nothing")
+	var reload := TownStore.new(path)
+	reload.load_or_seed()
+	var c := Session.Loopback.new(reg, reload, null)
+	c.start("room.shaft_nine", "pair.c", "session.c")
+	check(c.sim.state.balance("pair", "salvage") == 0 and Wallets.balance(c.sim.state, reg, "service_tab", "surface") == 0, "fresh session cannot inherit salvage or tabs")
+	check(c.sim.state.balance("town", "chit") == 10 and not bool(c.submit("surface", claim)["ok"]), "chits persist but an inherited repair cannot pay again")
+	_econ_test_fixtures(c.sim)
+	check(bool(c.submit("surface", {"verb": "buy", "def": "unlock.bench_trim"})["ok"]), "persistent chits can fund a cosmetic selection")
+	var paid := TownStore.new(path)
+	paid.load_or_seed()
+	check(int(paid.wallet()["chit"]) == 0, "town chit spending survives reload")
+	paid.set_wallet_currency("chit", 10)
+	var unpaid := _new_sim(reg, paid)
+	_econ_test_fixtures(unpaid)
+	paid.path = TMP + "/missing-directory/blocked.json"
+	# FileAccess cannot replace a directory with a save and the existing wallet remains authoritative.
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(paid.path))
+	var no_payment := unpaid.submit({"verb": "buy", "actor": "surface", "def": "unlock.bench_trim"})
+	check(not bool(no_payment["ok"]) and int(paid.wallet()["chit"]) == 10 and not unpaid.state.economy_has_unlock("unlock.bench_trim"), "a failed durable debit does not grant a purchase")
+	var failed_town := TownStore.new(TMP + "/town_economy_failure.json")
+	failed_town.load_or_seed()
+	var failed := _new_sim(reg, failed_town)
+	failed_town.path = TMP # directory, not a writable file
+	failed.state.set_water(failed.room_id, 0.0)
+	failed.step()
+	check(not bool(failed.submit({"verb": "commit_repair", "actor": "surface", "repair": claim["repair"]})["ok"]), "a failed town save rejects repair")
+	check(not bool(failed.state.repair(claim["repair"])["committed"]) and not failed_town.has_repair(claim["repair"]) and failed.state.balance("pair", "salvage") == 0, "a failed durable claim changes neither committed state nor balance")
+
+func _t_utility_privacy_and_lifecycle() -> void:
+	print("[utility lifecycle and role privacy]")
+	var reg := _reg()
+	var session := Session.Loopback.new(reg)
+	session.start("room.shaft_nine", "pair.tools", "sess.tools")
+	var sim = session.sim
+	_econ_test_fixtures(sim)
+	check(not bool(session.submit("surface", {"verb": "buy", "def": "tool.echo_fork", "actor": "under"})["ok"]), "stamped actor cannot fit another role's tool")
+	check(bool(session.submit("surface", {"verb": "buy", "def": "tool.lane_glass"})["ok"]), "first fitting is free")
+	check(not bool(session.submit("surface", {"verb": "buy", "def": "tool.tide_float"})["ok"]), "after the free fitting, a zero-tab swap is rejected")
+	sim.state.set_water(sim.room_id, 0.0)
+	session.tick()
+	check(bool(session.submit("surface", {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"})["ok"]), "shared repair issues utility funds")
+	check(bool(session.submit("surface", {"verb": "buy", "def": "tool.tide_float"})["ok"]), "an affordable swap fits the alternate tool")
+	check(Wallets.balance(sim.state, reg, "service_tab", "surface") == 1 and Wallets.balance(sim.state, reg, "service_tab", "under") == 2, "swap charges only the actor's tab")
+	var duplicate_costs := [{"currency": "service_tab", "amount": 1}, {"currency": "service_tab", "amount": 1}]
+	check(not Economy.can_afford(sim.state, duplicate_costs, reg, "surface") and not Economy.charge(sim.state, duplicate_costs, reg, "surface")["ok"], "duplicate cost lines are aggregated before any charge")
+	check(Wallets.balance(sim.state, reg, "service_tab", "surface") == 1, "rejected total does not debit a partial cost")
+	check(not bool(session.submit("surface", {"verb": "use_tool", "tool": "tool.tide_float", "pin": "true"})["ok"]), "pin is a typed bool, not a coerced string")
+	var surface_before_under_action: Array = session.view("surface")["shop"].duplicate(true)
+	check(bool(session.submit("under", {"verb": "use_tool", "tool": "tool.echo_fork"})["ok"]), "Under starts its own survey")
+	session.tick(14)
+	check((session.view("under")["reading"] as Dictionary).is_empty(), "sampling takes the authored duration")
+	session.tick()
+	check(not (session.view("under")["reading"] as Dictionary).is_empty() and (session.view("surface")["reading"] as Dictionary).is_empty(), "Under's completed sample is only visible to Under")
+	check(bool(session.submit("under", {"verb": "use_tool", "tool": "tool.echo_fork", "pin": true})["ok"]), "explicit pin spends two tabs on a fresh sample")
+	check(Wallets.balance(sim.state, reg, "service_tab", "surface") == 1 and Wallets.balance(sim.state, reg, "service_tab", "under") == 0, "pin cannot spend the partner's funds")
+	check(session.view("surface")["shop"] == surface_before_under_action and (session.view("surface")["reading"] as Dictionary).is_empty(), "Surface shop and reading do not change when Under pins")
+	check(not JSON.stringify(session.view("surface")["shop"]).contains("echo_fork") and not JSON.stringify(session.view("under")["shop"]).contains("lane_glass"), "each shop lists only its own role tools and neutral offers")
+	check(not JSON.stringify(session.view("under")["reading"]).contains("source"), "reading projection contains no fixture origin")
+	session.tick(249)
+	check(bool(session.view("under")["reading"].get("pinned", false)), "pin survives its last allowed tick")
+	session.tick()
+	check((session.view("under")["reading"] as Dictionary).is_empty() and not sim.state.economy_get("under").has("pinned"), "pin expires at the deadline in projection and authoritative state")
+	check(not bool(session.submit("under", {"verb": "use_tool", "tool": "tool.echo_fork", "pin": true})["ok"]), "cannot pin an expired sample")
+	check(bool(session.submit("surface", {"verb": "use_tool", "tool": "tool.tide_float"})["ok"]), "Surface starts its own survey")
+	session.tick(15)
+	check(not (session.view("surface")["reading"] as Dictionary).is_empty() and (session.view("under")["reading"] as Dictionary).is_empty(), "Surface's completed sample is only visible to Surface")
+
+func _t_unsafe_tool_defs() -> void:
+	print("[tool firewall]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	var legacy: Dictionary = reg.get_def("tool.drag_hook")
+	legacy["effects"] = [{"op": "gate.open", "gate": "gate.shaft_nine.west", "amount": 1.0}]
+	var v := Validator.new()
+	check(_codes(v.validate(reg)).has("unsafe_tool_effect"), "guard rejects direct machine effects even on a legacy asset")
+	sim.ctx["legacy_economy"] = true
+	sim.state.inventory_add("tool.drag_hook")
+	check(not bool(sim.submit({"verb": "use_tool", "actor": "under", "tool": "tool.drag_hook"})["ok"]) and float(sim.state.gate("gate.shaft_nine.west")["open"]) == 0.0, "an injected legacy effect cannot transmit power or open a passage")
+	var live: Dictionary = reg.get_def("tool.lane_glass")
+	live["effects"] = [{"op": "repair.commit", "repair": "repair.shaft_nine.stair"}]
+	check(_codes(v.validate(reg)).has("unsafe_tool_effect"), "live tools cannot claim repairs or change progression")
+
+func _t_authored_economy_fixtures() -> void:
+	print("[utility uses authored fixture locations]")
+	var reg := _reg()
+	var room := reg.get_def("room.shaft_nine")
+	# Record shape matches L5's fixture type. This branch exercises the adapter without claiming L5's schema.
+	reg._add_def({"id": "fixture.test.rack", "type": "fixture", "room": room["id"], "layer": "surface", "cell": [1, 4]}, "test")
+	reg._add_def({"id": "fixture.test.lane", "type": "fixture", "room": room["id"], "layer": "surface", "cell": [2, 4], "tool": "tool.lane_glass"}, "test")
+	reg._add_def({"id": "fixture.test.echo", "type": "fixture", "room": room["id"], "layer": "under", "cell": [1, 4], "tool": "tool.echo_fork"}, "test")
+	room["layers"]["under"]["stations"].append({"id": "st.test_echo", "cell": [1, 4], "kind": "survey"})
+	var sim := _new_sim(reg)
+	Wallets.grant(sim.state, "service_tab", 2, reg, sim.ctx, "surface")
+	var buy := {"verb": "buy", "actor": "surface", "def": "tool.lane_glass"}
+	check(not bool(sim.submit(buy)["ok"]), "a request made away from a rack does not fit or charge")
+	check(bool(sim.submit({"verb": "walk", "actor": "surface", "to": "1,4"})["ok"]) and bool(sim.submit(buy)["ok"]), "the room's same-layer rack enables fitting")
+	var read := {"verb": "use_tool", "actor": "surface", "tool": "tool.lane_glass"}
+	check(not bool(sim.submit(read)["ok"]), "a rack is not a survey mark")
+	check(bool(sim.submit({"verb": "walk", "actor": "surface", "to": "2,4"})["ok"]) and bool(sim.submit(read)["ok"]), "an authored matching mark starts the read")
+	check(bool(sim.submit({"verb": "walk", "actor": "under", "to": "st.test_echo"})["ok"]) and bool(sim.submit({"verb": "use_tool", "actor": "under", "tool": "tool.echo_fork"})["ok"]), "an Under mark is reachable through its neutral station")
+	sim.step(10)
+	check(bool(sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.lane_glass", "pin": true})["ok"]), "the real fixture can pin an authored reading")
+	check(bool(sim.submit({"verb": "walk", "actor": "surface", "to": "4,4"})["ok"]) and not Economy.reading(sim.state, "surface").is_empty(), "the player can carry a pin to a nearby fork")
+	check(bool(sim.submit({"verb": "walk", "actor": "surface", "to": "10,4"})["ok"]) and Economy.reading(sim.state, "surface").is_empty(), "a player leaving the configured locality loses the pin immediately")
+	sim.step(5)
+	check(not Economy.reading(sim.state, "under").is_empty(), "the other role's survey continues on its own fixture clock")

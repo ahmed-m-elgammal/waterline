@@ -18,6 +18,8 @@ static func _canonical_lanterns(state, room_def: Dictionary) -> Array:
 		out.append({"room": str(rec["room"]), "node": str(rec["node"])})
 	return out
 
+const Economy := preload("res://src/econ/economy.gd")
+
 static func _palette(reg, room_def: Dictionary) -> Dictionary:
 	var art: Dictionary = reg.get_def(str(room_def.get("art_ref", "")))
 	return art.get("palette", {}).duplicate()
@@ -65,6 +67,8 @@ static func surface(state, reg) -> Dictionary:
 		"repairs": [],
 		"lanterns": _canonical_lanterns(state, room_def),
 		"events": state.events_for("surface"),
+		"shop": Economy.shop(state, reg, "surface"),
+		"reading": Economy.reading(state, "surface"),
 		"palette": _palette(reg, room_def)
 	}
 	var gate_ids: Array = state.data["gates"].keys()
@@ -113,6 +117,8 @@ static func under(state, reg) -> Dictionary:
 		"stations": [],
 		"repairs": [],
 		"events": state.events_for("under"),
+		"shop": Economy.shop(state, reg, "under"),
+		"reading": Economy.reading(state, "under"),
 		"palette": _palette(reg, room_def)
 	}
 	var stations: Array = layer.get("stations", [])

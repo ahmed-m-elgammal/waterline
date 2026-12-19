@@ -4,6 +4,7 @@ extends RefCounted
 ## Public: validate(registry) -> Array of {severity, code, where, message}.
 ## This is what CI runs, and what the greybox refuses to boot without.
 
+const Economy := preload("res://src/econ/economy.gd")
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Lint := preload("res://src/view/projection_lint.gd")
 
@@ -200,6 +201,10 @@ func _check_effect(effect, label: String, where: String) -> void:
 				_add("error", "missing_effect_param", where, "%s effect '%s' is missing param '%s'" % [label, op, pname])
 			continue
 		_check_value(effect[pname], pspec, "%s.%s.%s" % [label, op, pname], where)
+	if op in ["wallet.grant", "wallet.charge"]:
+		var cur: Dictionary = reg.get_def(str(effect.get("currency", "")))
+		if not cur.is_empty() and cur.get("scope") != effect.get("wallet"):
+			_add("error", "currency_scope_mismatch", where, "%s cannot override the currency scope" % label)
 	for pname in effect.keys():
 		if pname == "op":
 			continue
@@ -211,6 +216,21 @@ func _check_semantics() -> void:
 	if rules.size() != 1:
 		_add("error", "session_rule_count", "data/rules", "exactly one session_rule must exist, found %d" % rules.size())
 
+	var defaults := {"surface": 0, "under": 0}
+	for tool in reg.of_type("tool"):
+		var where := str(tool.get("id", "tool"))
+		if not Economy.tool_effects_are_safe(tool, reg):
+			_add("error", "unsafe_tool_effect", where, "Tools cannot mutate mechanisms or progress")
+		if tool.has("survey"):
+			if not Economy.is_live_tool(tool) or not Economy.tool_costs_are_private(tool, reg):
+				_add("error", "bad_utility_tool", where, "Survey tools need one role, a complete lifecycle, and role-private costs")
+			elif bool(tool.get("loadout_default", false)):
+				defaults[tool["usable_by"][0]] += 1
+		elif tool.has("read_ticks") or tool.has("preview_ticks") or tool.has("pin_ticks") or tool.has("loadout_default") or tool.has("carry_cells"):
+			_add("error", "bad_utility_tool", where, "Survey lifecycle fields require a survey kind")
+	for role in defaults:
+		if defaults[role] != 1:
+			_add("error", "utility_defaults", "data/tools", "Expected exactly one default tool for %s" % role)
 	# Every room's machinery must resolve inside the room, and every channel must be complete.
 	for room in reg.of_type("room"):
 		_check_room(room)
