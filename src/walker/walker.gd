@@ -457,6 +457,11 @@ class Player extends RefCounted:
 	## The lantern hangs at a node with a name. The screen never says the name; a lantern somebody
 	## already hung here does, and otherwise a person guesses the plain word and finds out.
 	func _node_name() -> String:
+		# The screen says what the landing is called, so a player never has to guess a string.
+		var named := str(view.get("doors", {}).get("landing_node", ""))
+		if named != "":
+			return named
+		# Older projections did not, and a lantern somebody already hung here still does.
 		for l in view.get("lanterns", []):
 			var n := str((l as Dictionary).get("node", ""))
 			if n != "":
@@ -688,6 +693,15 @@ class Player extends RefCounted:
 					learned["wait_at_landing"] = false
 				elif said.find("isn't ready") >= 0:
 					learned["wait_at_landing"] = true
+				if said.find("landing is called") >= 0:
+					# It named the place. A person reads it off the message and tries again.
+					var at := said.find("'")
+					var to := said.find("'", at + 1)
+					if at >= 0 and to > at:
+						learned["node"] = said.substr(at + 1, to - at - 1)
+						_mark_dead("lantern|" + str(intent.get("node", "")))
+						goal = {}
+						return
 				if said.strip_edges() == "":
 					# The room refused the only verb left and gave no reason at all. There is nothing
 					# for a person to read here, and nothing left to try.
