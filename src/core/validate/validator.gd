@@ -353,6 +353,49 @@ func _check_semantics() -> void:
 		if override > 0 and str(crossing2.get("lift_window_reason", "")).is_empty():
 			_add("error", "window_override_without_reason", "room/%s" % str(room.get("id", "")), "a room that overrides the derived lift window must say why")
 
+	# A working bay parked on the lift exit is a dead channel the moment the crossing is live. The exit
+	# is a one-way door: walking to it is refused unless the lift is ready or missed, so a shaft whose
+	# bay is the exit cannot be worked by a body in normal play. This is the stronger form of the
+	# reachability rule: walkable-to in play, not reachable in a static map. Four rooms shipped with it.
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		var crossing4: Dictionary = room.get("crossing", {})
+		if crossing4.is_empty() or not bool(crossing4.get("physical", false)):
+			continue
+		var exit4 := str(crossing4.get("under_lift_exit_station", ""))
+		if exit4.is_empty():
+			continue
+		# The same fault can be reached three ways: a shaft, a drive or a clutch parked on the exit.
+		# One error per station, naming everything parked there, so a designer fixes a bay rather than
+		# three lines of the same complaint.
+		# A landing must not be a span cell. If it is, the surface can only stand there while the brake
+		# is held and the under player can only ride up by not holding it, so the two can never be at
+		# the landing together and the room can never be finished by anyone.
+		var landing_cell: Array = (room.get("doors", {}) as Dictionary).get("landing", [])
+		if not landing_cell.is_empty():
+			for span_cell in crossing4.get("surface_cells", []):
+				if _cell_key(landing_cell) == _cell_key(span_cell):
+					_add("error", "landing_on_the_span", "room/%s" % rid, "the landing %s is a span cell, so the surface can only stand on it while the brake is held and the under player can only ride up by not holding it: the pair can never both be at the landing and the room cannot be finished. Move the landing off the span, and check the new one is off it rather than merely reachable." % str(landing_cell))
+		var parked: Array = []
+		for kind in ["shaft", "drive", "clutch"]:
+			for thing in reg.for_room(kind, rid):
+				if str((thing as Dictionary).get("under_station", "")) == exit4:
+					parked.append(str((thing as Dictionary).get("id", "")))
+		if not parked.is_empty():
+			_add("error", "shaft_on_lift_exit", "room/%s" % rid, "'%s' is this room's lift exit and it is also a work bay (%s). A workable bay must not be parked on the lift exit: the exit is a one-way door, so a body that walks there to work a catch cannot walk back, and the channel is dead in play. Move the bay. If you are tempted to move the exit instead, know that it changes the brake-to-exit walk and therefore the derived lift window." % [exit4, ", ".join(parked)])
+
+	# A repair the under layer may commit has to say which station it is fixed at, because the under
+	# player walks station to station and a cell is the surface's language. A warning while the rooms
+	# catch up; it becomes an error once every repair that lists 'under' authors one.
+	for room in reg.of_type("room"):
+		var rid_r := str(room.get("id", ""))
+		for r in reg.for_room("repair", rid_r):
+			var rep: Dictionary = r
+			if not (rep.get("by", []) as Array).has("under"):
+				continue
+			if str(rep.get("under_station", "")).is_empty():
+				_room_warning("repair_without_under_station", rid_r, "repair '%s' may be committed by the under layer but names no under_station, so the diver can only learn by refusal" % str(rep.get("id", "")))
+
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
 		var rid := str(room.get("id", ""))
@@ -362,6 +405,26 @@ func _check_semantics() -> void:
 		var bg: Dictionary = reg.get_def(brake_gate)
 		if bg.get("type") != "gate" or str(bg.get("room", "")) != rid:
 			_add("error", "brake_gate_not_in_room", "room/%s" % rid, "brake_gate '%s' is not a gate of this room" % brake_gate)
+
+	# A gate that closes again has to say why, and it has to be a gate a wheel can outpace. A close rate
+	# at or above the best a drive can add in one tick is a sluice that can never open at all, which is a
+	# room nobody can win rather than a hard one.
+	for g in reg.of_type("gate"):
+		var rate := float(g.get("close_rate", 0.0))
+		if rate <= 0.0:
+			continue
+		var gid := str(g.get("id", ""))
+		if str(g.get("close_rate_reason", "")).is_empty():
+			_add("error", "closing_gate_without_reason", "gate/%s" % gid, "a gate that closes again must say why in close_rate_reason")
+		var open_ticks := maxi(1, int(g.get("open_ticks", 12)))
+		var best := 0.0
+		for d in reg.for_room("drive", str(g.get("room", ""))):
+			if str(d.get("under_station", "")) == str(g.get("under_station", "")):
+				best = maxf(best, float(d.get("max_torque", 1.0)) / float(open_ticks))
+		if best <= 0.0:
+			_add("error", "closing_gate_without_drive", "gate/%s" % gid, "a closing gate has no drive at its station, so nothing can ever hold it")
+		elif rate >= best:
+			_add("error", "closing_gate_too_fast", "gate/%s" % gid, "close_rate %s a tick meets or beats the %s a drive can add, so the gate can never open" % [str(rate), str(best)])
 
 	# One family: a room must be traversable with every gate closed. Each of these was found by a person
 	# looking at a picture rather than by a test, and each is the same shape - the room is only

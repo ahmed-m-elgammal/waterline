@@ -14,7 +14,8 @@ const SL := preload("res://src/core/defs/schema_loader.gd")
 const Validator := preload("res://src/core/validate/validator.gd")
 
 const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
-## Every shipped room carries the ladder, including the two adopted from L6.
+## The ladder rooms, including the two adopted from L6. A room with one checkpoint is not a ladder
+## and has nothing to say about the order, so it is not in this list.
 const ALL_ROOMS := ["room.slackwater_weir", "room.low_market", "room.tide_weir", "room.weir_walk",
 	"room.bindery", "room.shaft_nine", "room.lantern_stair", "room.pump_hall"]
 ## Declared so a lane file that stops running cannot pass quietly.

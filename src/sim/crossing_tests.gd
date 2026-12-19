@@ -3,7 +3,7 @@ const CrossingWindow = preload("res://src/sim/crossing_window.gd")
 ## Lane-owned deterministic scenarios. The fixture has no room logic in its code:
 ## it supplies the same room, gate, shaft, clutch and drive data the registry ships.
 
-const CHECKS := 72
+const CHECKS := 92
 
 const Registry := preload("res://src/core/defs/def_registry.gd")
 const Sim := preload("res://src/sim/world_sim.gd")
@@ -22,6 +22,9 @@ const GATE_CELLS := [[4, 1], [4, 3], [4, 5]]
 
 func run(h) -> void:
 	_choices(h)
+	_catch_lifetime(h)
+	_explicit_brake_release(h)
+	_carried_brake_ledger(h)
 	_crossing_cost(h)
 	_span_closure(h)
 	_lanterns(h)
@@ -130,8 +133,92 @@ func _choices(h) -> void:
 		for j in range(3):
 			h.check(sim.state.surface_cell_accessible(GATE_CELLS[j]) == (i == j), "L1: shaft %d makes only gate %d passable when they match" % [i, j])
 		sim.step(100)
-		h.check(not bool(sim.state.clutch("clutch.fixture_%d" % i)["caught"]), "L1: clutch %d stays released after its timed catch" % i)
+		h.check(not bool(sim.state.clutch("clutch.fixture_%d" % i)["caught"]), "L1: an expired catch %d stays released without a new plumb landing" % i)
 	h.check(travel[0] != travel[1] and travel[1] != travel[2] and travel[2] != travel[0], "L1: the three surface choices have different physical walking costs")
+
+func _select_shaft(sim: Sim, i: int) -> void:
+	var p: Array = SHAFT_CELLS[i]
+	_walk(sim, "surface", "%d,%d" % [p[0], p[1]])
+	_walk_done(sim, "surface")
+	_send(sim, "surface", "drop_plumb", {"shaft": _shaft(i)})
+	sim.step(int(sim.state.shaft(_shaft(i))["travel_ticks"]))
+
+func _catch_lifetime(h) -> void:
+	var sim := _new_sim(_fixture())
+	_walk(sim, "under", "st.bay_0")
+	_walk_done(sim, "under")
+	_select_shaft(sim, 0)
+	var first := sim.state.clutch("clutch.fixture_0")
+	var original_due := sim.state.tick() + int(first["grip_left"])
+	h.check(bool(first["caught"]), "L1: first catch is armed by the landing")
+	_select_shaft(sim, 1)
+	h.check(bool(first["caught"]) and bool(sim.state.clutch("clutch.fixture_1")["caught"]), "L1: another selection can arm a catch without clearing the first")
+	_select_shaft(sim, 0)
+	h.check(bool(first["caught"]) and sim.state.tick() + int(first["grip_left"]) == original_due, "L1: a same-shaft re-drop cannot change the live catch clock")
+	_walk(sim, "under", "st.bay_1")
+	_walk_done(sim, "under")
+	h.check(bool(first["caught"]) and bool(sim.state.clutch("clutch.fixture_1")["caught"]), "L1: leaving a bay releases no catch")
+	_wheel(sim)
+	sim.step(1)
+	h.check(float(sim.state.gate("gate.fixture_1")["open"]) > 0.0 and float(sim.state.gate("gate.fixture_0")["open"]) == 0.0, "L1: the under player turns only the wheel at their own bay, not the selected shaft")
+	# Exact safety C3 ordering, with no prior torque to fill the gate: load the wheel
+	# in the same tick before a plumb lands at the other bay.
+	var stroke := _new_sim(_fixture())
+	_select_shaft(stroke, 1)
+	_walk(stroke, "under", "st.bay_1")
+	_walk_done(stroke, "under")
+	_walk(stroke, "surface", "2,1")
+	_walk_done(stroke, "surface")
+	_send(stroke, "surface", "drop_plumb", {"shaft": _shaft(0)})
+	stroke.step(int(stroke.state.shaft(_shaft(0))["travel_ticks"]) - 1)
+	_wheel(stroke)
+	stroke.step(1)
+	h.check(float(stroke.state.gate("gate.fixture_1")["open"]) > 0.0 and float(stroke.state.gate("gate.fixture_0")["open"]) == 0.0, "L1: another shaft landing cannot erase an in-progress wheel stroke")
+	_walk(sim, "under", "st.crank")
+	_walk_done(sim, "under")
+	h.check(bool(first["caught"]) and bool(sim.state.clutch("clutch.fixture_1")["caught"]), "L1: both bays stay caught with nobody at either bay before expiry")
+	_walk(sim, "under", "st.bay_0")
+	_walk_done(sim, "under")
+	h.check(bool(first["caught"]) and bool(sim.state.clutch("clutch.fixture_1")["caught"]), "L1: returning before expiry finds both bays still caught")
+	sim.step(original_due - sim.state.tick() + 2)
+	h.check(not bool(first["caught"]), "L1: even the selected catch times out and stays slack without a landing")
+	_select_shaft(sim, 0)
+	h.check(bool(first["caught"]) and sim.state.tick() + int(first["grip_left"]) > original_due, "L1: only a fresh landing after expiry arms another catch")
+
+func _explicit_brake_release(h) -> void:
+	var reg := _fixture()
+	var sim := _stage(reg)
+	var at := sim.state.tick()
+	h.check(bool(_brake(sim, 240)["ok"]) and bool(Views.under(sim.state, reg)["brake"]["held"]), "L1: a long hold is active and visible to its holder")
+	h.check(not bool(_send(sim, "surface", "release_brake")["ok"]) and sim.state.surface_cell_accessible([7, 3]), "L1: the surface cannot release the holder's brake")
+	h.check(not _walk(sim, "under", "st.exit"), "L1: holding still prevents riding")
+	h.check(bool(_send(sim, "under", "release_brake")["ok"]), "L1: release needs no target, extra work or wait")
+	h.check(not bool(Views.under(sim.state, reg)["brake"]["held"]) and not sim.state.surface_cell_accessible([7, 3]), "L1: releasing closes the span and clears the under view immediately")
+	h.check(_walk(sim, "under", "st.exit") and sim.state.tick() == at, "L1: after letting go the holder can board immediately with no time charge")
+	var rows := sim.state.acts().filter(func(a): return a.has("hold"))
+	var ledger: Dictionary = rows[0]["hold"] if rows.size() == 1 else {}
+	# Compare the numbers this rule is about, not the whole dictionary: the ending's record adds
+	# committed_until alongside them, and an exact-dict assertion would fail on a new field for no
+	# reason while the rule it names still holds.
+	h.check(int(ledger.get("asked_until", -1)) == at + 240 and int(ledger.get("release", -1)) == at + 240 and int(ledger.get("ended_at", -1)) == at, "L1: early release stamps an end without shortening the recorded commitment", str(ledger))
+
+func _carried_brake_ledger(h) -> void:
+	var reg := _fixture()
+	for breaks_promise in [false, true]:
+		var sim := _stage(reg)
+		var at := sim.state.tick()
+		var promised := int(sim.state.actor("under").get("lift_due", 0))
+		_brake(sim, 1)
+		if breaks_promise:
+			sim.step(2)
+			_send(sim, "under", "release_brake")
+		else:
+			sim.step(promised - at)
+		var rows := sim.state.acts().filter(func(a): return a.has("hold"))
+		var ledger: Dictionary = rows[0]["hold"] if rows.size() == 1 else {}
+		var want_end := at + 2 if breaks_promise else promised
+		var label := "L1: breaking a carried hold keeps the original promise in the record" if breaks_promise else "L1: a carried hold that runs its course ends on the promised tick"
+		h.check(promised > at + 2 and int(ledger.get("asked_until", -1)) == at + 1 and int(ledger.get("release", -1)) == promised and int(ledger.get("ended_at", -1)) == want_end, label, str(ledger))
 
 ## Staging waits for conditions, never for counts. A count asserts the clock; a condition asserts the
 ## design, and holds at any tick rate.
@@ -175,7 +262,7 @@ func _crossing_cost(h) -> void:
 	# arrival, so what the under player feels is a cage that is here, not one that sways because the
 	# work is dry: the sway belongs to the approach, and the approach is not theirs to cause.
 	h.check(Views.under(hold.state, reg)["you"]["cage"] == "open", "L1: the cage is at the stop when the work is done")
-	var short_hold := _brake(hold, 1)
+	var short_hold := _brake(hold, 8)
 	h.check(bool(short_hold["ok"]), "L1: local handbrake works with no surface identifier")
 	h.check(not hold.state.brake().has("reward"), "L1: no reward is attached to the hold")
 	h.check(not _walk(hold, "under", "st.exit"), "L1: hands on the brake cannot board")
@@ -191,14 +278,15 @@ func _crossing_cost(h) -> void:
 	# ticks. Asserting 3 * WALK_TICKS asserts the clock.
 	h.check(short_walk < long_walk, "L1: the holder takes the shorter route on the surface", "short %d vs long %d" % [short_walk, long_walk])
 	h.check(lift_ticks == WALK_TICKS and Views.under(lift.state, reg)["you"]["cage"] == "empty", "L1: the lift really carries its rider to the exit")
-	# A hold that starts while the cage is at the stop costs that cage, however short the request: the
-	# hands stay on the brake through the dwell, the cage goes up empty, and the screen says it went.
+	# A hold that overlaps the entire stop costs that cage: the hands are still on the brake
+	# when it leaves empty. Release before departure is tested independently.
 	# This runs on its own stage so the clock in the crossing experiment above cannot drift under it.
 	var miss := _stage(reg)
 	h.check(Views.under(miss.state, reg)["you"]["cage"] == "open", "L1: the staging stops with a cage at the stop")
-	h.check(bool(_brake(miss, 1)["ok"]), "L1: the brake takes a short hold")
+	var dwell := CrossingWindow.dwell_ticks(reg.get_def(ROOM), reg.rules())
+	h.check(bool(_brake(miss, dwell)["ok"]), "L1: the brake can be held through departure")
 	_until(miss, func() -> bool: return not bool(miss.state.brake().get("held", false)))
-	h.check(bool(miss.state.actor("under").get("lift_missed", false)), "L1: even a short hold costs the lift")
+	h.check(bool(miss.state.actor("under").get("lift_missed", false)), "L1: still holding at departure costs the lift")
 	h.check(not miss.state.surface_cell_accessible([7, 3]), "L1: the span becomes impassable when the hold ends")
 	h.check(Views.under(miss.state, reg)["you"]["cage"] != "open", "L1: the screen shows the cage gone before it shows anything else")
 	h.check(_walk(miss, "under", "st.exit"), "L1: missing the lift starts a different route, not a lockout")
@@ -232,6 +320,8 @@ func _lanterns(h) -> void:
 	town.add_lantern(ROOM, "caller-injected", 1)
 	var reg := _fixture()
 	var sim := _stage(reg, town)
+	var wrong_side := _send(sim, "under", "commit_repair", {"repair": REPAIR})
+	h.check(not bool(wrong_side["ok"]) and wrong_side["reason"] == "this one needs the other side of the water", "L1: the wrong-side refusal points to who can do the work")
 	var surface := Views.surface(sim.state, reg)
 	h.check(surface["lanterns"].is_empty(), "L1: old noncanonical lantern text is never projected")
 	var denied := _send(sim, "surface", "place_lantern", {"node": "private message"})

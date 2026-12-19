@@ -118,6 +118,66 @@
       "kind": "sprite",
       "source": "res://art/objects/fixture_rack.png",
       "notes": "A rack or bench a tool sits on. Drawn, never walked."
+    },
+    {
+      "id": "art.standing_pool.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/standing_pool_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      },
+      "notes": "16px tiles, 12x8 room sheet. The pool is shallow and the mark is drawn on the coping."
+    },
+    {
+      "id": "art.split_lock.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/split_lock_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      },
+      "notes": "16px tiles, 13x9 room sheet. Two lock chambers either side of a middle wall."
+    },
+    {
+      "id": "art.long_weir.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/long_weir_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      },
+      "notes": "16px tiles, 24x12 room sheet. A switchback bridge over a wide weir."
+    },
+    {
+      "id": "art.clapper.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/clapper_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      },
+      "notes": "16px tiles, 11x8 room sheet. A bell-mouthed sluice in a low room."
     }
   ]
 }

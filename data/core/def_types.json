@@ -192,6 +192,15 @@
           "min": 0.0,
           "max": 1.0,
           "doc": "How far open this gate must be before its cell is walkable."
+        },
+        "close_rate": {
+          "kind": "float",
+          "min": 0.0,
+          "doc": "How far this gate's open falls each tick that no torque arrives at it. Absent means the gate never closes, which is every room that shipped before the clapper."
+        },
+        "close_rate_reason": {
+          "kind": "string",
+          "doc": "Why this gate closes again. Required whenever close_rate is authored, so a room cannot make a gate fall shut without saying what that is for."
         }
       }
     },
@@ -639,12 +648,13 @@
             },
             "min_wait_ticks": {
               "kind": "int",
-              "min": 0
+              "min": 0,
+              "doc": "Retired: the queue wait is min_wait_seconds now. Optional so an older branch or a save from before the split still parses; the shipped rules do not carry it."
             },
             "idle_timeout_ticks": {
               "kind": "int",
-              "required": true,
-              "min": 1
+              "min": 1,
+              "doc": "Retired: the idle timeout is idle_timeout_seconds now. Optional so an older branch or a save from before the split still parses; the shipped rules do not carry it."
             },
             "min_wait_seconds": {
               "kind": "int",
@@ -715,12 +725,16 @@
             "someone_stayed_past_the_crossing",
             "someone_held_a_span_nobody_used",
             "someone_held_after_the_other_stopped",
+            "the_last_repair_in_the_town",
+            "the_span_closed_under_somebody",
             "!record_complete",
             "!finished",
             "!anyone_acted",
             "!someone_stayed_past_the_crossing",
             "!someone_held_a_span_nobody_used",
-            "!someone_held_after_the_other_stopped"
+            "!someone_held_after_the_other_stopped",
+            "!the_last_repair_in_the_town",
+            "!the_span_closed_under_somebody"
           ],
           "doc": "Every clause must hold. An empty list always holds, which is why only the fallback may be empty."
         },

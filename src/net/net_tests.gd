@@ -14,13 +14,13 @@ func run(h) -> void:
 	reg.load_all("res://data")
 
 	var q := Session.PairQueue.new()
-	h.check(q.try_pair(reg.rules()).is_empty(), "an empty queue pairs nobody")
-	q.request("peer.a")
-	h.check(q.try_pair(reg.rules()).is_empty(), "one peer waits alone")
-	q.request("peer.b")
-	h.check(q.try_pair(reg.rules()).is_empty(), "a full queue still honors the configured wait")
-	q.tick(int(reg.rules()["pairing"]["min_wait_ticks"]))
-	var pair := q.try_pair(reg.rules())
+	h.check(q.try_pair(reg.rules(), 0).is_empty(), "an empty queue pairs nobody")
+	q.request("peer.a", 0)
+	h.check(q.try_pair(reg.rules(), 0).is_empty(), "one peer waits alone")
+	q.request("peer.b", 0)
+	h.check(q.try_pair(reg.rules(), 0).is_empty(), "a full queue still honors the configured wait")
+	var ready_msec := int(reg.rules()["pairing"]["min_wait_seconds"]) * 1000
+	var pair := q.try_pair(reg.rules(), ready_msec)
 	h.check(str(pair.get("surface_peer", "")) == "peer.a", "the first peer takes the surface seat")
 	h.check(str(pair.get("under_peer", "")) == "peer.b", "the second peer takes the under seat")
 

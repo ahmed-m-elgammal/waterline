@@ -63,6 +63,18 @@ static func _landing_improvement(state) -> String:
 ## The landing has been stood on before. Same rule as the nook: the fact and nothing else, no
 ## attribution, no history, no count of how many. Both sides read it because it is about the place and
 ## not about either player, and a room that has been met is a different place to arrive in.
+## The wall as it is now rather than as it accumulated: the marker at this room's landing node if the
+## town holds one, and nothing else. The store keeps every lamp; the wire carries what is current, and a
+## frame that grows with the town's age is a cost with no ceiling.
+static func _current_lantern(state, room_def: Dictionary) -> Array:
+	var node := str(room_def.get("doors", {}).get("landing_node", "landing"))
+	var room := str(state.data["room"])
+	for l in _canonical_lanterns(state, room_def):
+		var entry: Dictionary = l
+		if str(entry.get("room", "")) == room and str(entry.get("node", "")) == node:
+			return [entry]
+	return []
+
 static func _landing_met(state) -> bool:
 	if not state.has_method("landing_met"):
 		return false
@@ -117,7 +129,19 @@ static func _landing_state(state) -> String:
 			return "draining"
 	return "settling"
 
-static func surface(state, reg) -> Dictionary:
+## live_only is a performance mode and nothing else. It drops what has accumulated: the event log,
+## which grows with the run, and the wall of lanterns, which grows with the town's age. It must never be
+## used to hide something from a player.
+##
+## The two reasons a projection can leave something out are kept separate here on purpose. A field is
+## absent because the CALLER SHOULD NOT KNOW IT, which is the firewall: that decision is made by the
+## caller's role, in this file, and the lint reads it out of data/core/projection_rules.json. A field is
+## absent because IT IS STALE, which is this mode: decided by the caller's role and nothing else, never
+## by the contents of the state, and never by how big the frame is getting. They produce the same
+## output and they are not the same decision. If a future speed-up ever finds itself widening what a
+## player can see, it has crossed from one to the other.
+
+static func surface(state, reg, live_only: bool = false) -> Dictionary:
 	var room := str(state.data["room"])
 	var room_def: Dictionary = reg.get_def(room)
 	var layer: Dictionary = room_def.get("layers", {}).get("surface", {})
@@ -138,10 +162,10 @@ static func surface(state, reg) -> Dictionary:
 		"gates": [],
 		"shafts": [],
 		"repairs": [],
-		"lanterns": _canonical_lanterns(state, room_def),
+		"lanterns": _canonical_lanterns(state, room_def) if not live_only else _current_lantern(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
-		"events": state.events_for("surface"),
+		"events": state.events_for("surface") if not live_only else [],
 		"shop": Economy.shop(state, reg, "surface"),
 		"reading": Economy.reading(state, "surface"),
 		"palette": _palette(reg, room_def)
@@ -174,7 +198,7 @@ static func surface(state, reg) -> Dictionary:
 		out["repairs"].append({"id": str(r["id"]), "available": bool(rec.get("available", false)), "committed": bool(rec.get("committed", false))})
 	return out
 
-static func under(state, reg) -> Dictionary:
+static func under(state, reg, live_only: bool = false) -> Dictionary:
 	var room := str(state.data["room"])
 	var room_def: Dictionary = reg.get_def(room)
 	var layer: Dictionary = room_def.get("layers", {}).get("under", {})
@@ -194,7 +218,7 @@ static func under(state, reg) -> Dictionary:
 		"met": _landing_met(state),
 		"stations": [],
 		"repairs": [],
-		"events": state.events_for("under"),
+		"events": state.events_for("under") if not live_only else [],
 		"shop": Economy.shop(state, reg, "under"),
 		"reading": Economy.reading(state, "under"),
 		"palette": _palette(reg, room_def)
@@ -217,7 +241,12 @@ static func under(state, reg) -> Dictionary:
 		})
 	for r in reg.for_room("repair", room):
 		var rec: Dictionary = state.repair(str(r["id"]))
-		out["repairs"].append({"id": str(r["id"]), "available": bool(rec.get("available", false)), "committed": bool(rec.get("committed", false))})
+		var row := {"id": str(r["id"]), "available": bool(rec.get("available", false)), "committed": bool(rec.get("committed", false))}
+		# The diver walks station to station. A repair fixed at a station says which one, so the
+		# client can act without failing first: a cell is the surface's language, not theirs.
+		if (r.get("by", []) as Array).has("under") and r.has("under_station"):
+			row["station"] = str(r["under_station"])
+		out["repairs"].append(row)
 	return out
 
 static func for_layer(state, reg, layer: String) -> Dictionary:

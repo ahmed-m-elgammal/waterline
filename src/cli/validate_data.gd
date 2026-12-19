@@ -17,7 +17,7 @@ func _initialize() -> void:
 	var reg := DefRegistry.new()
 	reg.load_all(root)
 	var v := Validator.new()
-	var issues := v.validate(reg)
+	var issues: Array = v.validate(reg)
 	var warnings := 0
 	for i in issues:
 		var sev := str(i.get("severity", "error"))

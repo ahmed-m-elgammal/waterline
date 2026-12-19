@@ -9,53 +9,219 @@
       "tier": 1,
       "layers": {
         "surface": {
-          "grid": [14, 8],
-          "blocked": [[0,0],[13,0],[0,7],[13,7],[4,1],[4,2],[4,3],[4,5],[4,6],[4,7],[8,1],[8,2],[8,3],[8,5],[8,6],[8,7],[11,1],[11,2],[11,3],[11,5],[11,6],[12,2],[13,3]]
+          "grid": [
+            14,
+            8
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              13,
+              0
+            ],
+            [
+              0,
+              7
+            ],
+            [
+              13,
+              7
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              4,
+              2
+            ],
+            [
+              4,
+              3
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              4,
+              7
+            ],
+            [
+              8,
+              1
+            ],
+            [
+              8,
+              2
+            ],
+            [
+              8,
+              3
+            ],
+            [
+              8,
+              5
+            ],
+            [
+              8,
+              6
+            ],
+            [
+              8,
+              7
+            ],
+            [
+              11,
+              1
+            ],
+            [
+              11,
+              2
+            ],
+            [
+              11,
+              3
+            ],
+            [
+              11,
+              5
+            ],
+            [
+              11,
+              6
+            ],
+            [
+              12,
+              2
+            ],
+            [
+              13,
+              3
+            ]
+          ]
         },
         "under": {
-          "grid": [14, 8],
-          "blocked": [[0,0],[13,0],[0,7],[13,7],[6,5],[6,6],[7,5],[7,6]],
+          "grid": [
+            14,
+            8
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              13,
+              0
+            ],
+            [
+              0,
+              7
+            ],
+            [
+              13,
+              7
+            ],
+            [
+              6,
+              5
+            ],
+            [
+              6,
+              6
+            ],
+            [
+              7,
+              5
+            ],
+            [
+              7,
+              6
+            ]
+          ],
           "stations": [
             {
               "id": "st.low",
-              "cell": [3, 3],
+              "cell": [
+                3,
+                3
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.mid",
-              "cell": [7, 3],
+              "cell": [
+                7,
+                3
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.high",
-              "cell": [10, 3],
+              "cell": [
+                10,
+                3
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.brake",
-              "cell": [12, 5],
+              "cell": [
+                12,
+                5
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.stair",
-              "cell": [2, 3],
+              "cell": [
+                2,
+                3
+              ],
               "kind": "lift_exit"
             }
           ]
         }
       },
       "doors": {
-        "surface_entry": [1, 1],
-        "under_entry": [1, 6],
-        "landing": [13, 2]
+        "surface_entry": [
+          1,
+          1
+        ],
+        "under_entry": [
+          1,
+          6
+        ],
+        "landing": [
+          13,
+          2
+        ]
       },
       "repairs": ["repair.pump_hall.sump", "repair.pump_hall.low", "repair.pump_hall.pump", "repair.pump_hall.high"],
       "art_ref": "art.shaft_nine.tiles",
       "crossing": {
-        "surface_cells": [[12,1]],
+        "surface_cells": [
+          [
+            12,
+            1
+          ]
+        ],
         "under_brake_station": "st.brake",
         "under_lift_exit_station": "st.stair",
-        "under_lift_detour_stations": ["st.mid", "st.high", "st.brake", "st.stair"],
+        "under_lift_detour_stations": [
+          "st.mid",
+          "st.high",
+          "st.brake",
+          "st.stair"
+        ],
         "physical": true
       },
       "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does. The brake shaft mouth at [12,7] is reached from the low bay along the bottom, so channel 4 can be selected with every gate shut. The landing is [12,3], inside the brake bay and off the span at [12,1], so it can only be reached while the brake is held. The landing is [13,2], a niche behind the span at [12,1] and walled off from the gate-3 side, so the only way in is across the span.",
@@ -69,35 +235,157 @@
       "tier": 2,
       "layers": {
         "surface": {
-          "grid": [12, 9],
-          "blocked": [[0,0],[11,0],[0,8],[11,8],[4,1],[4,2],[4,4],[4,5],[4,6],[4,7],[4,8],[8,0],[8,1],[8,2],[8,4],[8,5],[8,6],[8,7]]
+          "grid": [
+            12,
+            9
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              11,
+              0
+            ],
+            [
+              0,
+              8
+            ],
+            [
+              11,
+              8
+            ],
+            [
+              4,
+              1
+            ],
+            [
+              4,
+              2
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              4,
+              5
+            ],
+            [
+              4,
+              6
+            ],
+            [
+              4,
+              7
+            ],
+            [
+              4,
+              8
+            ],
+            [
+              8,
+              0
+            ],
+            [
+              8,
+              1
+            ],
+            [
+              8,
+              2
+            ],
+            [
+              8,
+              4
+            ],
+            [
+              8,
+              5
+            ],
+            [
+              8,
+              6
+            ],
+            [
+              8,
+              7
+            ]
+          ]
         },
         "under": {
-          "grid": [12, 9],
-          "blocked": [[0,0],[11,0],[0,8],[11,8],[5,6],[6,6]],
+          "grid": [
+            12,
+            9
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              11,
+              0
+            ],
+            [
+              0,
+              8
+            ],
+            [
+              11,
+              8
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              6,
+              6
+            ]
+          ],
           "stations": [
             {
               "id": "st.north",
-              "cell": [2, 6],
+              "cell": [
+                2,
+                6
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.south",
-              "cell": [6, 3],
+              "cell": [
+                6,
+                3
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.west",
-              "cell": [9, 6],
+              "cell": [
+                9,
+                6
+              ],
               "kind": "drive_bay"
             }
           ]
         }
       },
       "doors": {
-        "surface_entry": [1, 1],
-        "under_entry": [1, 7],
-        "landing": [10, 1]
+        "surface_entry": [
+          1,
+          1
+        ],
+        "under_entry": [
+          1,
+          7
+        ],
+        "landing": [
+          10,
+          1
+        ]
       },
       "repairs": ["repair.tide_weir.north", "repair.tide_weir.sill", "repair.tide_weir.steps"],
       "art_ref": "art.low_market.tiles",
@@ -112,43 +400,169 @@
       "tier": 1,
       "layers": {
         "surface": {
-          "grid": [10, 7],
-          "blocked": [[0,0],[9,0],[0,6],[9,6],[5,1],[5,2],[5,4],[5,5],[5,6],[9,2]]
+          "grid": [
+            10,
+            7
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              9,
+              0
+            ],
+            [
+              0,
+              6
+            ],
+            [
+              9,
+              6
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              5,
+              2
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              5,
+              5
+            ],
+            [
+              5,
+              6
+            ],
+            [
+              9,
+              2
+            ]
+          ]
         },
         "under": {
-          "grid": [10, 7],
-          "blocked": [[0,0],[9,0],[0,6],[9,6],[3,4],[4,4],[5,1],[5,2],[5,3],[5,4],[5,5],[5,6]],
+          "grid": [
+            10,
+            7
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              9,
+              0
+            ],
+            [
+              0,
+              6
+            ],
+            [
+              9,
+              6
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              5,
+              2
+            ],
+            [
+              5,
+              3
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              5,
+              5
+            ],
+            [
+              5,
+              6
+            ]
+          ],
           "stations": [
             {
               "id": "st.near",
-              "cell": [2, 4],
+              "cell": [
+                2,
+                4
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.far",
-              "cell": [7, 4],
+              "cell": [
+                7,
+                4
+              ],
               "kind": "drive_bay"
             },
             {
               "id": "st.stair",
-              "cell": [1, 4],
+              "cell": [
+                1,
+                4
+              ],
               "kind": "lift_exit"
             }
           ]
         }
       },
       "doors": {
-        "surface_entry": [1, 1],
-        "under_entry": [1, 5],
-        "landing": [9, 1]
+        "surface_entry": [
+          1,
+          1
+        ],
+        "under_entry": [
+          1,
+          5
+        ],
+        "landing": [
+          9,
+          1
+        ]
       },
       "repairs": ["repair.weir_walk.board", "repair.weir_walk.reach", "repair.weir_walk.sluice"],
       "art_ref": "art.shaft_nine.tiles",
       "crossing": {
-        "surface_cells": [[7,1],[8,1]],
+        "surface_cells": [
+          [
+            7,
+            1
+          ],
+          [
+            8,
+            1
+          ]
+        ],
         "under_brake_station": "st.far",
         "under_lift_exit_station": "st.stair",
-        "under_lift_detour_stations": ["st.far", "st.stair"],
+        "under_lift_detour_stations": [
+          "st.far",
+          "st.stair"
+        ],
         "physical": true
       },
       "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held. Deliberate: the brake station and the lift exit are also the only two bays, so the under player has nowhere to stand that is not a bay or the way out. That is the tightest version of the sacrifice in the game, and this is the room that teaches the cost fastest. The landing is [8,2], past the span at [7,1] and [8,1], and [6,1] is wall so the span is the only way east. The landing is [9,1], a niche at the east end behind the span at [7,1] and [8,1], so the only way in is across the span.",

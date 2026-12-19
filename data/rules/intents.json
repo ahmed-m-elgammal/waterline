@@ -71,6 +71,12 @@
         }
       }
     },
+    "release_brake": {
+      "layers": [
+        "under"
+      ],
+      "params": {}
+    },
     "commit_repair": {
       "layers": [
         "surface",

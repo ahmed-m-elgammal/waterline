@@ -1,0 +1,126 @@
+{
+  "schema": "waterline.defs/1",
+  "doc": "Everything mechanical in The Split Lock. Data only: no GDScript names this room.",
+  "defs": [
+    {
+      "id": "gate.split_lock.near",
+      "type": "gate",
+      "room": "room.split_lock",
+      "channel": 1,
+      "surface_cell": [
+        3,
+        0
+      ],
+      "under_station": "st.near",
+      "drain_rate": 0.55,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "art_ref": "art.sluice",
+      "walk_open_at": 0.5
+    },
+    {
+      "id": "gate.split_lock.far",
+      "type": "gate",
+      "room": "room.split_lock",
+      "channel": 2,
+      "surface_cell": [
+        8,
+        0
+      ],
+      "under_station": "st.far",
+      "drain_rate": 0.55,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "art_ref": "art.sluice",
+      "walk_open_at": 0.5
+    },
+    {
+      "id": "shaft.split_lock.near",
+      "type": "shaft",
+      "room": "room.split_lock",
+      "surface_cell": [
+        2,
+        2
+      ],
+      "under_station": "st.near",
+      "channel": 1,
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.split_lock.far",
+      "type": "shaft",
+      "room": "room.split_lock",
+      "surface_cell": [
+        7,
+        1
+      ],
+      "under_station": "st.far",
+      "channel": 2,
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.split_lock.near",
+      "type": "clutch",
+      "room": "room.split_lock",
+      "under_station": "st.near",
+      "channel": 1,
+      "grip_ticks": 200,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.split_lock.far",
+      "type": "clutch",
+      "room": "room.split_lock",
+      "under_station": "st.far",
+      "channel": 2,
+      "grip_ticks": 200,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.split_lock.near",
+      "type": "drive",
+      "room": "room.split_lock",
+      "under_station": "st.near",
+      "torque_per_turn": 0.3,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.split_lock.far",
+      "type": "drive",
+      "room": "room.split_lock",
+      "under_station": "st.far",
+      "torque_per_turn": 0.3,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.split_lock.cill",
+      "type": "repair",
+      "room": "room.split_lock",
+      "requires": {
+        "water_at_most": 0.5
+      },
+      "by": [
+        "surface"
+      ],
+      "grants": [
+        {
+          "op": "repair.commit",
+          "repair": "repair.split_lock.cill"
+        },
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the cill is shored"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice"
+    }
+  ]
+}
