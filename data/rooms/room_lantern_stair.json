@@ -180,6 +180,22 @@
             [
               15,
               10
+            ],
+            [
+              11,
+              12
+            ],
+            [
+              12,
+              12
+            ],
+            [
+              15,
+              12
+            ],
+            [
+              16,
+              12
             ]
           ]
         },
@@ -330,7 +346,7 @@
       ],
       "art_ref": "art.lantern_stair.tiles",
       "fixture_clearance": 2,
-      "notes": "The long stair: three channels, three bays, two checkpoints. The span at [9,6] is the crossing and the only other way between the two west bays is the gap at [9,2]. The Lane glass rack stands at [11,13] and the lane fork is [11,8]: five cells apart in a straight line, fifteen cells of walking round the end of the east counter at [16,10], and no line of sight between them. The whole approach is inside the east bay, so no crossing can shorten it and holding the brake cannot make a pinned read worth less. The brake sits at the middle bay, so a long hold still fights the gate the pair still needs.",
+      "notes": "The long stair: three channels, three bays, two checkpoints. The span at [9,6] is the crossing and the only other way between the two west bays is the gap at [9,2]. The Lane glass rack stands at [16,13] in the far corner of the east bay and the lane fork is [11,8]: five cells apart in a straight line, twenty-two cells of walking round the two counters at [16,10] and [10,12], and no line of sight between them. The whole approach is inside the east bay, so no crossing can shorten it and holding the brake cannot make a pinned read worth less. The brake sits at the middle bay, so a long hold still fights the gate the pair still needs.",
       "crossing": {
         "surface_cells": [
           [

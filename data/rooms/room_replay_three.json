@@ -97,10 +97,6 @@
             [
               11,
               6
-            ],
-            [
-              11,
-              7
             ]
           ]
         },
@@ -215,7 +211,7 @@
         ],
         "physical": true
       },
-      "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does.",
+      "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does. The brake shaft mouth at [12,7] is reached from the low bay along the bottom, so channel 4 can be selected with every gate shut.",
       "under_start_station": "st.brake",
       "channels_demanded": 4
     },

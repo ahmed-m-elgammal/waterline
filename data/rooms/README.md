@@ -37,6 +37,19 @@ A repair commits a fix and may pay a reclaimed fitting. It may not pay the profi
 a tool, an unlock or a meta node: fixing a room buys the next pair a drier room, not power for the
 pair that fixed it. The `service_tab` economy was cut; no shipped repair pays a currency.
 
+## The rule a room must pass: no cycles
+
+A shaft mouth may only be reachable through a gate that shaft opens. That is a cycle, and the room
+cannot be won at any pace by any player.
+
+The check is order of reachability, not distance. Stand where you can with every gate shut, open the
+gates whose shaft mouths that lets you reach, stand further, repeat. A chain passes: each gate opens
+the way to the next shaft. A cycle strands a shaft forever, and the sweep reports the order it could
+open (`1, 2, 3` with channel 4 missing is the shape of the bug).
+
+Pump Hall had it: the brake shaft stood at [12,7] with walls either side and its own gate as the only
+door. `tests/lane_l5_rooms.gd` sweeps every room for it, and fails on that geometry.
+
 ## Fixtures
 
 A fixture is a place a tool lives. It moves nothing and finishes nothing.
@@ -70,9 +83,10 @@ player to think the tool can do the job, so keep it away.
 
 `walk` does not check adjacency or reachability: any cell that is not in `blocked` is one intent
 away, and a walk costs no ticks. So walls and the long way round are drawn but not yet priced.
-`crossing.walk_ticks_per_cell` is authored and unused. Until the walk is priced, the under player
-holding the brake costs them their lift and buys the surface player nothing they cannot do in one
-intent. The geometry is authored for the day that lands; the decision is not live yet.
+The sim walks one tick per cell, so a walk costs its length in ticks. `crossing.walk_ticks_per_cell`
+used to be authored here and was read nowhere: it was dead config, and it made a fifteen-cell walk
+look like six seconds when the sim charged fifteen ticks for it. Do not add a pace to a room; the
+pace is the rules' `tick_hz` and nothing else.
 
 ## The lane fork is geometry, not a fixture
 
@@ -81,9 +95,10 @@ fitting rack and therefore a purchase point, so a fork registered as a fixture w
 at the fork. Keep tool-less fixtures where people fit and swap, and put a tool id on a separate
 survey mark.
 
-The fork must also be a walk no crossing can shorten. The Lane glass rack stands at [11,13] and the
-fork is [11,8]: five cells apart in a straight line, fifteen cells of walking round the end of the
-east counter at [16,10], no line of sight, and the whole approach inside the east bay so holding the
-brake changes none of it. That is deliberate. Coupling the brake to the pin's value would make
+The fork must also be a walk no crossing can shorten. The Lane glass rack stands at [16,13] and the
+fork is [11,8]: five cells apart in a straight line, twenty-two cells of walking round the two
+counters at [16,10] and [10,12], no line of sight, and the whole approach inside the east bay so
+holding the brake changes none of it. Twenty-two cells is twenty-two ticks, which is 7.3 seconds at
+3 Hz and the number the free read has to expire inside. That is deliberate. Coupling the brake to the pin's value would make
 holding the brake for the other player quietly cost them their purchase, and an invisible
 punishment for a kindness is the opposite of what this game is for.

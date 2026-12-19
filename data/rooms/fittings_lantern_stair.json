@@ -173,7 +173,7 @@
       "type": "fixture",
       "room": "room.lantern_stair",
       "layer": "surface",
-      "cell": [11, 13],
+      "cell": [16, 13],
       "label": "Lane glass (rack)",
       "art_ref": "art.fixture_rack"
     },
