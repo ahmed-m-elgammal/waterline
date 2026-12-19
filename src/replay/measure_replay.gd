@@ -149,12 +149,15 @@ func _run_sacrifice(h, args: Dictionary) -> void:
 	var runs := int(args.get("runs", 3))
 	var roster := preload("res://src/replay/players.gd").load_roster()
 	var lines: Array = ["==== THE SACRIFICE: %s ====" % room]
-	lines.append("pace   arrivals   landed while held   pair made it   under verbs after")
+	lines.append("pace   arrivals   landed while held   offered/boarded   harness fault   pair made it")
 	for pstr in paces:
 		var pace := int(str(pstr))
 		var arrivals := 0
 		var overlaps := 0
 		var made := 0
+		var offered := 0
+		var boarded := 0
+		var faults := 0
 		var verbs := {}
 		for i in runs:
 			var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("surface", "first_time"))).duplicate(true)
@@ -172,13 +175,18 @@ func _run_sacrifice(h, args: Dictionary) -> void:
 				arrivals += 1
 				if bool(ed.get("brake_held", false)):
 					overlaps += 1
+			offered += int(rec.get("lifts_offered", 0))
+			boarded += int(rec.get("lifts_boarded", 0))
+			if bool(rec.get("harness_fault", false)):
+				faults += 1
 			for k in (rec.get("under_verbs", {}) as Dictionary).keys():
 				verbs[str(k)] = int(verbs.get(str(k), 0)) + int((rec.get("under_verbs", {}) as Dictionary)[k])
 		var vlist: Array = []
 		for k in verbs.keys():
 			vlist.append("%s:%d" % [str(k), int(verbs[k])])
 		vlist.sort()
-		lines.append("%-6d %-10d %-19d %-14s %s" % [pace, arrivals, overlaps, "%d/%d" % [made, runs], " ".join(vlist)])
+		lines.append("%-6d %-10d %-19d %-17s %-15s %s" % [pace, arrivals, overlaps, "%d/%d" % [offered, boarded],
+			("%d/%d" % [faults, runs]) if faults > 0 else "-", " ".join(vlist)])
 	print("\n".join(lines))
 
 ## The pace sweep: does the ending still discriminate at the paces we call acceptable, and does a

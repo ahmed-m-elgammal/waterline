@@ -149,6 +149,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var lift_log: Array = []
 	var lift_prev := str(loop.sim.state.actor("under").get("lift", ""))
 	var holds_overlapping := 0
+	var lifts_offered := 0
+	var lifts_boarded := 0
 	var actions_at_last_lift := 0
 	var want_timeline := bool(opts.get("timeline", false))
 	var window_ticks := CrossingWindow.window_ticks(reg.get_def(room), reg.rules())
@@ -197,6 +199,10 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 			lift_log.append(entry)
 			if held_now and (lift_now == "available" or lift_now == "arrived"):
 				holds_overlapping += 1
+			if lift_now == "available":
+				lifts_offered += 1
+			elif lift_now == "riding":
+				lifts_boarded += 1
 			actions_at_last_lift = under.actions
 			lift_prev = lift_now
 		if want_timeline:
@@ -232,6 +238,14 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 			grace = 0
 
 	var st = loop.sim.state
+	# An instrument fault, not a result: the room was finished, a lift came, and nobody got on it.
+	# That is the harness failing to do the thing it is meant to do, and it must never be reported as
+	# a room where the pair never met.
+	var work_done := true
+	for rr2 in all_repairs:
+		if not bool(st.repair(str((rr2 as Dictionary)["id"])).get("committed", false)):
+			work_done = false
+	var harness_fault := work_done and not all_repairs.is_empty() and lifts_offered > 0 and lifts_boarded == 0
 	var committed: Array = []
 	for r in all_repairs:
 		if bool(st.repair(str((r as Dictionary)["id"])).get("committed", false)):
@@ -269,6 +283,9 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"cage_states": cage_states.keys(),
 		"lift_log": lift_log,
 		"holds_overlapping_arrival": holds_overlapping,
+		"lifts_offered": lifts_offered,
+		"lifts_boarded": lifts_boarded,
+		"harness_fault": harness_fault,
 		"under_verbs": under.verb_counts.duplicate()
 	}
 

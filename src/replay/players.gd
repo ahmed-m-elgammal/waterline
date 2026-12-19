@@ -312,7 +312,14 @@ class Surface extends RefCounted:
 			# session with one of them holding a door and the other holding a wheel. So every few
 			# refusals it goes back and makes the room workable again: a dead channel re-armed is a
 			# catch the other side can actually feel.
-			if hold_retries % int(p.get("rearm_every_refusals", 3)) == 0:
+			# Only go back if there is still a sluice shut. Once every gate is open the room is
+			# finished, and walking away from the door then is how a pair that has done all its work
+			# never meets: the other side is already standing on the stair.
+			var shut := false
+			for g2 in v.get("gates", []):
+				if float((g2 as Dictionary).get("open", 0.0)) < 0.55:
+					shut = true
+			if shut and hold_retries % int(p.get("rearm_every_refusals", 3)) == 0:
 				if _work_a_shaft(loop, v, me, -1):
 					return
 			landing_wait += int(p.get("act_every_ticks", 4))
