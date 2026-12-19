@@ -84,3 +84,16 @@ ending record for the end.
 
 These are blocked-in on purpose. Flat masses, one light above and one below, and the shapes a player
 has to be able to name. Nothing here is a build.
+
+## The launch screen
+
+`scenes/launch.tscn` is a real screen: it boots the registry, opens the town store, and draws the town
+that store describes. Every block is a room in the rotation and it is lit only if that room is mended,
+so a fresh install is a dark town and the only warm thing on the screen is the button.
+
+```
+godot --path . res://scenes/launch.tscn -- --out /tmp/launch.png
+```
+
+Zoom and centre are the only camera controls on the town, so the matching screen later is the same
+drawing closer rather than a second drawing.
