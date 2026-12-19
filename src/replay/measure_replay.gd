@@ -180,7 +180,7 @@ func _run_close_rate(h, args: Dictionary) -> void:
 	var under_id := str(args.get("under", "helper"))
 	var lines: Array = ["==== CLOSE_RATE %s ====  clock %d ticks, pair %s/%s, %d runs a room" % [
 		("imposed in memory at %.2f" % rate) if rate > 0.0 else "as authored", clock, surf_id, under_id, seeds]]
-	lines.append("%-20s %-10s %-6s %-6s %-6s %-8s %-8s %-7s %s" % ["room", "finished", "ticks", "cages", "rode", "missed", "at a bay", "holding", "work standing at the landing"])
+	lines.append("%-20s %-10s %-6s %-6s %-6s %-8s %-8s %-9s %s" % ["room", "finished", "ticks", "cages", "rode", "missed", "at a bay", "hold/open", "work standing at the landing"])
 	for rid in rooms:
 		var reg := preload("res://src/core/defs/def_registry.gd").new()
 		reg.load_all("res://data")
@@ -198,6 +198,7 @@ func _run_close_rate(h, args: Dictionary) -> void:
 		var holding := 0
 		var standing := 0
 		var standing_total := 0
+		var open_at_brake := 0
 		var gates_open := 0
 		var gates_all := 0
 		var gates_min := 9.0
@@ -209,6 +210,8 @@ func _run_close_rate(h, args: Dictionary) -> void:
 		for i in seeds:
 			var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, surf_id).duplicate(true)
 			var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, under_id).duplicate(true)
+			if args.has("wait_for_cage"):
+				up["wait_for_cage"] = bool(int(str(args.get("wait_for_cage"))))
 			if args.has("release_for_cage"):
 				up["release_for_cage"] = bool(int(str(args.get("release_for_cage"))))
 			var town := Harness.fresh_town_with([])
@@ -231,6 +234,7 @@ func _run_close_rate(h, args: Dictionary) -> void:
 						holding += 1
 					elif where == brake_st or kinds.get(where, "") == "drive_bay":
 						at_bay += 1
+			open_at_brake += int(rec.get("open_at_brake", 0))
 			var snap: Dictionary = rec.get("landing_snapshot", {})
 			if not snap.is_empty():
 				standing += (snap.get("repairs_committed", []) as Array).size()
@@ -245,7 +249,7 @@ func _run_close_rate(h, args: Dictionary) -> void:
 		var avg := int(ticks_sum / maxi(1, done)) if done > 0 else clock
 		lines.append("%-20s %-10s %-6s %-6s %-6s %-8s %-8s %-7s %s" % [str(rid).replace("room.", ""),
 			("%d/%d" % [done, seeds]), ("%d" % avg) if done > 0 else ("longer than %d" % clock),
-			str(cages), str(rode), str(missed), str(at_bay), str(holding),
+			str(cages), str(rode), str(missed), str(at_bay), ("%d/%d" % [holding, open_at_brake]),
 			(("%d of %d repairs, %d of %d gates still walkable (min %.2f)" % [standing, standing_total, gates_open, gates_all, gates_min]) if standing_total > 0 else "no landing reached")])
 	print("\n".join(lines))
 

@@ -633,8 +633,10 @@ class Under extends RefCounted:
 				# A lift is on its way. Release now and you can be on it; keep holding and you cannot.
 				ride = not holds_first
 			"open":
-				# It is here, doors open. This is the last moment the choice is still real.
-				ride = not holds_first
+				# It is here, doors open. This is the last moment the choice is still real. A player who
+				# believes the hold comes first has already held by now, so the order is satisfied and
+				# the cage in front of them is theirs to take.
+				ride = (not holds_first) or brake_holds > 0
 			"settling", "gone":
 				# It went without us, or it is away. The stairs are the way up, but not this instant:
 				# the span is still worth holding for a while after a lift leaves, or a player who
@@ -665,6 +667,11 @@ class Under extends RefCounted:
 				return true
 			if cage == "swaying":
 				# Not here yet. Stand ready rather than walk into a door that is still closed.
+				return true
+			if cage != "open" and bool(p.get("wait_for_cage", false)):
+				# The rider's whole bet: wait at the brake for a cage rather than climb the stairs.
+				# A pair who climb have given up on the ride; a pair who wait are betting the other
+				# side is across and the way up is worth the wait.
 				return true
 			if exit_walk_tick < 0:
 				exit_walk_tick = tick
@@ -738,7 +745,15 @@ class Under extends RefCounted:
 		if _try_ascent(loop, tick, v, me):
 			return
 		var has_work := turns_done >= 1 or float(v.get("pressure", 1.0)) <= 0.6
-		if brake_holds < int(p.get("max_brake_holds", 3)) and tick >= brake_ready and has_work and rng.randf() <= float(p.get("helpfulness", 0.0)):
+		# A player who has finished the room and still holds the brake is not helping, it is missing
+		# every cage that comes: the other side needs one hold to cross and then the way up is theirs
+		# too. So the brake comes off for good once the work is done and the crossing has had its hold.
+		var work_left := false
+		for r9 in v.get("repairs", []):
+			if not bool((r9 as Dictionary).get("committed", false)):
+				work_left = true
+		var holds_left := int(p.get("max_brake_holds", 3)) - (0 if work_left else 1)
+		if brake_holds < holds_left and tick >= brake_ready and has_work and rng.randf() <= float(p.get("helpfulness", 0.0)):
 			if float(v.get("pressure", 1.0)) <= float(p.get("brake_trigger", 0.3)):
 				brake_ready = tick + int(p.get("brake_cooldown_ticks", 80))
 				var res := _submit(loop, {"verb": "hold_brake", "ticks": _hold_ticks(30)})

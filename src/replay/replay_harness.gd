@@ -166,6 +166,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var lifts_held := 0
 	var lifts_late := 0
 	var lifts_boarded := 0
+	var open_at_brake := 0
 	var actions_at_last_lift := 0
 	# What is still standing when the surface reaches the landing. This is the number that says whether
 	# the climb costs: repairs committed and every gate's opening at the tick the surface stops there.
@@ -226,7 +227,14 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 				landing_snapshot = {"tick": tick, "repairs_committed": done, "gates": gates_now,
 					"water": float(loop.sim.state.water(room)),
 					"repairs_total": reg.for_room("repair", room).size()}
-		cage_states[str(loop.view("under").get("you", {}).get("cage", ""))] = true
+		var uvz: Dictionary = loop.view("under")
+		var cage_z := str(uvz.get("you", {}).get("cage", ""))
+		cage_states[cage_z] = true
+		# The ride's own counter: how often the diver was standing at the brake with a cage open in
+		# front of it. If this is zero, no player could have ridden; if it is high, the player is the
+		# thing that failed, and the two are different findings.
+		if cage_z == "open" and str(uvz.get("you", {}).get("station", "")) == str((reg.get_def(room).get("crossing", {}) as Dictionary).get("under_brake_station", "")) and not bool(uvz.get("you", {}).get("walking", false)):
+			open_at_brake += 1
 		var lift_now := str(loop.sim.state.actor("under").get("lift", ""))
 		if lift_now != lift_prev:
 			var held_now := bool(loop.sim.state.brake().get("held", false))
@@ -336,6 +344,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"lifts_held": lifts_held,
 		"lifts_late": lifts_late,
 		"lifts_boarded": lifts_boarded,
+		"open_at_brake": open_at_brake,
 		"harness_fault": harness_fault,
 		"under_verbs": under.verb_counts.duplicate(),
 		"exit_walk_tick": under.exit_walk_tick,
