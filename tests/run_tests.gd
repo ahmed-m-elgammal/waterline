@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 340
+const EXPECTED_CHECKS := 347
 
 var passed := 0
 var failed := 0
@@ -88,6 +88,7 @@ func _initialize() -> void:
 	_t_a_dead_catch_does_not_keep_a_load()
 	_t_the_record_knows_whether_they_rode()
 	_t_the_gate_approach_fits_the_grip()
+	_t_the_cage_waits_for_the_other_side_where_it_matters()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -1143,6 +1144,43 @@ func _t_the_gate_approach_fits_the_grip() -> void:
 	check(_codes(issues).has("gate_approach_outlasts_the_grip"), "an approach longer than the catch fails the build", str(_codes(issues)))
 	# And the shipped rooms pass it.
 	check(not _codes(_validate("res://data")).has("gate_approach_outlasts_the_grip"), "every shipped room's approach fits its grip")
+
+## The cage will not rise while the other side is still out, and only where that matters. In a room whose
+## landing is reachable only across the span, a diver who rides first leaves the surface with a span it
+## cannot cross and no brake: permanent deadlock. In a room where the surface can walk to the landing
+## unaided, riding first is fine and must stay fine.
+func _t_the_cage_waits_for_the_other_side_where_it_matters() -> void:
+	print("[the cage waits for the other side where it matters]")
+	var reg := _reg()
+	var weir: Dictionary = reg.get_def("room.long_weir")
+	check(CrossingWindow.landing_behind_the_span(weir), "long_weir's landing is only reachable across its span")
+	var nine: Dictionary = reg.get_def("room.shaft_nine")
+	check(not CrossingWindow.landing_behind_the_span(nine), "shaft_nine's landing is reachable without the span")
+	var wsim := WorldSim.new(reg, null, null)
+	wsim.start_session("room.long_weir", "pair.gate", "sess.gate")
+	var crossing: Dictionary = weir["crossing"]
+	var brake := str(crossing["under_brake_station"])
+	var exit := str(crossing["under_lift_exit_station"])
+	wsim.submit({"verb": "walk", "actor": "under", "to": brake})
+	_arrive(wsim, "under")
+	var guard := 0
+	while str(wsim.state.actor("under")["lift"]) != "available" and guard < 600:
+		wsim.step(1)
+		guard += 1
+	var refused: Dictionary = wsim.submit({"verb": "walk", "actor": "under", "to": exit})
+	check(not bool(refused.get("ok", false)), "with the surface still out, the cage refuses to rise", str(refused.get("detail", "")))
+	check(str(refused.get("reason", "")).contains("other side is still out"), "and it says why in the room's own words", str(refused.get("reason", "")))
+	# Now the surface gets there and the same verb works.
+	var landing: Array = (weir.get("doors", {}) as Dictionary).get("landing", [])
+	check(_stand_at_brake(wsim), "the diver holds the bridge")
+	wsim.submit({"verb": "hold_brake", "actor": "under", "ticks": CrossingWindow.window_ticks(weir, reg.rules()) + 4})
+	check(_walk_to(wsim, "surface", "%d,%d" % [int(landing[0]), int(landing[1])]), "the surface crosses to the landing")
+	guard = 0
+	while str(wsim.state.actor("under")["lift"]) != "available" and guard < 600:
+		wsim.step(1)
+		guard += 1
+	var rode: Dictionary = wsim.submit({"verb": "walk", "actor": "under", "to": exit})
+	check(bool(rode.get("ok", false)), "and once they are across, the cage rises", str(rode.get("reason", "")))
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")

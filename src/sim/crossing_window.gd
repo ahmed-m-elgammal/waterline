@@ -23,6 +23,27 @@ static func ticks_for_cells(cells: int, rules: Dictionary) -> int:
 	var pace := int((rules.get("pace", {}) as Dictionary).get("slowest_ticks_per_action", SLOWEST_TICKS_PER_ACTION_DEFAULT))
 	return cells * maxi(1, pace)
 
+## Is the landing reachable only across the span? True when the surface cannot get to the landing with the
+## crossing cells impassable. That is the shape that deadlocks a pair if the diver rides up first, and it
+## is the only shape the ascent gate bites in: in a room where the surface can reach the landing unaided,
+## a diver who rides first is fine and must stay fine.
+static func landing_behind_the_span(room_def: Dictionary) -> bool:
+	var crossing: Dictionary = room_def.get("crossing", {})
+	if crossing.is_empty():
+		return false
+	var landing: Array = (room_def.get("doors", {}) as Dictionary).get("landing", [])
+	var entry: Array = (room_def.get("doors", {}) as Dictionary).get("surface_entry", [])
+	if landing.size() != 2 or entry.size() != 2:
+		return false
+	var surf: Dictionary = room_def.get("layers", {}).get("surface", {})
+	var blocked: Dictionary = {}
+	for b in surf.get("blocked", []):
+		blocked[str(b)] = true
+	for c in crossing.get("surface_cells", []):
+		blocked[str(c)] = true
+	var grid: Array = surf.get("grid", [0, 0])
+	return _distance(entry, landing, grid, blocked) < 0
+
 ## THE RUN-UP: how long before a cage arrives the diver is told it is coming. Not a flat number. A diver
 ## at the farthest work bay has to be able to reach the brake and still choose, and a diver who lets go
 ## the moment it sways has to be able to reach the exit before it arrives. So the warning is the longer of

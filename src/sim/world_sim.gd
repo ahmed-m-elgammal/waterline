@@ -688,6 +688,16 @@ func _walk_under(dest: String) -> Dictionary:
 	if here != brake_station:
 		return _reject("walk", "under", "the way up starts at %s" % brake_station)
 	if lift == "available":
+		# THE CAGE WILL NOT RISE WHILE THE OTHER SIDE IS STILL OUT. Riding up is one-way in a held room,
+		# and in a room whose landing is only reachable across the span that deadlocks the pair: the span
+		# needs the brake, the brake needs a diver at it, and the only diver is at the top. So the lift
+		# refuses, in the room's own words, and the gate is the other side's position rather than the
+		# clock: in a room where the surface can cross unaided they are already at the landing and the
+		# diver rides first without a word.
+		var landing_cell: Array = (_room_def().get("doors", {}) as Dictionary).get("landing", [])
+		var surface_cell: Array = state.actor("surface").get("cell", [])
+		if CrossingWindow.landing_behind_the_span(_room_def()) and not landing_cell.is_empty() and not _same_cell(surface_cell, landing_cell):
+			return _reject("walk", "under", "the cage will not rise while the other side is still out: they have not reached the landing")
 		state.set_actor("under", {"lift": "riding"})
 		_begin_walk("under", [{"cell": _station_cell(exit), "station": exit}])
 		return _ok("walk", "under", "you step into the lift")
