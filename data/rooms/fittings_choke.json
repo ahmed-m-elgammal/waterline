@@ -126,8 +126,8 @@
       "by": ["surface", "under"],
       "surface_cell": [9, 5],
       "under_station": "st.far",
-      "requires": {"water_at_most": 0.56, "water_at_least": 0.4},
-      "doc": "Last checkpoint: the choke on the far side, and the only repair in the town with a window at both ends. It can only be set between 0.62 and 0.42, and the water only falls, so the pair have to be through the throat and on it inside twenty ticks of opening it wide or forty of holding it part up. It pays the reclaimed fitting.",
+      "requires": {"water_at_most": 0.55, "water_at_least": 0.45},
+      "doc": "Last checkpoint: the choke on the far side, and the only repair in the town with a window at both ends. It can only be set between 0.55 and 0.45, and the water only falls, so the surface has to cross the throat inside a window ten hundredths wide. At full open the throat eats thirteen hundredths in the time it takes to walk from the gate to the choke, which is the window gone. Held part up it eats eight, which is the window kept. That is the whole question, and it is answered by a number the pair can watch. It pays the reclaimed fitting.",
       "grants": [
         {"op": "repair.commit", "repair": "repair.choke.choke"},
         {"op": "event.emit", "event": "repair.committed", "note": "the choke is set"}

@@ -599,7 +599,9 @@ func _check_semantics() -> void:
 			if str(rep.get("under_station", "")).is_empty():
 				_room_warning("repair_without_under_station", rid_r, "repair '%s' may be committed by the under layer but names no under_station, so the diver can only learn by refusal" % str(rep.get("id", "")))
 			if (rep.get("by", []) as Array).has("surface") and not rep.has("surface_cell"):
-				_room_warning("repair_without_surface_cell", rid_r, "repair '%s' may be committed by the surface layer but names no surface_cell, so it can be committed from anywhere in the room" % str(rep.get("id", "")))
+				# An error, since every room now names where its surface player stands to work a repair.
+				# What it does not prove: that the cell is reachable, or that standing there is enough.
+				_add("error", "repair_without_surface_cell", "room/%s" % rid_r, "repair '%s' may be committed by the surface layer but names no surface_cell, so it can be committed from anywhere in the room" % str(rep.get("id", "")))
 
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):

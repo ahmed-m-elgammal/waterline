@@ -63,10 +63,16 @@ func _open(s, reg, rid: String, channel: int) -> bool:
 	s.tick(20)
 	return true
 
+## A repair is committed from its place, so the surface walks to the cell it names before it tries:
+## a test that teleports past the walk tests nothing about the room.
 func _commit(s, reg, rid: String) -> Array:
 	var done: Array = []
 	for r in reg.for_room("repair", rid):
 		if bool(s.sim.state.repair(str(r["id"]))["available"]):
+			if (r as Dictionary).has("surface_cell"):
+				var c: Array = r["surface_cell"]
+				s.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(c[0]), int(c[1])]})
+				_arrive(s, "surface")
 			var res = s.submit("surface", {"verb": "commit_repair", "repair": str(r["id"])})
 			if res["ok"]:
 				done.append(str(r["id"]))
@@ -88,10 +94,21 @@ func _cross(s, reg, rid: String, hold_ticks: int) -> Dictionary:
 	var landing: Array = room.get("doors", {}).get("landing", [])
 	s.submit("under", {"verb": "walk", "to": brake})
 	_arrive(s, "under")
+	# The window follows the room, so a staging that holds a fixed number of ticks is staging a room that
+	# no longer exists: at thirty ticks the standing pool's brake comes off before its sixty-tick cage
+	# opens. Hold past this room's own window, the way the brake tests already do.
+	hold_ticks = maxi(hold_ticks, CrossingWindow.window_ticks(room, reg.rules()) + 2)
 	var held = s.submit("under", {"verb": "hold_brake", "ticks": hold_ticks})
 	var walked = s.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(landing[0]), int(landing[1])]})
 	_arrive(s, "surface")
 	var on_landing: bool = s.sim.state.actor("surface")["cell"] == landing
+	# Let go before riding. A cage that arrives while the hands are on the brake goes up without them,
+	# which is the sacrifice the room is built around, and a staging that holds the brake through the
+	# arrival is staging the mistake rather than the crossing.
+	var released := 0
+	while bool(s.sim.state.brake().get("held", false)) and released < 400:
+		s.tick(1)
+		released += 1
 	# Stay at the brake until a cage is actually there, then ride.
 	var guard := 0
 	while str(s.sim.state.actor("under")["lift"]) != "available" and guard < 400:
