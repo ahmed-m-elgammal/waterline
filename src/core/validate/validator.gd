@@ -962,7 +962,21 @@ func _check_repair_places() -> void:
 		if room.is_empty():
 			continue
 		if r.has("surface_cell"):
-			_check_cell_inside(r["surface_cell"], _layer_cells(room, "surface")["grid"], "repair/%s surface_cell" % rid)
+			var cell = r["surface_cell"]
+			_check_cell_inside(cell, _layer_cells(room, "surface")["grid"], "repair/%s surface_cell" % rid)
+			# A checkpoint nobody can stand at is a checkpoint nobody can work, and it looks perfectly
+			# fine in the data. Reachability here is "ever", with every gate open: whether a particular
+			# sequence gets a player there is the room's design, but a cell walled off from the entry
+			# is a fault. This is the map question; the walker in the sim is the runtime one.
+			if typeof(cell) == TYPE_ARRAY and cell.size() == 2:
+				var layer: Dictionary = room.get("layers", {}).get("surface", {})
+				var walls: Dictionary = {}
+				for b in layer.get("blocked", []):
+					walls[str(b)] = true
+				var entry: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [])
+				var seen := _reachable(entry, layer.get("grid", [0, 0]), walls)
+				if not entry.is_empty() and not seen.has(str([int(cell[0]), int(cell[1])])):
+					_add("error", "repair_place_unreachable", "repair/%s" % rid, "surface_cell %s cannot be walked to from the entry %s even with every gate open" % [str(cell), str(entry)])
 		if r.has("under_station"):
 			var ids: Array = []
 			for st in _layer_cells(room, "under")["stations"]:

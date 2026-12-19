@@ -53,7 +53,7 @@
         "under_entry": [1, 13],
         "landing": [23, 1]
       },
-      "repairs": ["repair.lantern_stair.rail", "repair.lantern_stair.lamp"],
+      "repairs": ["repair.lantern_stair.rail", "repair.lantern_stair.fork", "repair.lantern_stair.pitch", "repair.lantern_stair.lamp"],
       "art_ref": "art.lantern_stair.tiles",
       "fixture_clearance": 2,
       "notes": "The long stair: three channels, three bays, two checkpoints. The span at [9,6] is the crossing and the only other way between the two west bays is the gap at [9,2]. The Lane glass rack stands at [16,13] in the far corner of the east bay and the lane fork is [11,8]: five cells apart in a straight line, twenty-two cells of walking round the two counters at [16,10] and [10,12], and no line of sight between them. The whole approach is inside the east bay, so no crossing can shorten it and holding the brake cannot make a pinned read worth less. The brake sits at the middle bay, so a long hold still fights the gate the pair still needs.",

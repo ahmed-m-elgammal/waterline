@@ -137,7 +137,9 @@ func _disconnect_test() -> void:
 	var next: Dictionary = host.frame_for("c").get("view", {})
 	var next_under: Dictionary = host.frame_for("d").get("view", {})
 	var repairs: Array = next.get("repairs", [])
-	_check(not repairs.is_empty() and bool(repairs[0].get("committed", false)) and _session(host, "c") != old, "the next crossing inherits the committed repair with a fresh ID")
+	# A room is a ladder now, so the committed checkpoint is not always the first one listed. What the
+	# crossing inherits is the town's record, not a position in a list.
+	_check(not repairs.is_empty() and repairs.any(func(r): return bool((r as Dictionary).get("committed", false))) and _session(host, "c") != old, "the next crossing inherits the committed repair with a fresh ID")
 	_check(not bool(next_under.get("brake", {}).get("held", true)) and next.get("you", {}).get("cell") == [1, 1], "movement and brake state do not carry into a new crossing")
 	var c_session := _session(host, "c")
 	_check(host.receive("a", {"kind": "join"})["ok"], "survivor can choose to requeue")

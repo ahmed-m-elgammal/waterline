@@ -162,6 +162,8 @@
         "landing_node": "landing.east"
       },
       "repairs": [
+        "repair.shaft_nine.west",
+        "repair.shaft_nine.east",
         "repair.shaft_nine.stair"
       ],
       "art_ref": "art.shaft_nine.tiles",
@@ -309,6 +311,8 @@
         ]
       },
       "repairs": [
+        "repair.low_market.awnings",
+        "repair.low_market.cellar",
         "repair.low_market.floor"
       ],
       "art_ref": "art.low_market.tiles",

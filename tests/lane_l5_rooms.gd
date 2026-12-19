@@ -14,8 +14,11 @@ const SL := preload("res://src/core/defs/schema_loader.gd")
 const Validator := preload("res://src/core/validate/validator.gd")
 
 const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
+## Every shipped room carries the ladder, including the two adopted from L6.
+const ALL_ROOMS := ["room.slackwater_weir", "room.low_market", "room.tide_weir", "room.weir_walk",
+	"room.bindery", "room.shaft_nine", "room.lantern_stair", "room.pump_hall"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 77
+const CHECKS := 111
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -30,6 +33,7 @@ func run(h) -> void:
 	_t_town_remembers(h, reg)
 	_t_a_repair_pays_nothing(h, reg)
 	_t_one_room_carries_a_fitting(h, reg)
+	_t_checkpoints_are_a_ladder(h, reg)
 	_t_a_repair_cannot_buy_power(h, reg)
 	_t_fixtures_keep_clear(h, reg)
 	_t_under_fixtures_have_a_station(h, reg)
@@ -113,7 +117,10 @@ func _play(h, reg, rid, town) -> Dictionary:
 		for r in reg.for_room("repair", rid):
 			var rec: Dictionary = session.sim.state.repair(str(r["id"]))
 			if bool(rec.get("available", false)) and not bool(rec.get("committed", false)):
-				session.submit("surface", {"verb": "commit_repair", "repair": str(r["id"])})
+				# A checkpoint belongs to the layer that may take it. The surface cannot bank the
+				# diver's checkpoint, and that is the whole point of the ladder.
+				var who: String = "surface" if (r.get("by", []) as Array).has("surface") else "under"
+				session.submit(who, {"verb": "commit_repair", "repair": str(r["id"])})
 		var done := true
 		for r in reg.for_room("repair", rid):
 			if not bool(session.sim.state.repair(str(r["id"])).get("committed", false)):
@@ -172,7 +179,8 @@ func _t_town_remembers(h, reg) -> void:
 	_play(h, reg, "room.slackwater_weir", town)
 	var again := TownStore.new(path)
 	again.load_or_seed()
-	h.check(again.committed_in_room("room.slackwater_weir").size() == 1, "the weir repair reached the town")
+	var checkpoints: int = reg.for_room("repair", "room.slackwater_weir").size()
+	h.check(again.committed_in_room("room.slackwater_weir").size() == checkpoints, "every weir checkpoint reached the town", "%d of %d" % [again.committed_in_room("room.slackwater_weir").size(), checkpoints])
 	var next := Session.Loopback.new(reg, again, null)
 	next.start("room.slackwater_weir", "pair.next", "sess.next")
 	h.check(next.sim.state.water("room.slackwater_weir") < 0.99, "the next pair walks into a drier room", "water=%.2f" % next.sim.state.water("room.slackwater_weir"))
@@ -212,20 +220,77 @@ func _t_a_repair_pays_nothing(h, reg) -> void:
 	for cur in replay_wallet.keys():
 		replay_paid += int(replay_wallet[cur])
 	h.check(replay_paid == 0, "the replay pays nothing", str(replay_wallet))
-	h.check(again.committed_in_room("room.slackwater_weir").size() == 1, "the town still files exactly one repair for the room")
+	var filed: int = reg.for_room("repair", "room.slackwater_weir").size()
+	h.check(again.committed_in_room("room.slackwater_weir").size() == filed, "the town still files each checkpoint exactly once, so none can pay twice")
 
-## The one currency content still carries: a reclaimed fitting on the finishing checkpoint of the
-## long stair, and nowhere else.
+## The one currency content still carries: a reclaimed fitting on the finishing checkpoint of every
+## room, and nowhere else. Eight rooms offering one part is not eight parts: Fitting refuses a second
+## while one is held, so the part stops being the long stair's secret and becomes the thing you find at
+## the bottom of whichever room you finish.
 func _t_one_room_carries_a_fitting(h, reg) -> void:
-	var carriers: Array = []
+	var per_room := {}
 	for r in reg.of_type("repair"):
-		if r.has("reclaimed_fitting"):
-			carriers.append(str(r.get("id", "")))
-	h.check(carriers.size() == 1, "exactly one repair pays a reclaimed fitting", str(carriers))
-	if carriers.size() == 1:
-		h.check(carriers[0] == "repair.lantern_stair.lamp", "the fitting rides on the finishing checkpoint of the long stair", str(carriers))
-		var choices: Array = reg.get_def(str(carriers[0])).get("reclaimed_fitting", {}).get("choices", [])
-		h.check(choices.size() == 2, "the pair chooses between two improvements", str(choices))
+		if not r.has("reclaimed_fitting"):
+			continue
+		var rid := str(r.get("room", ""))
+		per_room[rid] = int(per_room.get(rid, 0)) + 1
+	var doubled: Array = []
+	for rid in per_room.keys():
+		if int(per_room[rid]) != 1:
+			doubled.append(rid)
+	h.check(doubled.is_empty(), "no room pays the fitting twice", str(per_room))
+	var missing: Array = []
+	for r in reg.of_type("room"):
+		var rid := str(r.get("id", ""))
+		var reps: Array = reg.for_room("repair", rid)
+		if reps.is_empty():
+			continue
+		if not (reps[reps.size() - 1] as Dictionary).has("reclaimed_fitting"):
+			missing.append(rid)
+	h.check(missing.is_empty(), "every room pays the fitting on its last checkpoint", str(missing))
+	var bad: Array = []
+	for r in reg.of_type("repair"):
+		if not r.has("reclaimed_fitting"):
+			continue
+		var choices: Array = (r.get("reclaimed_fitting", {}) as Dictionary).get("choices", [])
+		if choices.size() != 2 or not bool(r.get("permanent", false)):
+			bad.append(str(r.get("id", "")))
+	h.check(bad.is_empty(), "the fitting rides a permanent checkpoint and offers two improvements", str(bad))
+
+## The ladder. Every checkpoint in a room differs from the one before it by who may take it, not only
+## by how low the water is: a checkpoint anyone can take is another tap, a checkpoint only one layer
+## can take is a handoff. The water falls, so the order is the drain; the `by` list is the sequence.
+func _t_checkpoints_are_a_ladder(h, reg) -> void:
+	for rid in ALL_ROOMS:
+		var reps: Array = reg.for_room("repair", rid)
+		var rising := true
+		var prev := 1.01
+		for r in reps:
+			var w := float((r.get("requires", {}) as Dictionary).get("water_at_most", 1.0))
+			if w >= prev:
+				rising = false
+			prev = w
+		h.check(rising, "%s: the checkpoints open in order as the water falls" % rid, "%d checkpoints" % reps.size())
+		var first: Dictionary = reps[0]
+		h.check((first.get("by", []) as Array) == ["surface"], "%s: the first checkpoint is surface work" % rid, str(first.get("by", [])))
+		var last: Dictionary = reps[reps.size() - 1]
+		h.check((last.get("by", []) as Array).size() == 2, "%s: the last checkpoint is open to both layers" % rid, str(last.get("by", [])))
+		var unplaced: Array = []
+		for r in reps:
+			var by: Array = r.get("by", [])
+			if by.has("surface") and not r.has("surface_cell"):
+				unplaced.append(str(r.get("id", "")))
+			if by.has("under") and not r.has("under_station"):
+				unplaced.append(str(r.get("id", "")))
+		h.check(unplaced.is_empty(), "%s: every layer that may take a checkpoint has a place to stand" % rid, str(unplaced))
+	# The refusal is the only place a player learns who may take a checkpoint, so it has to be legible.
+	var sim := Session.Loopback.new(reg, null, null)
+	sim.start("room.lantern_stair", "pair.ladder", "sess.ladder")
+	sim.sim.state.set_water("room.lantern_stair", 0.0)
+	sim.tick(1)
+	var refused := sim.submit("surface", {"verb": "commit_repair", "repair": "repair.lantern_stair.fork"})
+	h.check(not bool(refused.get("ok", false)), "a layer that may not take a checkpoint is refused")
+	h.check(str(refused.get("reason", "")).contains("layer"), "and the refusal names a layer rather than going quiet", str(refused.get("reason", "")))
 
 ## Ruling of 19 Dec: a repair may pay the pair and the town, never the profile, and never hand over
 ## a tool or an unlock. Fixing a room must not hand the pair that fixed it power.

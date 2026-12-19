@@ -344,7 +344,7 @@ func _t_repairs_persist_and_are_inherited() -> void:
 	var town2 := TownStore.new(path)
 	town2.load_or_seed()
 	check(town2.has_repair("repair.shaft_nine.stair"), "a fresh store on the same path sees the repair")
-	check(town2.committed_in_room("room.shaft_nine").size() == 1, "the repair is filed under its room")
+	check(town2.committed_in_room("room.shaft_nine").size() == reg.for_room("repair", "room.shaft_nine").size(), "the repair is filed under its room")
 	var session2 := Session.Loopback.new(reg, town2, null)
 	session2.start("room.shaft_nine", "pair.two", "sess.two")
 	check(session2.sim.state.water("room.shaft_nine") < 0.99, "the next pair walks into a partly drained room", "water=%.2f" % session2.sim.state.water("room.shaft_nine"))
@@ -876,9 +876,11 @@ func _t_lantern_node_is_a_place() -> void:
 	# place, so the reveal is staged rather than played; the chain that earns it has its own test.
 	sim.state.set_water("room.shaft_nine", 0.0)
 	sim.step(1)
+	# The room is a ladder, and the lantern wants every checkpoint banked. Each one is submitted by
+	# the layer that may take it, so the staging walks the ladder instead of asserting it.
 	for rep in reg.for_room("repair", "room.shaft_nine"):
-		if (rep.get("by", []) as Array).has("surface"):
-			sim.submit({"verb": "commit_repair", "actor": "surface", "repair": str(rep["id"])})
+		var who := "surface" if (rep.get("by", []) as Array).has("surface") else "under"
+		sim.submit({"verb": "commit_repair", "actor": who, "repair": str(rep["id"])})
 	sim.state.set_reveal_landing(true)
 	var ok := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "landing.east"})
 	check(bool(ok["ok"]), "the room's landing node is accepted", str(ok.get("reason", "")))

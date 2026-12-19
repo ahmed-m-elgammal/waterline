@@ -49,7 +49,7 @@
         "under_entry": [1, 6],
         "landing": [13, 2]
       },
-      "repairs": ["repair.pump_hall.sump", "repair.pump_hall.pump"],
+      "repairs": ["repair.pump_hall.sump", "repair.pump_hall.low", "repair.pump_hall.pump", "repair.pump_hall.high"],
       "art_ref": "art.shaft_nine.tiles",
       "crossing": {
         "surface_cells": [[12,1]],
@@ -99,7 +99,7 @@
         "under_entry": [1, 7],
         "landing": [10, 1]
       },
-      "repairs": ["repair.tide_weir.sill", "repair.tide_weir.steps"],
+      "repairs": ["repair.tide_weir.sill", "repair.tide_weir.sluice", "repair.tide_weir.steps"],
       "art_ref": "art.low_market.tiles",
       "notes": "No crossing at all: this room isolates the channel puzzle from the brake. Three partial gates, so no single channel can dry the sill before the clutch lets go; the second repair needs the water driven almost to nothing.",
       "under_start_station": "st.north",
@@ -142,7 +142,7 @@
         "under_entry": [1, 5],
         "landing": [9, 1]
       },
-      "repairs": ["repair.weir_walk.board"],
+      "repairs": ["repair.weir_walk.board", "repair.weir_walk.near", "repair.weir_walk.sluice"],
       "art_ref": "art.shaft_nine.tiles",
       "crossing": {
         "surface_cells": [[7,1],[8,1]],

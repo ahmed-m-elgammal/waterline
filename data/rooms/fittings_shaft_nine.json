@@ -7,10 +7,7 @@
       "type": "gate",
       "room": "room.shaft_nine",
       "channel": 1,
-      "surface_cell": [
-        5,
-        0
-      ],
+      "surface_cell": [5, 0],
       "under_station": "st.west",
       "drain_rate": 0.9,
       "max_open": 1.0,
@@ -23,10 +20,7 @@
       "type": "gate",
       "room": "room.shaft_nine",
       "channel": 2,
-      "surface_cell": [
-        9,
-        0
-      ],
+      "surface_cell": [9, 0],
       "under_station": "st.east",
       "drain_rate": 0.9,
       "max_open": 1.0,
@@ -38,10 +32,7 @@
       "id": "shaft.shaft_nine.north",
       "type": "shaft",
       "room": "room.shaft_nine",
-      "surface_cell": [
-        3,
-        1
-      ],
+      "surface_cell": [3, 1],
       "under_station": "st.west",
       "channel": 1,
       "travel_ticks": 8,
@@ -51,10 +42,7 @@
       "id": "shaft.shaft_nine.south",
       "type": "shaft",
       "room": "room.shaft_nine",
-      "surface_cell": [
-        7,
-        2
-      ],
+      "surface_cell": [7, 2],
       "under_station": "st.east",
       "channel": 2,
       "travel_ticks": 8,
@@ -99,35 +87,53 @@
       "art_ref": "art.drive_wheel"
     },
     {
+      "id": "repair.shaft_nine.west",
+      "type": "repair",
+      "room": "room.shaft_nine",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.4},
+      "doc": "First checkpoint: the west landing plate, above the shaft. Surface work, and the first thing that comes dry.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.shaft_nine.west"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the stair is dry"}
+      ],
+      "surface_cell": [4, 6]
+    },
+    {
+      "id": "repair.shaft_nine.east",
+      "type": "repair",
+      "room": "room.shaft_nine",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.2},
+      "doc": "Second checkpoint: the east brake station. Under work only, and it opens once the shaft has stopped running.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.shaft_nine.east"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the stair is dry"}
+      ],
+      "under_station": "st.east"
+    },
+    {
       "id": "repair.shaft_nine.stair",
       "type": "repair",
       "room": "room.shaft_nine",
-      "requires": {
-        "water_at_most": 0.08
-      },
-      "by": [
-        "surface",
-        "under"
-      ],
-      "grants": [
-        {
-          "op": "repair.commit",
-          "repair": "repair.shaft_nine.stair"
-        },
-        {
-          "op": "event.emit",
-          "event": "repair.committed",
-          "note": "the stair is dry"
-        }
-      ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "A normal repair pays nothing. The only currency in the shipped game is the reclaimed fitting, paid by Lantern Stair's permanent repair and spent at the reveal.",
-      "surface_cell": [
-        10,
-        1
+      "by": ["surface", "under"],
+      "requires": {"water_at_most": 0.08},
+      "doc": "Last checkpoint: the stair, worked from the west station by either layer. It pays the pair the reclaimed fitting.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.shaft_nine.stair"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the stair is dry"}
       ],
-      "under_station": "st.west"
+      "surface_cell": [10, 1],
+      "under_station": "st.west",
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
     }
   ]
 }

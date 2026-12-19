@@ -83,6 +83,15 @@ static func run(session, trace: Array = []) -> Dictionary:
 	while bool(session.sim.state.brake().get("held", false)) and free < 400:
 		session.tick(1)
 		free += 1
+	# 5b. The room is a ladder now: three checkpoints, and the lantern wants all three banked. The
+	#     middle one is under work, so it waits for the diver's hands to come off the brake; the first
+	#     one is surface work, so the staging walks to it. The staging walks the ladder, it does not
+	#     assert it.
+	if not bool(session.sim.state.repair("repair.shaft_nine.east").get("committed", false)):
+		_step(session, trace, out, "under", {"verb": "commit_repair", "repair": "repair.shaft_nine.east"})
+	if not bool(session.sim.state.repair("repair.shaft_nine.west").get("committed", false)):
+		_walk(session, trace, out, "surface", "4,6")
+		_step(session, trace, out, "surface", {"verb": "commit_repair", "repair": "repair.shaft_nine.west"})
 	var back := 0
 	while str(session.sim.state.actor("under")["lift"]) != "available" and back < 400:
 		session.tick(1)
