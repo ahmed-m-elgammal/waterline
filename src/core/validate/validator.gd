@@ -284,6 +284,34 @@ func _check_semantics() -> void:
 		if not rows.is_empty() and int((rows[0] as Dictionary).get("repairs", -1)) != 0:
 			_add("error", "inflow_rows_start", "session_rule", "the first row must be the fresh town, repairs 0")
 
+	# The walk from the brake to the lift exit is the bet: a player commits to it before the cage
+	# arrives, and the cage no longer announces itself. If the walk gets short the bet disappears and the
+	# answer is back on the screen, so the room must keep a route worth committing to.
+	for room in reg.of_type("room"):
+		var crossing2: Dictionary = room.get("crossing", {})
+		var brake_station := str(crossing2.get("under_brake_station", ""))
+		var exit_station2 := str(crossing2.get("under_lift_exit_station", ""))
+		if brake_station.is_empty() or exit_station2.is_empty():
+			continue
+		var under: Dictionary = room.get("layers", {}).get("under", {})
+		var station_cells: Dictionary = {}
+		for st in under.get("stations", []):
+			station_cells[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		if not station_cells.has(brake_station) or not station_cells.has(exit_station2):
+			continue
+		var blocked_cells: Dictionary = {}
+		for b in under.get("blocked", []):
+			blocked_cells[str(b)] = true
+		var dist := _cell_distance(station_cells[brake_station], station_cells[exit_station2], under.get("grid", [0, 0]), blocked_cells)
+		var window := int(crossing2.get("lift_window_ticks", 30))
+		var needed := int(ceil(float(window) / 3.0))
+		if dist < 0:
+			_add("error", "brake_to_exit_unreachable", "room/%s" % str(room.get("id", "")), "there is no under route from the brake station to the lift exit")
+		elif dist < needed:
+			# A warning rather than an error: the geometry is a lane's to lengthen, and this names the
+			# risk with numbers rather than blocking a build on a room that already shipped.
+			_add("warning", "brake_to_exit_short", "room/%s" % str(room.get("id", "")), "the walk from the brake to the exit is %d cells against a %d-tick window; the bet needs at least %d" % [dist, window, needed])
+
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
 		var rid := str(room.get("id", ""))
@@ -612,6 +640,28 @@ func _positioned_nodes(reg, room: Dictionary, layer_name: String, station_cells:
 	return out
 
 ## Every key the rules declare, nested groups included: a dead setting hides just as well inside a block.
+## Cells from a to b across a layer grid, avoiding blocked cells. -1 when there is no route.
+func _cell_distance(a: Array, b: Array, grid: Array, blocked: Dictionary) -> int:
+	if a.size() != 2 or b.size() != 2:
+		return -1
+	var start := Vector2i(int(a[0]), int(a[1]))
+	var goal := Vector2i(int(b[0]), int(b[1]))
+	var seen := {start: 0}
+	var queue: Array = [start]
+	while not queue.is_empty():
+		var cur: Vector2i = queue.pop_front()
+		if cur == goal:
+			return int(seen[cur])
+		for step in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = cur + step
+			if n.x < 0 or n.y < 0 or n.x >= int(grid[0]) or n.y >= int(grid[1]):
+				continue
+			if blocked.has(str([n.x, n.y])) or seen.has(n):
+				continue
+			seen[n] = int(seen[cur]) + 1
+			queue.append(n)
+	return -1
+
 func _rule_keys(value, prefix: String = "") -> Array:
 	var out: Array = []
 	if typeof(value) != TYPE_DICTIONARY:
