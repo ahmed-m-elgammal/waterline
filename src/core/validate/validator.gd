@@ -322,7 +322,10 @@ func _check_semantics() -> void:
 		if dist < 0:
 			_add("error", "brake_to_exit_unreachable", "room/%s" % str(room.get("id", "")), "there is no under route from the brake station to the lift exit")
 		elif window < needed:
-			_room_warning("brake_to_exit_short", str(room.get("id", "")), "the walk from the brake to the exit is %d cells, %d ticks at the slowest pace, so the window needs %d and this room gives %d" % [dist, dist * maxi(1, pace), needed, window])
+			# The lift is a tide: it arrives on this window whether or not anyone is ready. If the gap
+			# between arrivals is shorter than the walk, the sacrifice is unwinnable and the room is
+			# asking a pair to lose a lift they could not have caught. That is an error, not a taste.
+			_add("error", "brake_to_exit_short", "room/%s" % str(room.get("id", "")), "the walk from the brake to the exit is %d cells, %d ticks at the slowest pace, so the gap between arrivals needs %d and this room gives %d" % [dist, dist * maxi(1, pace), needed, window])
 		var override := int(crossing2.get("lift_window_ticks", 0))
 		if override > 0 and str(crossing2.get("lift_window_reason", "")).is_empty():
 			_add("error", "window_override_without_reason", "room/%s" % str(room.get("id", "")), "a room that overrides the derived lift window must say why")

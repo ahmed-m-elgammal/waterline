@@ -30,6 +30,11 @@ static func cells_between(room_def: Dictionary) -> int:
 		blocked[str(b)] = true
 	return _distance(cells[brake], cells[exit_station], under.get("grid", [0, 0]), blocked)
 
+## How long a cage stands at the stop before it goes up again. Short enough that a pair must move when
+## it comes, long enough that a pair standing there can board without racing.
+static func dwell_ticks(room_def: Dictionary, rules: Dictionary) -> int:
+	return maxi(8, int(window_ticks(room_def, rules) / 2))
+
 ## The window this room should use: its own override, or the walk priced at the slowest acceptable pace
 ## and multiplied by one and a half.
 static func window_ticks(room_def: Dictionary, rules: Dictionary) -> int:

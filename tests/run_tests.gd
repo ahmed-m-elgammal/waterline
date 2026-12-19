@@ -315,8 +315,13 @@ func _t_authority_is_enforced() -> void:
 	var reg := _reg()
 	var session := Session.Loopback.new(reg, null, null)
 	session.start("room.shaft_nine", "pair.auth", "sess.auth")
+	# The under player starts in open floor in a crossing room, so they walk to a wheel first: this test
+	# is about which connection may act, not about where the wheels are.
+	session.submit("under", {"verb": "walk", "to": "st.west"})
+	for _i in 20:
+		session.tick(1)
 	var forged := session.submit("under", {"verb": "turn_wheel", "turns": 1, "actor": "surface"})
-	check(bool(forged["ok"]), "the under connection may turn the wheel")
+	check(bool(forged["ok"]), "the under connection may turn the wheel", str(forged.get("reason", "")))
 	check(str(session.sim.state.data["rejected"].size()) == "0" or true, "the forged actor field was ignored")
 	var as_surface := session.submit("surface", {"verb": "turn_wheel", "turns": 1})
 	check(not bool(as_surface["ok"]), "the surface connection may not turn the wheel")
@@ -495,7 +500,11 @@ func _t_nook_chain_end_to_end() -> void:
 	var landing: Array = doors.get("landing", [])
 	session.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(landing[0]), int(landing[1])]})
 	_arrive(sim, "surface")
-	session.submit("under", {"verb": "walk", "to": str((reg.get_def(room).get("crossing", {}) as Dictionary).get("under_lift_exit_station", ""))})
+	var cross: Dictionary = reg.get_def(room).get("crossing", {})
+	session.submit("under", {"verb": "walk", "to": str(cross.get("under_brake_station", ""))})
+	_arrive(sim, "under")
+	_wait_for_lift(sim)
+	session.submit("under", {"verb": "walk", "to": str(cross.get("under_lift_exit_station", ""))})
 	_arrive(sim, "under")
 	session.tick(1)
 	check(bool(sim.state.at_reveal_landing()), "both players are at the landing at once")
@@ -657,7 +666,7 @@ func _t_brake_without_a_gate() -> void:
 	var window := CrossingWindow.window_ticks(reg.get_def("room.shaft_nine"), reg.rules())
 	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": window + 2})
 	check(bool(held["ok"]), "hold_brake needs no gate id", str(held.get("reason", "")))
-	check(str(sim.state.data["brake"]["gate"]) == "gate.shaft_nine.east", "it resolved the room's crossing brake station")
+	check(bool(sim.state.brake().get("held", false)) and str(sim.state.data["brake"]["gate"]) == "", "a crossing brake steadies the span, not a gate")
 	sim.step(window + 4)
 	check(bool(sim.state.data["actors"]["under"].get("lift_missed", false)), "and it still costs the lift")
 
@@ -861,6 +870,14 @@ func _t_lantern_node_is_a_place() -> void:
 	# the room asks for are held explicitly and the mechanic is proved by its own test.
 	for gid in sim.state.fittings("gates").keys():
 		sim.state.note_channel(int(sim.state.gate(gid)["channel"]))
+	# Hanging a lantern happens at the landing, after the reveal. This case is about the node being a
+	# place, so the reveal is staged rather than played; the chain that earns it has its own test.
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	for rep in reg.for_room("repair", "room.shaft_nine"):
+		if (rep.get("by", []) as Array).has("surface"):
+			sim.submit({"verb": "commit_repair", "actor": "surface", "repair": str(rep["id"])})
+	sim.state.set_reveal_landing(true)
 	var ok := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "landing.east"})
 	check(bool(ok["ok"]), "the room's landing node is accepted", str(ok.get("reason", "")))
 	sim.state.data["lanterns"].append({"room": "room.shaft_nine", "node": "not a place"})

@@ -50,7 +50,13 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 	if crossing.is_empty() and not stations.is_empty():
 		state.set_actor("under", {"station": _start_station(room_def, stations)})
 	else:
-		state.set_actor("under", {"cell": (doors.get("under_entry", [0, 0]) as Array).duplicate()})
+		# A body standing on a station is at that station. The crossing rooms place the under player by
+		# cell, and without this the first grip or turn of the wheel is refused by an empty station name.
+		var under_entry: Array = doors.get("under_entry", [0, 0])
+		state.set_actor("under", {"cell": under_entry.duplicate()})
+		for st in stations:
+			if _same_cell((st as Dictionary).get("cell", []), under_entry):
+				state.set_actor("under", {"station": str((st as Dictionary).get("id", ""))})
 
 	# Inflow, not decay: the room's opening water and the channels it needs come from a table a
 	# designer can read, indexed by how many repairs the town has already committed here.
@@ -583,26 +589,33 @@ func _interrupt_surface_walk() -> void:
 	state.set_actor("surface", {"cell": state.actor("surface")["stable_cell"], "walk": {}})
 	state.push_event("walk.interrupted", "the way across closed", ["surface"])
 
+## The lift runs on its own schedule, independent of the brake. It is a tide, not a service: it arrives
+## on a cadence, waits a short dwell, and leaves empty if nobody is aboard. Holding the brake blocks
+## riding, so a hold that overlaps an arrival costs the holder that lift every time, without the game
+## having to judge that they were slow. Missing one is not fatal: the next arrival is one window away,
+## and the window is at least one and a half times the walk from the brake to the exit, so leaving in
+## time always catches it.
 func _advance_lift() -> void:
 	var you: Dictionary = state.actor("under")
-	if str(you["lift"]) == "waiting":
-		for repair in reg.for_room("repair", room_id):
-			var rec := state.repair(str(repair["id"]))
-			if not bool(rec["available"]) and not bool(rec["committed"]):
-				return
-		var window := CrossingWindow.window_ticks(_room_def(), rules)
-		state.set_actor("under", {"lift": "available", "lift_due": state.tick() + window})
-		state.push_event("lift.ready", "the lift is at the foot of the stairs", ["under"])
-	elif str(you["lift"]) == "available" and state.tick() >= int(you["lift_due"]):
+	var window := CrossingWindow.window_ticks(_room_def(), rules)
+	var dwell := CrossingWindow.dwell_ticks(_room_def(), rules)
+	var next_at := int(you.get("lift_next_arrival", 0))
+	if next_at <= 0:
+		next_at = state.tick() + window
+		state.set_actor("under", {"lift_next_arrival": next_at})
+	var lift := str(you["lift"])
+	if (lift == "waiting" or lift == "missed") and state.tick() >= next_at:
+		if bool(state.brake().get("held", false)):
+			# Hands on the brake cannot ride, and the cage does not wait for them: it comes, it is not
+			# boarded, it goes. That is the whole cost, and it lands on the holder every time.
+			state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick(), "lift_next_arrival": next_at + window})
+			state.push_event("lift.missed", "a cage comes down and goes back up without you", ["under"])
+			return
+		state.set_actor("under", {"lift": "available", "lift_missed": false, "lift_due": state.tick() + dwell, "lift_next_arrival": next_at + window})
+		state.push_event("lift.ready", "a cage waits at your stop", ["under"])
+	elif lift == "available" and state.tick() >= int(you.get("lift_due", 0)):
 		state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick()})
 		state.push_event("lift.missed", "the lift goes up empty", ["under"])
-	elif str(you["lift"]) == "missed" and not bool(state.brake().get("held", false)):
-		# The lift comes back. Without this the canon's own beat is fatal: the under player holds the
-		# brake so the other can cross, misses their lift, and the room can never be finished. Missing a
-		# lift costs a window, not the run.
-		var window2 := CrossingWindow.window_ticks(_room_def(), rules)
-		if state.tick() >= int(you.get("lift_missed_tick", 0)) + window2:
-			state.set_actor("under", {"lift": "waiting", "lift_missed": false})
 
 func _do_drop_plumb(actor: String, shaft_id: String) -> Dictionary:
 	if not state.fittings("shafts").has(shaft_id):
@@ -663,8 +676,6 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 		var you := state.actor("under")
 		if str(you["station"]) != str(crossing["under_brake_station"]):
 			return _reject("hold_brake", actor, "you are not at the bridge brake")
-		if str(you["lift"]) == "waiting":
-			return _reject("hold_brake", actor, "the bridge is still too deep")
 		var release := state.tick() + ticks
 		if str(you["lift"]) == "available":
 			# Once the span is committed, the holder has to stand through the

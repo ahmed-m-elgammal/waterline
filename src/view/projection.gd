@@ -65,6 +65,11 @@ static func _landing_improvement(state) -> String:
 ## its own state names; the screen gets what the body would know.
 static func _felt_cage(actor: Dictionary, tick: int) -> String:
 	var lift := str(actor.get("lift", "waiting"))
+	if lift == "waiting":
+		# A cage on its way is felt before it is seen: the rope takes weight and the cage sways. That is
+		# the only warning there is, and it says nothing about the surface's half of the room.
+		var eta := int(actor.get("lift_next_arrival", 0)) - tick
+		return "swaying" if eta >= 0 and eta <= 10 else "still"
 	if lift == "missed":
 		# Two silences, not one: the cage goes still first and is empty a moment later, so the under
 		# player learns "it went without me" as distinct from "it never came", and learns nothing about
@@ -72,7 +77,7 @@ static func _felt_cage(actor: Dictionary, tick: int) -> String:
 		return "settling" if tick - int(actor.get("lift_missed_tick", -99)) < 8 else "gone"
 	match lift:
 		"available":
-			return "swaying"
+			return "open"
 		"riding":
 			return "rising"
 		"arrived":

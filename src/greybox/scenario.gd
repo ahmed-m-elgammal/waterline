@@ -65,6 +65,10 @@ static func run(session, trace: Array = []) -> Dictionary:
 	while not bool(session.sim.state.actor("under").get("lift_missed", false)) and missed < window + 40:
 		session.tick(1)
 		missed += 1
+	# The sacrifice is a fact of the run, not of the final state: the next cage clears the flag when it
+	# arrives, so it is recorded the moment it happens.
+	if bool(session.sim.state.actor("under").get("lift_missed", false)):
+		out["lift_missed"] = true
 	trace.append("the lift went up without them after %d ticks" % missed)
 
 	# 5. The repair commits permanently into the town, then the second lift carries the under player up.
@@ -105,7 +109,7 @@ static func run(session, trace: Array = []) -> Dictionary:
 	out["gate_open"] = float(st.data["gates"]["gate.shaft_nine.west"].get("open", 0.0))
 	out["repair_committed"] = bool(st.repair("repair.shaft_nine.stair").get("committed", false))
 	out["lanterns"] = (st.data["lanterns"] as Array).size()
-	out["lift_missed"] = bool(st.data["actors"]["under"].get("lift_missed", false))
+	out["lift_missed"] = bool(out["lift_missed"]) or bool(st.data["actors"]["under"].get("lift_missed", false))
 	return out
 
 ## Walks are routes now, not teleports: submit, then let the clock run until the actor arrives.
