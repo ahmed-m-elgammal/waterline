@@ -204,6 +204,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"surface_actions": surface.actions,
 		"under_actions": under.actions,
 		"rejects": surface.rejects + under.rejects,
+		"rejected_tail": (st.data["rejected"] as Array).slice(maxi(0, (st.data["rejected"] as Array).size() - 6)),
 		"tide": tide
 	}
 
