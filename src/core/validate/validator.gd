@@ -337,6 +337,54 @@ func _check_semantics() -> void:
 		if bg.get("type") != "gate" or str(bg.get("room", "")) != rid:
 			_add("error", "brake_gate_not_in_room", "room/%s" % rid, "brake_gate '%s' is not a gate of this room" % brake_gate)
 
+	# One family: a room must be traversable with every gate closed. Each of these was found by a person
+	# looking at a picture rather than by a test, and each is the same shape - the room is only
+	# passable by accident, through the very thing the player has to open.
+	for room in reg.of_type("room"):
+		var rid4 := str(room.get("id", ""))
+		var surface_layer: Dictionary = room.get("layers", {}).get("surface", {})
+		var under_layer: Dictionary = room.get("layers", {}).get("under", {})
+		var surface_walls: Dictionary = {}
+		for b in surface_layer.get("blocked", []):
+			surface_walls[str(b)] = true
+		for g in reg.for_room("gate", rid4):
+			surface_walls[str((g as Dictionary).get("surface_cell", []))] = true
+		var entry: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [])
+		var surface_reach := _reachable(entry, surface_layer.get("grid", [0, 0]), surface_walls)
+		for sh in reg.for_room("shaft", rid4):
+			var mouth: Array = (sh as Dictionary).get("surface_cell", [])
+			if surface_reach.has(str(mouth)):
+				continue
+			# Is it circular, or is it a chain? If opening this shaft's own gate is what makes its mouth
+			# reachable, the room asks the player to open a channel in order to reach the shaft that
+			# opens it, which no sequence can satisfy. If another channel's gate is in the way, that is a
+			# dependency a designer may have meant, and it is named rather than refused.
+			var own_gate := ""
+			for g in reg.for_room("gate", rid4):
+				if int((g as Dictionary).get("channel", -1)) == int((sh as Dictionary).get("channel", -2)):
+					own_gate = str((g as Dictionary).get("id", ""))
+			var with_own: Dictionary = surface_walls.duplicate()
+			if not own_gate.is_empty():
+				with_own.erase(str(reg.get_def(own_gate).get("surface_cell", [])))
+			if surface_reach.has(str(mouth)) or _reachable(entry, surface_layer.get("grid", [0, 0]), with_own).has(str(mouth)):
+				# A warning until the three rooms that have this are fixed: the defect is real and named
+				# with the cell, but fixing it is the owning lane's design work, not a one-cell move.
+				_room_warning("shaft_mouth_circular", rid4, "the mouth of '%s' at %s can only be reached through its own channel's gate, so no sequence opens it" % [str((sh as Dictionary).get("id", "")), str(mouth)])
+			else:
+				_room_warning("shaft_mouth_behind_another_gate", rid4, "the mouth of '%s' at %s sits behind another channel's gate" % [str((sh as Dictionary).get("id", "")), str(mouth)])
+		var under_walls: Dictionary = {}
+		for b in under_layer.get("blocked", []):
+			under_walls[str(b)] = true
+		var start_station := str(room.get("under_start_station", ""))
+		var station_cells: Dictionary = {}
+		for st in under_layer.get("stations", []):
+			station_cells[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		if station_cells.has(start_station):
+			var under_reach := _reachable(station_cells[start_station], under_layer.get("grid", [0, 0]), under_walls)
+			for sid in station_cells.keys():
+				if not under_reach.has(str(station_cells[sid])):
+					_add("error", "station_unreachable", "room/%s" % rid4, "station '%s' at %s cannot be reached from the start station %s" % [str(sid), str(station_cells[sid]), start_station])
+
 	# A room with no crossing has no lift window at all, and that must be visible rather than deriving to
 	# nothing quietly: the window question simply does not apply there, and a designer should be told.
 	for room in reg.of_type("room"):
@@ -676,6 +724,27 @@ func _positioned_nodes(reg, room: Dictionary, layer_name: String, station_cells:
 	return out
 
 ## Every key the rules declare, nested groups included: a dead setting hides just as well inside a block.
+## Every cell reachable from a start cell across a layer grid, avoiding walls. The set is the point: a
+## room that can only be crossed through a gate it has not opened yet has a hole in it.
+func _reachable(from: Array, grid: Array, walls: Dictionary) -> Dictionary:
+	var seen: Dictionary = {}
+	if from.size() != 2 or grid.size() != 2:
+		return seen
+	var start := Vector2i(int(from[0]), int(from[1]))
+	seen[str([start.x, start.y])] = true
+	var queue: Array = [start]
+	while not queue.is_empty():
+		var cur: Vector2i = queue.pop_front()
+		for step in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = cur + step
+			if n.x < 0 or n.y < 0 or n.x >= int(grid[0]) or n.y >= int(grid[1]):
+				continue
+			if walls.has(str([n.x, n.y])) or seen.has(str([n.x, n.y])):
+				continue
+			seen[str([n.x, n.y])] = true
+			queue.append(n)
+	return seen
+
 ## Cells from a to b across a layer grid, avoiding blocked cells. -1 when there is no route.
 ## A warning a room is allowed to keep, with a reason. An exception with no reason is an error, and an
 ## exception whose warning never fires is reported, so the list cannot fill with dead justifications.
