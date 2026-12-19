@@ -21,6 +21,7 @@ func _init() -> void:
 		"clutches": {},
 		"drives": {},
 		"brake": {"held": false, "gate": "", "ticks_left": 0, "held_ticks": 0},
+		"private_read": {},
 		"actors": {
 			"surface": {"cell": [0, 0], "lift": "waiting"},
 			"under": {"station": "", "lift": "waiting", "lift_missed": false}
@@ -87,6 +88,11 @@ func note_channel(channel: int) -> void:
 func channels_held() -> int:
 	return (data.get("channels_held", []) as Array).size()
 
+## The room is held when the pair has opened the channels it asks for. One function for the fact,
+## because the lantern's refusal, the diver's private read and the ending all have to agree about it.
+func room_held() -> bool:
+	return channels_held() >= channels_required()
+
 func add_gate_open(id: String, amount: float) -> void:
 	if not data["gates"].has(id):
 		return
@@ -139,6 +145,38 @@ func clutch_at(station: String) -> Dictionary:
 			if bool(c.get("caught", false)):
 				return c
 	return first
+
+# --- the diver's private read -------------------------------------------------
+## Before the lift answers them, the under player may say whether they think the room is held, and the
+## room tells them afterwards, and only them, whether they were right. One record per session and no
+## more: no count, no streak, no history, and nothing that outlives the run. A player who never commits
+## one leaves this empty and plays exactly the game that shipped before it.
+##
+## A resolved read carries `right` only when the player actually called it. "unsure" is not a claim, so
+## there is nothing for it to be right about, and inventing a verdict would be the game scoring a
+## player for declining to guess.
+func commit_private_read(value: String) -> bool:
+	if not (data["private_read"] as Dictionary).is_empty():
+		return false
+	data["private_read"] = {"value": value, "resolved": false}
+	return true
+
+func private_read() -> Dictionary:
+	return (data["private_read"] as Dictionary).duplicate(true)
+
+func private_read_committed() -> bool:
+	return not (data["private_read"] as Dictionary).is_empty()
+
+func private_read_resolved() -> bool:
+	return bool((data["private_read"] as Dictionary).get("resolved", false))
+
+## The room answers once. Null means the read called nothing and gets no verdict.
+func resolve_private_read(right: Variant) -> void:
+	if (data["private_read"] as Dictionary).is_empty():
+		return
+	data["private_read"]["resolved"] = true
+	if right != null:
+		data["private_read"]["right"] = bool(right)
 
 # --- wallets / inventory -----------------------------------------------------
 func wallet(scope: String) -> Dictionary:

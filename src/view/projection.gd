@@ -129,6 +129,33 @@ static func _landing_state(state) -> String:
 			return "draining"
 	return "settling"
 
+## The diver's own read: the word they committed before the lift answered them, and the one word the
+## room gave back. It appears only once they have committed one, so a player who never commits one sees
+## the screen they always saw.
+##
+## THE RULE THAT STOPS THIS BECOMING A HINT SYSTEM. This field carries the word the player said and
+## whether it was right, and nothing else. It never carries what the room actually was, what they
+## missed, when to commit, or that committing exists; it never counts, tallies, streaks or rates; and
+## it never appears on the surface, not in a field, not in an event, not in the ending's account, and
+## not by its absence or by its timing. A player who never commits one plays exactly the game that
+## shipped before it. The reason is the mechanic: the under player gets no feedback on their judgement
+## anywhere else, so this gives them one question to ask themselves and one answer afterwards, and a
+## nudge, a hint at the timing, or a tally of right reads would answer the question for them. The
+## question is the whole of what this is for, so a lane that wants any of that has to delete this
+## paragraph first, and the paragraph is here so that deleting it is a decision somebody makes on
+## purpose rather than a line that quietly disappeared.
+static func _private_read(state) -> Dictionary:
+	var rec: Dictionary = state.private_read()
+	if rec.is_empty():
+		return {}
+	var resolved := bool(rec.get("resolved", false))
+	var out := {"value": str(rec.get("value", "")), "waiting": not resolved}
+	# A read that called nothing ("unsure") closes without a verdict: there is nothing for it to be
+	# right about, and a made-up answer would be the game scoring a player for not guessing.
+	if resolved and rec.has("right"):
+		out["right"] = bool(rec["right"])
+	return out
+
 ## live_only is a performance mode and nothing else. It drops what has accumulated: the event log,
 ## which grows with the run, and the wall of lanterns, which grows with the town's age. It must never be
 ## used to hide something from a player.
@@ -223,6 +250,9 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 		"reading": Economy.reading(state, "under"),
 		"palette": _palette(reg, room_def)
 	}
+	var private_read := _private_read(state)
+	if not private_read.is_empty():
+		out["read"] = private_read
 	var stations: Array = layer.get("stations", [])
 	for st in stations:
 		var sid := str(st.get("id", ""))

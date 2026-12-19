@@ -77,6 +77,18 @@
       ],
       "params": {}
     },
+    "read_room": {
+      "layers": [
+        "under"
+      ],
+      "params": {
+        "read": {
+          "kind": "string",
+          "required": true,
+          "doc": "The diver's private read of the room: held, not_held or unsure. Any other word is refused. One per run, before the lift answers them, and it changes nothing in the room."
+        }
+      }
+    },
     "commit_repair": {
       "layers": [
         "surface",

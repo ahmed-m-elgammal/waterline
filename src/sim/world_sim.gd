@@ -29,6 +29,16 @@ var crossing: Dictionary = {}
 
 const WALK_NEIGHBORS := [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
+## The three words a read can be. Here rather than in data because they are the mechanic's vocabulary
+## and not a number a designer tunes: a fourth word would be a fourth thing to be right about.
+const READ_VALUES := ["held", "not_held", "unsure"]
+
+## The one intent that never reaches the acts ledger. The ledger is what the ending is built from, and
+## the ending is the one artifact both players read identically, so an act recorded there is an act the
+## surface player can perceive. The read belongs to the under player for the whole run and after it, so
+## it stays out of the shared record instead of being filtered out of it later.
+const UNSHARED_VERBS := ["read_room"]
+
 func _init(registry, town_store = null, profile_store = null) -> void:
 	reg = registry
 	rules = reg.rules()
@@ -163,6 +173,7 @@ func _tick() -> void:
 	_advance_walk("under")
 	if not crossing.is_empty():
 		_advance_lift()
+		_resolve_read()
 		if bool(state.brake().get("held", false)) and state.tick() >= int(state.brake()["release_tick"]):
 			_release_brake()
 	_update_reveal_landing()
@@ -342,6 +353,8 @@ func submit(intent: Dictionary) -> Dictionary:
 func _note_act(actor: String, verb: String, intent: Dictionary, result: Dictionary) -> void:
 	if not ["surface", "under"].has(actor):
 		return
+	if UNSHARED_VERBS.has(verb):
+		return
 	var act := {"tick": state.tick(), "actor": actor, "verb": verb, "ok": bool(result.get("ok", false))}
 	var target := _act_target(intent)
 	if not target.is_empty():
@@ -368,7 +381,10 @@ func _dispatch(verb: String, actor: String, intent: Dictionary) -> Dictionary:
 		return _reject(verb, actor, "the %s layer has no such verb" % actor)
 	if _has_span_brake() and verb == "hold_brake" and intent.has("gate"):
 		return _reject(verb, actor, "use the local handbrake without a target")
-	if _has_span_brake() and actor == "under" and verb != "release_brake":
+	# A read is an opinion, not a hand: it is the one under verb a player may commit with their hands
+	# on the brake or with their feet on the way. Gating it to a moment the game picked would take the
+	# timing away from the player, and the timing is the whole of what they contribute.
+	if _has_span_brake() and actor == "under" and verb not in ["release_brake", "read_room"]:
 		if bool(state.brake().get("held", false)):
 			return _reject(verb, actor, "your hands are on the brake")
 		if not (state.actor("under").get("walk", {}) as Dictionary).is_empty():
@@ -397,6 +413,8 @@ func _dispatch(verb: String, actor: String, intent: Dictionary) -> Dictionary:
 			if bool(state.brake().get("held", false)):
 				_release_brake()
 			return _ok(verb, actor, "hands free")
+		"read_room":
+			return _do_read(actor, str(intent.get("read", "")))
 		"commit_repair":
 			return _do_commit(actor, str(intent.get("repair", "")))
 		"place_lantern":
@@ -751,6 +769,33 @@ func _advance_lift() -> void:
 		state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick()})
 		state.push_event("lift.missed", "the lift goes up empty", ["under"])
 
+## The one moment the room answers a read: the diver is standing at the top of the lift, carried up or
+## up the stairs. Not when the cage appears and not when it leaves without them, because while the cage
+## is standing the window can still be decided, and an answer a player could still act on is a hint.
+func _resolve_read() -> void:
+	if not state.private_read_committed() or state.private_read_resolved():
+		return
+	if not _under_is_at_the_exit():
+		return
+	var said := str(state.private_read().get("value", ""))
+	if said == "unsure":
+		# Nothing was called, so there is nothing to be right about. The record closes and the room
+		# says nothing, which is the honest answer to "I don't know".
+		state.resolve_private_read(null)
+		return
+	var right := state.room_held() if said == "held" else not state.room_held()
+	state.resolve_private_read(right)
+	state.push_event("read.answered", "your read was right" if right else "your read was wrong", ["under"])
+
+## Standing at the top, not walking. The same condition the reveal uses, so a read cannot be answered
+## while the diver still has a step left to take.
+func _under_is_at_the_exit() -> bool:
+	var exit := str(crossing.get("under_lift_exit_station", ""))
+	if exit.is_empty():
+		return false
+	var you: Dictionary = state.actor("under")
+	return str(you.get("station", "")) == exit and (you.get("walk", {}) as Dictionary).is_empty()
+
 func _do_drop_plumb(actor: String, shaft_id: String) -> Dictionary:
 	if not state.fittings("shafts").has(shaft_id):
 		return _reject("drop_plumb", actor, "shaft '%s' is not in this room" % shaft_id)
@@ -799,6 +844,25 @@ func _do_turn(actor: String, turns: int) -> Dictionary:
 		state.set_fitting("drives", drive_id, {"torque": capped, "loaded_clutch": clutch_id, "caught_tick": int(c["caught_tick"])})
 	state.push_event("wheel.loaded", "the wheel takes the load at %s" % station, ["under"])
 	return _ok("turn_wheel", actor, "torque %.2f into the caught clutch at %s" % [capped, station])
+
+## The diver's private read: one opinion, committed before the lift answers them, and one word back
+## afterwards. It is not a mode, not a purchase and not an action on the room: it moves nobody, opens
+## nothing, and leaves every number in the session exactly where it was.
+func _do_read(actor: String, value: String) -> Dictionary:
+	if crossing.is_empty():
+		return _reject("read_room", actor, "there is no lift here to answer a read")
+	if not READ_VALUES.has(value):
+		return _reject("read_room", actor, "a read is held, not held, or unsure")
+	if state.private_read_resolved():
+		return _reject("read_room", actor, "the lift has already answered this run")
+	if state.private_read_committed():
+		# One read, one moment. If it could be revised, the timing (the only thing the player
+		# contributes) would be a decision they could take back on the last tick before the answer.
+		return _reject("read_room", actor, "you have already read this room")
+	if _under_is_at_the_exit():
+		return _reject("read_room", actor, "the lift has already answered this run")
+	state.commit_private_read(value)
+	return _ok("read_room", actor, "read committed: %s" % value)
 
 ## A room that names a crossing brake station has a span brake, whether or not the lift is simulated.
 func _brake_station() -> String:
