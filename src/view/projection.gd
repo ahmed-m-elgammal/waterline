@@ -68,6 +68,20 @@ static func _own_walk(actor: Dictionary) -> Dictionary:
 	var steps: Array = walk.get("steps", [])
 	return {"walking": not walk.is_empty(), "steps_left": steps.size()}
 
+## The landing has to be legible while it is not ready. This says "not yet" in the room's own terms and
+## never says why: no timer, no count of anything, nothing about the other player. A dead end reads as a
+## bug; a mechanism still working reads as a place.
+static func _landing_state(state) -> String:
+	if state.has_method("at_reveal_landing") and bool(state.at_reveal_landing()):
+		return "open"
+	var room := str(state.data["room"])
+	if float(state.water(room)) > 0.5:
+		return "flooded"
+	for gid in state.fittings("gates").keys():
+		if float((state.fittings("gates")[gid] as Dictionary).get("open", 0.0)) > 0.0:
+			return "draining"
+	return "settling"
+
 static func surface(state, reg) -> Dictionary:
 	var room := str(state.data["room"])
 	var room_def: Dictionary = reg.get_def(room)
@@ -83,6 +97,7 @@ static func surface(state, reg) -> Dictionary:
 		"you": {"cell": (state.data["actors"]["surface"]["cell"] as Array).duplicate(),
 			"walking": _own_walk(state.data["actors"]["surface"])["walking"],
 			"steps_left": _own_walk(state.data["actors"]["surface"])["steps_left"]},
+		"landing_state": _landing_state(state),
 		"doors": {"surface_entry": (room_def.get("doors", {}).get("surface_entry", []) as Array).duplicate(),
 			"landing": (room_def.get("doors", {}).get("landing", []) as Array).duplicate()},
 		"gates": [],

@@ -561,12 +561,6 @@
               "kind": "float",
               "required": true,
               "min": 0.0
-            },
-            "repair_threshold": {
-              "kind": "float",
-              "required": true,
-              "min": 0.0,
-              "max": 1.0
             }
           }
         },
@@ -600,28 +594,15 @@
         "brake": {
           "kind": "dict",
           "fields": {
-            "hold_ticks": {
-              "kind": "int",
-              "min": 1
-            },
             "lift_window_ticks": {
               "kind": "int",
               "min": 1
-            },
-            "missed_lift_penalty": {
-              "kind": "int",
-              "min": 0
             }
           }
         },
         "lantern": {
           "kind": "dict",
-          "fields": {
-            "max_per_landing": {
-              "kind": "int",
-              "min": 1
-            }
-          }
+          "fields": {}
         },
         "pairing": {
           "kind": "dict",
@@ -643,19 +624,6 @@
               "min": 1
             }
           }
-        },
-        "phases": {
-          "kind": "list",
-          "of_enum": [
-            "descend",
-            "work",
-            "crossing",
-            "meeting",
-            "lantern"
-          ]
-        },
-        "auto_commit_repairs": {
-          "kind": "bool"
         },
         "walk": {
           "kind": "dict",

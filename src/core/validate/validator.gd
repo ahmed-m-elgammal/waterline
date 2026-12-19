@@ -5,6 +5,7 @@ extends RefCounted
 ## This is what CI runs, and what the greybox refuses to boot without.
 
 const Fitting := preload("res://src/econ/fitting.gd")
+const SL := preload("res://src/core/defs/schema_loader.gd")
 const Economy := preload("res://src/econ/economy.gd")
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Lint := preload("res://src/view/projection_lint.gd")
@@ -243,6 +244,67 @@ func _check_semantics() -> void:
 	for room in reg.of_type("room"):
 		if not rotation.has(str(room.get("id", ""))):
 			_add("error", "room_unreachable", "room/%s" % str(room.get("id", "")), "not in session_rule.room_rotation, so no pair can be sent here")
+
+	# A field in the rules that nothing in src reads is a setting a designer will believe in. This is how
+	# a lantern cap survived: declared, defaulted, validated, and read by nobody.
+	var src_text := ""
+	for path in SL.list_by_ext("res://src", ".gd"):
+		# This file's own comments name the fields it checks, which would make every field look read.
+		if str(path).ends_with("validate/validator.gd"):
+			continue
+		var rf := FileAccess.open(path, FileAccess.READ)
+		if rf == null:
+			continue
+		src_text += rf.get_as_text()
+		rf.close()
+	for rule in reg.of_type("session_rule"):
+		for k in _rule_keys(rule):
+			# room_rotation is read by this validator rather than by the sim, which is why the search
+			# skips this file; it is live, so it is named here rather than quietly exempted.
+			if ["id", "type", "doc", "room_rotation"].has(str(k)):
+				continue
+			if not src_text.contains(str(k)):
+				_add("error", "unread_rule_field", "session_rule/%s" % str(rule.get("id", "")), "'%s' is declared in the rules and read by nothing in src" % str(k))
+
+	# The inflow table is a curve a designer reads, so it must be a curve.
+	for rule in reg.of_type("session_rule"):
+		var last := -1
+		var rows: Array = rule.get("inflow_rows", [])
+		for row in rows:
+			var r: Dictionary = row
+			var at := int(r.get("repairs", -1))
+			if at <= last:
+				_add("error", "inflow_rows_order", "session_rule", "rows must ascend by repairs, saw %d after %d" % [at, last])
+			last = at
+			var w := float(r.get("start_water", -1.0))
+			if w <= 0.0 or w > 1.0:
+				_add("error", "inflow_rows_water", "session_rule", "start_water must be above 0 and at most 1, saw %s" % str(w))
+			if int(r.get("channels_needed", 0)) < 1:
+				_add("error", "inflow_rows_channels", "session_rule", "channels_needed must be at least 1")
+		if not rows.is_empty() and int((rows[0] as Dictionary).get("repairs", -1)) != 0:
+			_add("error", "inflow_rows_start", "session_rule", "the first row must be the fresh town, repairs 0")
+
+	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		var brake_gate := str(room.get("brake_gate", ""))
+		if brake_gate.is_empty():
+			continue
+		var bg: Dictionary = reg.get_def(brake_gate)
+		if bg.get("type") != "gate" or str(bg.get("room", "")) != rid:
+			_add("error", "brake_gate_not_in_room", "room/%s" % rid, "brake_gate '%s' is not a gate of this room" % brake_gate)
+
+	# A room with fewer channels than the inflow table asks for is capped by its geometry, which is
+	# legitimate, but a designer should see it rather than discover it in play.
+	var wanted := 1
+	for row in (reg.rules().get("inflow_rows", []) as Array):
+		wanted = maxi(wanted, int((row as Dictionary).get("channels_needed", 1)))
+	for room in reg.of_type("room"):
+		var channels := {}
+		for g in reg.for_room("gate", str(room.get("id", ""))):
+			channels[int(g.get("channel", 0))] = true
+		if channels.size() < wanted:
+			_add("warning", "room_fewer_channels_than_inflow", "room/%s" % str(room.get("id", "")), "the inflow table asks up to %d channels; this room has %d, so it is capped by its geometry" % [wanted, channels.size()])
 
 	for repair in reg.of_type("repair"):
 		if repair.has("reclaimed_fitting") and (not bool(repair.get("permanent", false)) or not Fitting.valid_config(repair["reclaimed_fitting"], reg)):
@@ -547,6 +609,17 @@ func _positioned_nodes(reg, room: Dictionary, layer_name: String, station_cells:
 		var bs := str(crossing["under_brake_station"])
 		if station_cells.has(bs):
 			out.append({"what": "crossing brake station", "cell": station_cells[bs]})
+	return out
+
+## Every key the rules declare, nested groups included: a dead setting hides just as well inside a block.
+func _rule_keys(value, prefix: String = "") -> Array:
+	var out: Array = []
+	if typeof(value) != TYPE_DICTIONARY:
+		return out
+	for k in (value as Dictionary).keys():
+		var key := str(k)
+		out.append(key)
+		out.append_array(_rule_keys((value as Dictionary)[k]))
 	return out
 
 func _check_cell_inside(cell, grid: Array, label: String) -> void:

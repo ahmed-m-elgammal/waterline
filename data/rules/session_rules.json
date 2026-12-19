@@ -8,8 +8,7 @@
       "pair_size": 2,
       "water": {
         "initial": 1.0,
-        "drain_scale": 0.02,
-        "repair_threshold": 0.08
+        "drain_scale": 0.02
       },
       "shaft": {
         "default_travel_ticks": 8
@@ -21,26 +20,14 @@
         "default_torque_per_turn": 0.25
       },
       "brake": {
-        "hold_ticks": 20,
-        "lift_window_ticks": 30,
-        "missed_lift_penalty": 1
+        "lift_window_ticks": 30
       },
-      "lantern": {
-        "max_per_landing": 3
-      },
+      "lantern": {},
       "pairing": {
         "mode": "pair_queue",
         "min_wait_ticks": 30,
         "idle_timeout_ticks": 1200
       },
-      "phases": [
-        "descend",
-        "work",
-        "crossing",
-        "meeting",
-        "lantern"
-      ],
-      "auto_commit_repairs": false,
       "room_rotation": [
         "room.bindery",
         "room.lantern_stair",

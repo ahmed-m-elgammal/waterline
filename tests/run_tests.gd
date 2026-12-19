@@ -22,7 +22,7 @@ const Fitting := preload("res://src/econ/fitting.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 217
+const EXPECTED_CHECKS := 222
 
 var passed := 0
 var failed := 0
@@ -55,6 +55,7 @@ func _initialize() -> void:
 	_t_inflow_table_is_a_curve()
 	_t_a_walker_can_see_itself()
 	_t_a_lantern_never_runs_out()
+	_t_the_landing_is_legible()
 	_t_brake_without_a_gate()
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
@@ -557,6 +558,25 @@ func _t_a_lantern_never_runs_out() -> void:
 	sim.start_session("room.shaft_nine", "pair.late", "session.late")
 	var shown: Array = Views.surface(sim.state, reg)["lanterns"]
 	check(shown.size() == 6, "a late pair sees every lantern, not a shelf of three", str(shown.size()))
+
+## The landing must be legible while it is not ready: a dead end at the end of a session reads as a
+## bug. It says "not yet" in the room's own terms and never says why.
+func _t_the_landing_is_legible() -> void:
+	print("[the landing is legible before it opens]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	var view: Dictionary = Views.surface(sim.state, reg)
+	check(str(view.get("landing_state", "")) == "flooded", "a flooded room reads as flooded", str(view.get("landing_state", "")))
+	sim.state.set_water("room.shaft_nine", 0.3)
+	sim.step(1)
+	check(str(Views.surface(sim.state, reg).get("landing_state", "")) in ["draining", "settling"], "a room that is still working reads as working", str(Views.surface(sim.state, reg).get("landing_state", "")))
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	var quiet: Dictionary = Views.surface(sim.state, reg)
+	check(str(quiet.get("landing_state", "")) == "settling", "a quiet room that is not open reads as settling", str(quiet.get("landing_state", "")))
+	var text := JSON.stringify(quiet).to_lower()
+	check(not text.contains("brake") and not text.contains("lift") and not text.contains("missed"), "the landing says nothing about the other player")
+	check("landing_state" not in Views.under(sim.state, reg), "the under side has no landing to read")
 
 func _t_brake_without_a_gate() -> void:
 	print("[the under player holds the brake without naming a gate]")
