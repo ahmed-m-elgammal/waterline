@@ -394,6 +394,11 @@ func _t_new_channel_is_data_only() -> void:
 			"under_station": "st.east", "channel": 3, "travel_ticks": 4})
 		defs.append({"id": "clutch.shaft_nine.third", "type": "clutch", "room": "room.shaft_nine", "under_station": "st.east",
 			"channel": 3, "grip_ticks": 200}))
+	# A room demands every channel it holds, so a designer adding a channel raises the demand with it.
+	_mutate(root, "rooms/room_shaft_nine.json", func(r):
+		for def in r["defs"]:
+			if str(def.get("id", "")) == "room.shaft_nine":
+				def["channels_demanded"] = 3)
 	var v := _validate(root)
 	check(_error_count(v) == 0, "the extended data validates", str(_codes(v)))
 

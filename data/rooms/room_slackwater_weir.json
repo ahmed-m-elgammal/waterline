@@ -8,133 +8,37 @@
       "tier": 1,
       "layers": {
         "surface": {
-          "grid": [
-            11,
-            7
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              10,
-              0
-            ],
-            [
-              0,
-              6
-            ],
-            [
-              10,
-              6
-            ],
-            [
-              4,
-              2
-            ],
-            [
-              4,
-              3
-            ],
-            [
-              4,
-              4
-            ],
-            [
-              6,
-              4
-            ],
-            [
-              6,
-              5
-            ]
-          ]
+          "grid": [11, 7],
+          "blocked": [[0,0],[10,0],[0,6],[10,6],[4,2],[4,3],[4,4],[6,4],[6,5]]
         },
         "under": {
-          "grid": [
-            11,
-            7
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              10,
-              0
-            ],
-            [
-              0,
-              6
-            ],
-            [
-              10,
-              6
-            ],
-            [
-              3,
-              1
-            ],
-            [
-              3,
-              2
-            ],
-            [
-              7,
-              4
-            ],
-            [
-              7,
-              5
-            ]
-          ],
+          "grid": [11, 7],
+          "blocked": [[0,0],[10,0],[0,6],[10,6],[3,1],[3,2],[7,4],[7,5]],
           "stations": [
             {
               "id": "st.weir",
-              "cell": [
-                5,
-                4
-              ],
+              "cell": [5, 4],
               "kind": "drive_bay"
             },
             {
               "id": "st.slackwater_weir.echo_fork",
-              "cell": [
-                2,
-                4
-              ],
+              "cell": [2, 4],
               "kind": "tool_bay"
             },
             {
               "id": "st.slackwater_weir.drag_hook",
-              "cell": [
-                8,
-                1
-              ],
+              "cell": [8, 1],
               "kind": "tool_bay"
             }
           ]
         }
       },
       "doors": {
-        "surface_entry": [
-          1,
-          1
-        ],
-        "under_entry": [
-          1,
-          5
-        ],
-        "landing": [
-          9,
-          1
-        ]
+        "surface_entry": [1, 1],
+        "under_entry": [1, 5],
+        "landing": [9, 1]
       },
-      "repairs": [
-        "repair.slackwater_weir.sill"
-      ],
+      "repairs": ["repair.slackwater_weir.sill"],
       "art_ref": "art.slackwater_weir.tiles",
       "fixture_clearance": 2,
       "notes": "One channel, one bay. The weir sill is the first thing a pair ever fixes: it is the room that teaches the chain and it pays the first service tab.",
@@ -143,8 +47,14 @@
         {
           "code": "room_fewer_channels_than_inflow",
           "reason": "The first room a pair sees. It teaches one chain on purpose, so one channel is the lesson rather than a cap, and the inflow table asking for two here would teach the wrong first room."
+        },
+        {
+          "code": "room_without_crossing",
+          "reason": "deliberate: the teaching room has no brake beat, because the pair meets the chain here before they meet the choice to give something up"
         }
-      ]
+      ],
+      "channels_demanded": 1,
+      "channels_demanded_reason": "the first room a pair sees: one channel teaches the chain once, before choosing between channels exists"
     }
   ]
 }
