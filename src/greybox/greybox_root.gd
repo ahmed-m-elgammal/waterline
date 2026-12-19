@@ -95,10 +95,14 @@ func _draw() -> void:
 	var gate_bits: Array = []
 	for g in surface_view.get("gates", []):
 		gate_bits.append("ch%d %.2f" % [int(g.get("channel", 0)), float(g.get("open", 0.0))])
-	draw_string(font, Vector2(MARGIN, bottom), "water %.2f   gates: %s   repair %s" % [
+	# The cage is a thing in the building, so the surface reads it: coming, at the stop, rising, leaving
+	# empty, went up empty. It carries no heldness and no choice, and an empty cage leaving is the
+	# sacrifice the surface is meant to notice.
+	draw_string(font, Vector2(MARGIN, bottom), "water %.2f   gates: %s   repair %s   cage %s" % [
 		float(surface_view.get("water", 0.0)),
 		"  ".join(gate_bits),
-		"committed" if _repair_committed(surface_view) else "pending"
+		"committed" if _repair_committed(surface_view) else "pending",
+		str(surface_view.get("cage", "still"))
 	], HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
 	draw_string(font, Vector2(under_origin.x, bottom), "pressure %.2f   brake %s   lift %s   clutches %d taut" % [
 		float(under_view.get("pressure", 0.0)),
