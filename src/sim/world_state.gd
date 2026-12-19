@@ -27,6 +27,8 @@ func _init() -> void:
 		"wallets": {"pair": {}, "town": {}, "profile": {}},
 		"inventory": {},
 		"economy": {"surface": {}, "under": {}},
+		"reclaimed_fitting": {},
+		"prototype_wallet": false,
 		"tool_charges": {},
 		"unlocked": [],
 		"meta": [],
@@ -123,6 +125,18 @@ func inventory_take(tool: String, amount: int = 1) -> bool:
 
 func inventory_count(tool: String) -> int:
 	return int(data["inventory"].get(tool, 0))
+
+func reclaimed_fitting_get() -> Dictionary:
+	return (data["reclaimed_fitting"] as Dictionary).duplicate(true)
+
+func reclaimed_fitting_set(part: Dictionary) -> void:
+	data["reclaimed_fitting"] = part.duplicate(true)
+
+func economy_set_prototype(enabled: bool) -> void:
+	data["prototype_wallet"] = enabled
+
+func economy_is_prototype() -> bool:
+	return bool(data["prototype_wallet"])
 
 func economy_get(actor: String) -> Dictionary:
 	return (data["economy"].get(actor, {}) as Dictionary).duplicate(true)

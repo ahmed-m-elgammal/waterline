@@ -186,7 +186,7 @@ func _t_coop_scenario() -> void:
 	check(int(summary["lanterns"]) == 1, "a lantern was hung at the landing")
 	check(bool(summary["lift_missed"]), "the under player missed their lift holding the brake")
 	check(town.has_repair("repair.shaft_nine.stair"), "the repair reached the town store")
-	check(int(session.sim.state.balance("pair", "salvage")) == 40, "the checkpoint issued run-only pair salvage")
+	check(int(session.sim.state.balance("pair", "salvage")) == 0 and int(session.sim.state.balance("town", "chit")) == 0, "default play issues no prototype wallets")
 	check(int(session.sim.state.balance("profile", "signal")) == 0, "the commit paid the profile nothing")
 
 func _t_solo_surface_cannot_finish() -> void:
@@ -264,6 +264,7 @@ func _t_economy() -> void:
 	var public_buy := sim.submit({"verb": "buy", "actor": "surface", "def": "tool.tally_book", "legacy_economy": true})
 	check(not bool(public_buy["ok"]), "legacy tools are unavailable even if a client sends their flag")
 	sim.ctx["legacy_economy"] = true
+	sim.state.economy_set_prototype(true)
 	var rich := sim.submit({"verb": "buy", "actor": "surface", "def": "tool.tally_book"})
 	check(bool(rich["ok"]), "buying the tally book with 12 chit", str(rich.get("reason", rich.get("detail", ""))))
 	check(sim.state.inventory_count("tool.tally_book") == 1, "the tool is in the inventory")
@@ -548,6 +549,7 @@ func _t_use_tool_pin_param() -> void:
 	check(not bool(bad["ok"]), "pin must be a bool")
 
 func _econ_test_fixtures(sim) -> void:
+	sim.state.economy_set_prototype(true)
 	sim.ctx["economy_rack"] = func(_actor): return true
 	sim.ctx["economy_snapshot_local"] = func(_actor, _source, _cells): return true
 	sim.ctx["economy_survey"] = func(_actor, survey):
@@ -593,6 +595,8 @@ func _t_economy_persistence_and_race() -> void:
 	town.load_or_seed()
 	var a := Session.Loopback.new(reg, town, null)
 	var b := Session.Loopback.new(reg, town, null)
+	a.sim.ctx["prototype_wallet"] = true
+	b.sim.ctx["prototype_wallet"] = true
 	a.start("room.shaft_nine", "pair.a", "session.a")
 	b.start("room.shaft_nine", "pair.b", "session.b")
 	var claim := {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"}
@@ -612,6 +616,7 @@ func _t_economy_persistence_and_race() -> void:
 	var reload := TownStore.new(path)
 	reload.load_or_seed()
 	var c := Session.Loopback.new(reg, reload, null)
+	c.sim.ctx["prototype_wallet"] = true
 	c.start("room.shaft_nine", "pair.c", "session.c")
 	check(c.sim.state.balance("pair", "salvage") == 0 and Wallets.balance(c.sim.state, reg, "service_tab", "surface") == 0, "fresh session cannot inherit salvage or tabs")
 	check(c.sim.state.balance("town", "chit") == 10 and not bool(c.submit("surface", claim)["ok"]), "chits persist but an inherited repair cannot pay again")
@@ -685,6 +690,7 @@ func _t_unsafe_tool_defs() -> void:
 	var v := Validator.new()
 	check(_codes(v.validate(reg)).has("unsafe_tool_effect"), "guard rejects direct machine effects even on a legacy asset")
 	sim.ctx["legacy_economy"] = true
+	sim.state.economy_set_prototype(true)
 	sim.state.inventory_add("tool.drag_hook")
 	check(not bool(sim.submit({"verb": "use_tool", "actor": "under", "tool": "tool.drag_hook"})["ok"]) and float(sim.state.gate("gate.shaft_nine.west")["open"]) == 0.0, "an injected legacy effect cannot transmit power or open a passage")
 	var live: Dictionary = reg.get_def("tool.lane_glass")
@@ -701,6 +707,7 @@ func _t_authored_economy_fixtures() -> void:
 	reg._add_def({"id": "fixture.test.echo", "type": "fixture", "room": room["id"], "layer": "under", "cell": [1, 4], "tool": "tool.echo_fork"}, "test")
 	room["layers"]["under"]["stations"].append({"id": "st.test_echo", "cell": [1, 4], "kind": "survey"})
 	var sim := _new_sim(reg)
+	sim.state.economy_set_prototype(true)
 	Wallets.grant(sim.state, "service_tab", 2, reg, sim.ctx, "surface")
 	var buy := {"verb": "buy", "actor": "surface", "def": "tool.lane_glass"}
 	check(not bool(sim.submit(buy)["ok"]), "a request made away from a rack does not fit or charge")

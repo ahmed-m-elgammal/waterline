@@ -1,6 +1,7 @@
 extends RefCounted
 ## Only the authoritative sim calls the mutation entry points. Shop and reading are projections.
 
+const Fitting := preload("res://src/econ/fitting.gd")
 const Wallets := preload("res://src/econ/wallets.gd")
 const Fixtures := preload("res://src/econ/fixtures.gd")
 const ROLES := ["surface", "under"]
@@ -12,7 +13,9 @@ static func charge(state, costs: Array, reg, actor: String = "", ctx: Dictionary
 	return Wallets.charge(state, costs, reg, actor, ctx)
 
 static func setup(state, reg, ctx: Dictionary = {}) -> void:
-	Wallets.sync_persistent(state, reg, ctx)
+	state.economy_set_prototype(bool(ctx.get("prototype_wallet", false)))
+	if state.economy_is_prototype():
+		Wallets.sync_persistent(state, reg, ctx)
 	for d in reg.of_type("tool"):
 		if not is_live_tool(d) or not bool(d.get("loadout_default", false)):
 			continue
@@ -54,8 +57,12 @@ static func shop(state, reg, layer: String) -> Array:
 	for d in reg.of_type("tool"):
 		if not is_live_tool(d) or not tool_costs_are_private(d, reg) or not d["usable_by"].has(layer):
 			continue
+		if not state.economy_is_prototype() and bool(slot.get("fitted", false)):
+			continue
 		var costs: Array = d["costs"] if slot.get("fitted", false) else []
 		out.append({"id": str(d["id"]), "affordable": can_afford(state, costs, reg, layer)})
+	if not state.economy_is_prototype():
+		return out
 	for d in reg.of_type("unlock"):
 		if d.get("grants", []).is_empty():
 			out.append({"id": str(d["id"]), "affordable": can_afford(state, d["costs"], reg, layer)})
@@ -74,6 +81,8 @@ static func reading(state, layer: String) -> Dictionary:
 static func purchase(state, def_id: String, reg, ctx: Dictionary = {}, actor: String = "") -> Dictionary:
 	if not ROLES.has(actor):
 		return _no("unavailable")
+	if Fitting.accepts(def_id):
+		return Fitting.spend(state, def_id, reg, ctx, actor)
 	var d: Dictionary = reg.get_def(def_id)
 	if d.get("type") == "tool":
 		if not d.get("usable_by", []).has(actor):
@@ -86,6 +95,8 @@ static func purchase(state, def_id: String, reg, ctx: Dictionary = {}, actor: St
 		var fitted := bool(slot.get("fitted", false))
 		if fitted and slot.get("equipped") == def_id:
 			return _no("already fitted")
+		if fitted and not state.economy_is_prototype():
+			return _no("already made your fitting choice")
 		if not _at_rack(state, reg, ctx, actor):
 			return _no("no utility rack here")
 		var paid := charge(state, d["costs"] if fitted else [], reg, actor, ctx)
@@ -99,7 +110,7 @@ static func purchase(state, def_id: String, reg, ctx: Dictionary = {}, actor: St
 		state.economy_set(actor, slot)
 		return _yes()
 	# Empty-grants unlocks are optional cosmetic selections; no purchase may mutate the core.
-	if d.get("type") != "unlock" or not d.get("grants", []).is_empty():
+	if not state.economy_is_prototype() or d.get("type") != "unlock" or not d.get("grants", []).is_empty():
 		return _no("unavailable")
 	if not _at_rack(state, reg, ctx, actor):
 		return _no("no utility rack here")
@@ -113,6 +124,8 @@ static func purchase(state, def_id: String, reg, ctx: Dictionary = {}, actor: St
 
 static func use_tool(state, tool_id: String, reg, ctx: Dictionary, actor: String, opts: Dictionary = {}) -> Dictionary:
 	var pin := bool(opts.get("pin", false))
+	if pin and not state.economy_is_prototype():
+		return _no("unavailable")
 	if not ROLES.has(actor):
 		return _no("unavailable")
 	var d: Dictionary = reg.get_def(tool_id)
@@ -148,7 +161,8 @@ static func use_tool(state, tool_id: String, reg, ctx: Dictionary, actor: String
 	return _yes()
 
 static func expire_readings(state, reg, ctx: Dictionary = {}) -> void:
-	Wallets.sync_persistent(state, reg, ctx)
+	if state.economy_is_prototype():
+		Wallets.sync_persistent(state, reg, ctx)
 	for actor in ROLES:
 		var slot: Dictionary = state.economy_get(actor)
 		var changed := false
@@ -238,7 +252,7 @@ static func tool_effects_are_safe(d: Dictionary, reg) -> bool:
 	return true
 
 static func _legacy_purchase(state, d: Dictionary, reg, ctx: Dictionary, actor: String) -> Dictionary:
-	if not bool(ctx.get("legacy_economy", false)) or d.has("survey") or not tool_effects_are_safe(d, reg):
+	if not state.economy_is_prototype() or not bool(ctx.get("legacy_economy", false)) or d.has("survey") or not tool_effects_are_safe(d, reg):
 		return _no("unavailable")
 	var id: String = d["id"]
 	if state.inventory_count(id) > 0:
@@ -250,7 +264,7 @@ static func _legacy_purchase(state, d: Dictionary, reg, ctx: Dictionary, actor: 
 	return _yes()
 
 static func _legacy_use(state, d: Dictionary, reg, ctx: Dictionary, actor: String) -> Dictionary:
-	if not bool(ctx.get("legacy_economy", false)) or d.has("survey") or not tool_effects_are_safe(d, reg):
+	if not state.economy_is_prototype() or not bool(ctx.get("legacy_economy", false)) or d.has("survey") or not tool_effects_are_safe(d, reg):
 		return _no("unavailable")
 	var id: String = d["id"]
 	if state.inventory_count(id) <= 0:

@@ -288,10 +288,22 @@
         "permanent": {
           "kind": "bool"
         },
+        "reclaimed_fitting": {
+          "kind": "dict",
+          "fields": {
+            "choices": {"kind": "list", "required": true, "of_enum": ["sheltered_seats", "quiet_gutter"]}
+          }
+        },
         "art_ref": {
           "kind": "id_ref",
           "of": "art_ref"
         }
+      }
+    },
+    "improvement": {
+      "fields": {
+        "kind": {"kind": "enum", "required": true, "values": ["sheltered_seats", "quiet_gutter"]},
+        "title": {"kind": "string", "required": true}
       }
     },
     "tool": {

@@ -10,6 +10,7 @@ extends RefCounted
 
 const WorldState := preload("res://src/sim/world_state.gd")
 const EffectRunner := preload("res://src/core/effects/effect_runner.gd")
+const Fitting := preload("res://src/econ/fitting.gd")
 const Economy := preload("res://src/econ/economy.gd")
 
 var reg
@@ -113,6 +114,7 @@ func _tick() -> void:
 	_drain()
 	_check_repairs()
 	Economy.expire_readings(state, reg, ctx)
+	Fitting.advance(state, ctx)
 
 func _advance_shafts() -> void:
 	for sid in state.data["shafts"].keys():
@@ -416,14 +418,15 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 			if not commit_effect.is_empty() or str(effect.get("repair", "")) != repair_id:
 				return _reject("commit_repair", actor, "invalid repair effect")
 			commit_effect = effect
-		else:
+		elif state.economy_is_prototype() or effect.get("op") not in ["wallet.grant", "wallet.charge"]:
 			grants.append(effect)
 	if commit_effect.is_empty():
 		return _reject("commit_repair", actor, "no permanent repair effect")
 	var committed := EffectRunner.apply(state, commit_effect, ctx)
 	if not bool(committed["ok"]):
 		return _reject("commit_repair", actor, str(committed["detail"]))
-	# A valid saved repair stays successful even if a later reward store fails.
+	Fitting.offer_after_saved_repair(state, r, reg, ctx)
+	# A valid saved repair stays successful even if a later prototype wallet write fails.
 	var reward_error := false
 	var results := EffectRunner.apply_all(state, grants, ctx)
 	for result in results:

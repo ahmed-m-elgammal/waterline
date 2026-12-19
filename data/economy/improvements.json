@@ -1,0 +1,9 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {"id": "improvement.sheltered_seats", "type": "improvement", "kind": "sheltered_seats", "title": "Sheltered seats",
+     "doc": "Install a sheltered place to sit in each of the room's two starting nooks. Does not alter safety, travel, clues or gear."},
+    {"id": "improvement.quiet_gutter", "type": "improvement", "kind": "quiet_gutter", "title": "Quiet gutter",
+     "doc": "Redirect the water rattling through both starting nooks. Only their local rain ambience changes."}
+  ]
+}
