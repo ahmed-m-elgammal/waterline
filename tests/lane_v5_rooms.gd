@@ -63,10 +63,16 @@ func _open(s, reg, rid: String, channel: int) -> bool:
 	s.tick(20)
 	return true
 
+## A repair is committed from its place, so the surface walks to the cell it names before it tries:
+## a test that teleports past the walk tests nothing about the room.
 func _commit(s, reg, rid: String) -> Array:
 	var done: Array = []
 	for r in reg.for_room("repair", rid):
 		if bool(s.sim.state.repair(str(r["id"]))["available"]):
+			if (r as Dictionary).has("surface_cell"):
+				var c: Array = r["surface_cell"]
+				s.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(c[0]), int(c[1])]})
+				_arrive(s, "surface")
 			var res = s.submit("surface", {"verb": "commit_repair", "repair": str(r["id"])})
 			if res["ok"]:
 				done.append(str(r["id"]))

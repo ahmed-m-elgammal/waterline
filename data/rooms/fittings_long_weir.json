@@ -109,6 +109,7 @@
         "surface",
         "under"
       ],
+      "surface_cell": [2, 1],
       "under_station": "st.west",
       "grants": [
         {
