@@ -6,10 +6,7 @@
       "type": "gate",
       "room": "room.slackwater_weir",
       "channel": 1,
-      "surface_cell": [
-        5,
-        0
-      ],
+      "surface_cell": [5, 0],
       "under_station": "st.weir",
       "drain_rate": 1.1,
       "max_open": 1.0,
@@ -21,10 +18,7 @@
       "id": "shaft.slackwater_weir.main",
       "type": "shaft",
       "room": "room.slackwater_weir",
-      "surface_cell": [
-        2,
-        1
-      ],
+      "surface_cell": [2, 1],
       "under_station": "st.weir",
       "channel": 1,
       "travel_ticks": 6,
@@ -53,37 +47,22 @@
       "id": "repair.slackwater_weir.sill",
       "type": "repair",
       "room": "room.slackwater_weir",
-      "requires": {
-        "water_at_most": 0.25
-      },
-      "by": [
-        "surface",
-        "under"
-      ],
+      "requires": {"water_at_most": 0.25},
+      "by": ["surface", "under"],
       "grants": [
-        {
-          "op": "repair.commit",
-          "repair": "repair.slackwater_weir.sill"
-        },
-        {
-          "op": "event.emit",
-          "event": "repair.committed",
-          "note": "the weir sill is dry"
-        }
+        {"op": "repair.commit", "repair": "repair.slackwater_weir.sill"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the weir sill is dry"}
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "A normal repair pays nothing. The one currency in the game is the reclaimed fitting, paid by Lantern Stair's permanent repair, and it is spent at the reveal."
+      "doc": "First checkpoint of the room. It pays nothing but the fix: the town's memory of it is the whole reward."
     },
     {
       "id": "fixture.slackwater_weir.brass_lamp",
       "type": "fixture",
       "room": "room.slackwater_weir",
       "layer": "surface",
-      "cell": [
-        8,
-        2
-      ],
+      "cell": [8, 2],
       "label": "Brass lamp (survey)",
       "tool": "tool.brass_lamp",
       "art_ref": "art.fixture_rack"
@@ -93,10 +72,7 @@
       "type": "fixture",
       "room": "room.slackwater_weir",
       "layer": "surface",
-      "cell": [
-        9,
-        4
-      ],
+      "cell": [9, 4],
       "label": "Lane glass (rack)",
       "art_ref": "art.fixture_rack"
     },
@@ -105,10 +81,7 @@
       "type": "fixture",
       "room": "room.slackwater_weir",
       "layer": "under",
-      "cell": [
-        2,
-        4
-      ],
+      "cell": [2, 4],
       "label": "Echo fork (rack)",
       "art_ref": "art.fixture_rack"
     },
@@ -117,10 +90,7 @@
       "type": "fixture",
       "room": "room.slackwater_weir",
       "layer": "under",
-      "cell": [
-        8,
-        1
-      ],
+      "cell": [8, 1],
       "label": "Drag hook (survey)",
       "tool": "tool.drag_hook",
       "art_ref": "art.fixture_rack"

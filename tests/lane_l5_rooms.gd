@@ -11,10 +11,11 @@ const TownStore := preload("res://src/meta/town_store.gd")
 const Session := preload("res://src/net/session.gd")
 const Views := preload("res://src/view/projection.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
+const Validator := preload("res://src/core/validate/validator.gd")
 
 const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 61
+const CHECKS := 70
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -27,7 +28,9 @@ func run(h) -> void:
 		_t_two_layers_finish_it(h, reg, rid)
 		_t_neither_layer_alone(h, reg, rid)
 	_t_town_remembers(h, reg)
-	_t_a_room_pays_once(h, reg)
+	_t_a_repair_pays_nothing(h, reg)
+	_t_one_room_carries_a_fitting(h, reg)
+	_t_a_repair_cannot_buy_power(h, reg)
 	_t_fixtures_keep_clear(h, reg)
 	_t_under_fixtures_have_a_station(h, reg)
 	_t_read_fork_is_worth_a_pin(h, reg)
@@ -174,25 +177,83 @@ func _t_town_remembers(h, reg) -> void:
 	h.check(next.sim.state.water("room.slackwater_weir") < 0.99, "the next pair walks into a drier room", "water=%.2f" % next.sim.state.water("room.slackwater_weir"))
 	h.check(bool(next.sim.state.repair("repair.slackwater_weir.sill").get("inherited", false)), "the inherited repair is marked inherited")
 
-func _t_a_room_pays_once(h, reg) -> void:
+## The service_tab economy is cut. A shipped repair pays nothing at all: the town's memory of it is
+## the reward. The farm rule still holds through the town's record, so the room cannot pay twice even
+## if a currency comes back.
+func _t_a_repair_pays_nothing(h, reg) -> void:
+	var paying: Array = []
+	for r in reg.of_type("repair"):
+		for e in r.get("grants", []):
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("op", "")) == "wallet.grant":
+				paying.append(str(r.get("id", "")))
+	h.check(paying.is_empty(), "no shipped repair pays a currency", str(paying))
+
 	var path := TMP + "/town_pay.json"
 	var town := TownStore.new(path)
 	town.load_or_seed()
 	var played := _play(h, reg, "room.slackwater_weir", town)
 	# The tab economy is cut. A normal repair pays nothing: the only currency in the shipped game is
 	# the reclaimed fitting, paid by Lantern Stair's permanent repair and spent at the reveal.
-	var st = played["session"].sim.state
-	var pair_wallet: Dictionary = st.data.get("wallets", {}).get("pair", {})
-	h.check(pair_wallet.is_empty(), "a normal repair pays nothing", str(pair_wallet))
+	var wallet: Dictionary = played["session"].sim.state.data["wallets"]["pair"]
+	var paid := 0
+	for cur in wallet.keys():
+		paid += int(wallet[cur])
+	h.check(paid == 0, "fixing the weir pays the pair nothing", str(wallet))
 	var again := TownStore.new(path)
 	again.load_or_seed()
 	var second := Session.Loopback.new(reg, again, null)
 	second.start("room.slackwater_weir", "pair.again", "sess.again")
 	h.check(bool(second.sim.state.repair("repair.slackwater_weir.sill").get("committed", false)), "a repaired room is still enterable and still inherited")
 	var replay := second.submit("surface", {"verb": "commit_repair", "repair": "repair.slackwater_weir.sill"})
-	h.check(not bool(replay.get("ok", false)), "a committed repair cannot be committed again, so it cannot pay again")
-	h.check(int(second.sim.state.balance("pair", "surface/service_tab")) == 0 and int(second.sim.state.balance("pair", "under/service_tab")) == 0, "the replay pays nothing", str(second.sim.state.data.get("wallets", {}).get("pair", {})))
+	h.check(not bool(replay.get("ok", false)), "a committed repair cannot be committed again, so it can never pay twice")
+	var replay_wallet: Dictionary = second.sim.state.data["wallets"]["pair"]
+	var replay_paid := 0
+	for cur in replay_wallet.keys():
+		replay_paid += int(replay_wallet[cur])
+	h.check(replay_paid == 0, "the replay pays nothing", str(replay_wallet))
 	h.check(again.committed_in_room("room.slackwater_weir").size() == 1, "the town still files exactly one repair for the room")
+
+## The one currency content still carries: a reclaimed fitting on the finishing checkpoint of the
+## long stair, and nowhere else.
+func _t_one_room_carries_a_fitting(h, reg) -> void:
+	var carriers: Array = []
+	for r in reg.of_type("repair"):
+		if r.has("reclaimed_fitting"):
+			carriers.append(str(r.get("id", "")))
+	h.check(carriers.size() == 1, "exactly one repair pays a reclaimed fitting", str(carriers))
+	if carriers.size() == 1:
+		h.check(carriers[0] == "repair.lantern_stair.lamp", "the fitting rides on the finishing checkpoint of the long stair", str(carriers))
+		var choices: Array = reg.get_def(str(carriers[0])).get("reclaimed_fitting", {}).get("choices", [])
+		h.check(choices.size() == 2, "the pair chooses between two improvements", str(choices))
+
+## Ruling of 19 Dec: a repair may pay the pair and the town, never the profile, and never hand over
+## a tool or an unlock. Fixing a room must not hand the pair that fixed it power.
+func _t_a_repair_cannot_buy_power(h, reg) -> void:
+	var root := TMP + "/case_repair_power"
+	for p in SL.list_json("res://data"):
+		var r := SL.read_json(str(p))
+		if bool(r["ok"]):
+			SL.write_json(root + "/" + str(p).replace("res://data/", ""), r["data"])
+	var path := root + "/rooms/fittings_slackwater_weir.json"
+	var read := SL.read_json(path)
+	if not bool(read["ok"]):
+		h.check(false, "the mutated data copy was written")
+		return
+	var doc: Dictionary = read["data"]
+	for d in doc["defs"]:
+		if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "repair":
+			d["grants"].append({"op": "wallet.grant", "wallet": "profile", "currency": "signal", "amount": 5})
+			d["grants"].append({"op": "tool.grant", "tool": "tool.brass_lamp", "amount": 1})
+			break
+	SL.write_json(path, doc)
+	var copy := DefRegistry.new()
+	copy.load_all(root)
+	var v := Validator.new()
+	var codes: Array = []
+	for i in v.validate(copy):
+		codes.append(str(i.get("code", "")))
+	h.check(codes.has("repair_pays_profile"), "a repair may not pay the profile", str(codes))
+	h.check(codes.has("repair_grants_a_thing"), "a repair may not hand over a tool", str(codes))
 
 # --- content rules ------------------------------------------------------------
 func _machinery(reg, rid) -> Dictionary:
@@ -246,32 +307,47 @@ func _t_under_fixtures_have_a_station(h, reg) -> void:
 			var key := "%d,%d" % [int(c[0]), int(c[1])]
 			h.check(by_cell.has(key), "%s: under fixture %s has a station on its own cell" % [rid, str(f.get("id", ""))], key)
 
-## The read fork: the rack and the fork are close enough to carry a read between them, far enough
-## that the free window is spent getting there, and round a corner so the fixture cannot resolve it.
+## The read fork is ordinary geometry, not a fixture. In the agreed adapter a tool-less fixture is a
+## fitting rack and therefore a purchase point, so a fork registered as one would let a player buy at
+## the fork. The test asserts the walk, not a stored distance.
+const FORK_CELL := [11, 8]
+
 func _t_read_fork_is_worth_a_pin(h, reg) -> void:
 	var rid := "room.lantern_stair"
 	var rack: Array = []
-	var fork: Array = []
 	for f in reg.for_room("fixture", rid):
-		var label := str(f.get("label", ""))
-		if label.begins_with("Lane glass"):
+		if str(f.get("label", "")).begins_with("Lane glass"):
 			rack = f.get("cell", [])
-		elif label.begins_with("Lane fork"):
-			fork = f.get("cell", [])
-	h.check(rack.size() == 2 and fork.size() == 2, "the long stair places both the rack and the lane fork", "%s %s" % [str(rack), str(fork)])
-	if rack.size() != 2 or fork.size() != 2:
+	h.check(rack.size() == 2, "the long stair places the Lane glass rack", str(rack))
+	if rack.size() != 2:
 		return
 	var room: Dictionary = reg.get_def(rid)
 	var surface: Dictionary = room.get("layers", {}).get("surface", {})
-	var blocked: Array = []
-	for b in surface.get("blocked", []):
-		blocked.append(b)
-	for c in room.get("crossing", {}).get("surface_cells", []):
-		blocked.append(c)
-	var steps := _walk_steps(surface.get("grid", [0, 0]), blocked, rack, fork)
-	h.check(steps > 0, "the lane fork can be walked to", str(steps))
+	var crossing: Array = room.get("crossing", {}).get("surface_cells", [])
+	var blocked: Array = (surface.get("blocked", []) as Array).duplicate(true)
+	var fork: Array = FORK_CELL
+	var at_fork: Array = []
+	for f in reg.for_room("fixture", rid):
+		var c: Array = f.get("cell", [0, 0])
+		if int(c[0]) == int(fork[0]) and int(c[1]) == int(fork[1]):
+			at_fork.append(str(f.get("id", "")))
+	h.check(at_fork.is_empty(), "nothing is for sale at the lane fork", str(at_fork))
+	var free_path := _path(blocked, surface.get("grid", [0, 0]), rack, fork)
+	var shut_blocked: Array = blocked.duplicate(true)
+	for c in crossing:
+		shut_blocked.append(c)
+	var shut_path := _path(shut_blocked, surface.get("grid", [0, 0]), rack, fork)
+	h.check(free_path.size() > 0, "the lane fork can be walked to")
+	h.check(free_path.size() == shut_path.size(), "holding the brake does not shorten the approach", "%d vs %d" % [free_path.size(), shut_path.size()])
+	var touched := 0
+	for c in free_path:
+		for x in crossing:
+			if int(c[0]) == int(x[0]) and int(c[1]) == int(x[1]):
+				touched += 1
+	h.check(touched == 0, "no step of the approach crosses the span", str(touched))
 	var carry: int = maxi(absi(int(fork[0]) - int(rack[0])), absi(int(fork[1]) - int(rack[1])))
 	h.check(carry <= 5, "the fork is inside the five-cell carry area", "%d cells" % carry)
+	var steps: int = free_path.size() - 1
 	h.check(steps >= 15 and steps <= 25, "the fork is six to ten seconds of travel from the rack", "%d cells" % steps)
 	h.check(not _line_of_sight(blocked, rack, fork), "a wall sits between the rack and the fork")
 	var pace := int(room.get("crossing", {}).get("walk_ticks_per_cell", 4))
@@ -279,13 +355,13 @@ func _t_read_fork_is_worth_a_pin(h, reg) -> void:
 	var seconds := float(steps * pace) / float(hz)
 	h.check(seconds >= 6.0 and seconds <= 10.0, "at the room's pace the fork is 6 to 10 seconds away", "%.1fs" % seconds)
 
-func _walk_steps(grid: Array, blocked: Array, from: Array, to: Array) -> int:
+func _path(blocked: Array, grid: Array, from: Array, to: Array) -> Array:
 	var b := {}
 	for c in blocked:
 		b["%d,%d" % [int(c[0]), int(c[1])]] = true
 	var start := "%d,%d" % [int(from[0]), int(from[1])]
 	var goal := "%d,%d" % [int(to[0]), int(to[1])]
-	var seen := {start: 0}
+	var parent := {start: ""}
 	var queue: Array = [from]
 	var head := 0
 	while head < queue.size():
@@ -293,17 +369,24 @@ func _walk_steps(grid: Array, blocked: Array, from: Array, to: Array) -> int:
 		head += 1
 		var key := "%d,%d" % [int(cur[0]), int(cur[1])]
 		if key == goal:
-			return int(seen[key])
+			var out: Array = []
+			var step := key
+			while step != "":
+				var parts := step.split(",")
+				out.append([int(parts[0]), int(parts[1])])
+				step = str(parent.get(step, ""))
+			out.reverse()
+			return out
 		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
 			var n := [int(cur[0]) + int(d[0]), int(cur[1]) + int(d[1])]
 			if int(n[0]) < 0 or int(n[1]) < 0 or int(n[0]) >= int(grid[0]) or int(n[1]) >= int(grid[1]):
 				continue
 			var nk := "%d,%d" % [int(n[0]), int(n[1])]
-			if seen.has(nk) or b.has(nk):
+			if parent.has(nk) or b.has(nk):
 				continue
-			seen[nk] = int(seen[key]) + 1
+			parent[nk] = key
 			queue.append(n)
-	return -1
+	return []
 
 func _line_of_sight(blocked: Array, a: Array, b: Array) -> bool:
 	var x0 := int(a[0]); var y0 := int(a[1])

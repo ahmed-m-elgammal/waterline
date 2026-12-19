@@ -694,6 +694,17 @@ func _check_payouts() -> void:
 				_add("error", "room_pays_twice", "repair/%s" % str(did), "room '%s' already pays %s from '%s'; one room pays once, from its first checkpoint" % [room_id, str(cur), str(payers[key])])
 			else:
 				payers[key] = str(did)
+		# Ruling of 19 Dec: a repair may pay the pair and the town, never the profile, and may never
+		# hand over a tool or an unlock. What a repair buys is a drier room for the next pair, not
+		# power for the pair that fixed it.
+		for e in grants:
+			if typeof(e) != TYPE_DICTIONARY:
+				continue
+			var op := str(e.get("op", ""))
+			if op == "wallet.grant" and str(e.get("wallet", "")) == "profile":
+				_add("error", "repair_pays_profile", "repair/%s" % str(did), "a repair may pay the pair and the town, never the profile")
+			elif ["tool.grant", "unlock.grant", "meta.unlock"].has(op):
+				_add("error", "repair_grants_a_thing", "repair/%s" % str(did), "a repair may not carry '%s': fixing a room must not hand the pair power" % op)
 		var self_commit := false
 		for e in grants:
 			if typeof(e) == TYPE_DICTIONARY and str(e.get("op", "")) == "repair.commit" and str(e.get("repair", "")) == str(did):

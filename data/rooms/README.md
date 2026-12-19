@@ -27,8 +27,15 @@ registration — the game reads every `room` def in `data/`.
 - a `crossing` naming a station that is not in the room
 - a fixture outside the grid, on a blocked cell, or within the room's `fixture_clearance` of a
   gate, shaft, clutch, drive, brake or repair place
-- a room that pays out twice: one room pays once, from its first checkpoint repair, and that repair
-  must carry its own `repair.commit` and be `permanent`, so the town's record stops a second payout
+- a room that pays out twice: one room pays once, and the paying repair must carry its own
+  `repair.commit` and be `permanent`, so the town's record stops a second payout
+- a repair that pays the profile, or hands over a tool, an unlock or a meta node
+
+## What a repair may carry
+
+A repair commits a fix and may pay a reclaimed fitting. It may not pay the profile and may not grant
+a tool, an unlock or a meta node: fixing a room buys the next pair a drier room, not power for the
+pair that fixed it. The `service_tab` economy was cut; no shipped repair pays a currency.
 
 ## Fixtures
 
@@ -55,9 +62,9 @@ player to think the tool can do the job, so keep it away.
 
 | Room | Grid | Channels | Checkpoints | What it is for |
 | --- | --- | --- | --- | --- |
-| `room.slackwater_weir` | 11x7 | 1 | 1 | teaches the chain, pays the first service tabs |
+| `room.slackwater_weir` | 11x7 | 1 | 1 | teaches the chain |
 | `room.bindery` | 15x9 | 2 | 2 | the sacrifice: the span at [7,4] |
-| `room.lantern_stair` | 25x15 | 3 | 2 | the long stair and the read fork |
+| `room.lantern_stair` | 25x15 | 3 | 2 | the long stair, the read fork, the one reclaimed fitting |
 
 ## What still needs code
 
@@ -66,3 +73,17 @@ away, and a walk costs no ticks. So walls and the long way round are drawn but n
 `crossing.walk_ticks_per_cell` is authored and unused. Until the walk is priced, the under player
 holding the brake costs them their lift and buys the surface player nothing they cannot do in one
 intent. The geometry is authored for the day that lands; the decision is not live yet.
+
+## The lane fork is geometry, not a fixture
+
+The fork in Lantern Stair is a cell, not a def. In the agreed adapter a tool-less fixture is a
+fitting rack and therefore a purchase point, so a fork registered as a fixture would let a player buy
+at the fork. Keep tool-less fixtures where people fit and swap, and put a tool id on a separate
+survey mark.
+
+The fork must also be a walk no crossing can shorten. The Lane glass rack stands at [11,13] and the
+fork is [11,8]: five cells apart in a straight line, fifteen cells of walking round the end of the
+east counter at [16,10], no line of sight, and the whole approach inside the east bay so holding the
+brake changes none of it. That is deliberate. Coupling the brake to the pin's value would make
+holding the brake for the other player quietly cost them their purchase, and an invisible
+punishment for a kindness is the opposite of what this game is for.
