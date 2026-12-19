@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 379
+const EXPECTED_CHECKS := 385
 
 var passed := 0
 var failed := 0
@@ -91,6 +91,7 @@ func _initialize() -> void:
 	_t_the_cage_waits_for_the_other_side_where_it_matters()
 	_t_no_way_out_while_the_other_side_is_out()
 	_t_the_bridge_holds_under_somebody_and_cleared_waits_for_the_landing()
+	_t_the_greybox_shows_the_divers_read()
 	_t_the_weight_says_when_it_is_spent()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
@@ -1267,6 +1268,27 @@ func _t_the_bridge_holds_under_somebody_and_cleared_waits_for_the_landing() -> v
 	check(bool(sim.state.brake().get("held", false)), "the refusal leaves the brake exactly as it was")
 	check(_walk_to(sim, "surface", "%d,%d" % [int(landing[0]), int(landing[1])]), "the surface reaches the landing")
 	check(str(Views.under(sim.state, reg).get("span", "")) == "cleared", "and only then does the bridge read cleared", str(Views.under(sim.state, reg).get("span", "")))
+
+## THE DIVER'S READ REACHES A SCREEN. It was built, merged and read only by its own lane's tests, which
+## is the same shape as channels and sway were: a declared field with nothing on the other end. It is the
+## under player's only feedback on whether their judgement was right, and it is private and unscored so it
+## cannot corrupt the judgement it reports on. The surface must never carry it.
+func _t_the_greybox_shows_the_divers_read() -> void:
+	print("[the greybox shows the diver's read]")
+	var waiting := {"layer": "under", "read": {"value": "held", "waiting": true}}
+	var line := " | ".join(GreyboxLayout.readout(waiting))
+	check(line.contains("read: held"), "the under readout carries the read", line)
+	check(line.contains("has not answered"), "and says the room has not answered yet", line)
+	var answered := {"layer": "under", "read": {"value": "not_held", "waiting": false, "right": true}}
+	line = " | ".join(GreyboxLayout.readout(answered))
+	check(line.contains("read: not_held"), "an answered read is on the screen", line)
+	check(line.contains("right"), "and the room says whether it was right", line)
+	var unsure := {"layer": "under", "read": {"value": "unsure", "waiting": false}}
+	line = " | ".join(GreyboxLayout.readout(unsure))
+	check(line.contains("nothing to be right about"), "a read that called nothing is not scored", line)
+	var surface := {"layer": "surface", "read": {"value": "held", "waiting": false, "right": true}}
+	line = " | ".join(GreyboxLayout.readout(surface))
+	check(not line.contains("read:"), "and the surface never shows it, whatever the view is handed", line)
 
 ## The weight's own condition.## The weight's own condition. A dropped weight whose catch has let go is spent, and the shaft is the
 ## thing that knows it. Without this the surface cannot tell "I have not dropped it yet" from "I dropped it

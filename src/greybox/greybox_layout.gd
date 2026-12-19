@@ -35,7 +35,7 @@ static func readout(view: Dictionary) -> Array:
 	for st in view.get("stations", []):
 		if bool((st as Dictionary).get("caught", false)):
 			taut += 1
-	return [
+	var lines: Array = [
 		"pressure %.2f   brake %s   lift %s   clutches %d taut" % [
 			float(view.get("pressure", 0.0)),
 			"held" if bool(view.get("brake", {}).get("held", false)) else "free",
@@ -44,6 +44,20 @@ static func readout(view: Dictionary) -> Array:
 		],
 		"sway %.2f   span %s" % [float(view.get("sway", 0.0)), str(view.get("span", "no span"))]
 	]
+	# THE DIVER'S OWN READ, on the diver's own screen. It is the only thing in the game that tells the
+	# under player whether their judgement about their partner was right, and it is private and unscored,
+	# so it cannot corrupt the decision it reports on. The surface never carries it: the field is absent
+	# from that projection entirely, and this reads what the view has rather than what it should.
+	var read: Dictionary = view.get("read", {})
+	if not read.is_empty():
+		var said := str(read.get("value", ""))
+		if bool(read.get("waiting", false)):
+			lines.append("read: %s (the room has not answered yet)" % said)
+		elif read.has("right"):
+			lines.append("read: %s (and it was %s)" % [said, "right" if bool(read["right"]) else "wrong"])
+		else:
+			lines.append("read: %s (nothing to be right about)" % said)
+	return lines
 
 static func repair_committed(view: Dictionary) -> bool:
 	for r in view.get("repairs", []):
