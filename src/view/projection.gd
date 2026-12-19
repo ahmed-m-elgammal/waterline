@@ -1,5 +1,6 @@
 extends RefCounted
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
+const Ending := preload("res://src/ending/ending.gd")
 ## The information firewall. Two functions, one state.
 ## The surface projection may not contain clutches, torque, brakes, or the under player.
 ## The under projection may not contain cells, shafts, channels, gates, or doors.
@@ -284,6 +285,12 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		"lanterns": _canonical_lanterns(state, room_def) if not live_only else _current_lantern(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
+		# THE ENDING, ON BOTH SCREENS. Ending.record returned a full account of what the pair did and
+		# nothing ever read it, so nine endings were written, tested, watched firing in a lane, and never
+		# reached in a real session: a pair finished a room, hung a lamp, and the game said nothing. It is
+		# empty until the session closes and identical to both layers after that, which is why it is the
+		# one field the firewall allows on both sides.
+		"ending": Ending.record(state, reg),
 		"cage": _cage_seen(state.data["actors"]["under"], int(state.data["tick"]), CrossingWindow.run_up_ticks(room_def, reg.rules())),
 		"sway": _sway(state.data["actors"]["under"], int(state.data["tick"])),
 		"events": state.events_for("surface") if not live_only else [],
@@ -355,6 +362,12 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 		"span": _span_weight(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
+		# THE ENDING, ON BOTH SCREENS. Ending.record returned a full account of what the pair did and
+		# nothing ever read it, so nine endings were written, tested, watched firing in a lane, and never
+		# reached in a real session: a pair finished a room, hung a lamp, and the game said nothing. It is
+		# empty until the session closes and identical to both layers after that, which is why it is the
+		# one field the firewall allows on both sides.
+		"ending": Ending.record(state, reg),
 		"stations": [],
 		"repairs": [],
 		"events": state.events_for("under") if not live_only else [],

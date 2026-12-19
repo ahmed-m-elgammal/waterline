@@ -14,6 +14,10 @@ var _now_msec: Callable
 var _queue := Session.PairQueue.new()
 var _serial := 0
 var _view_revision := 0
+## A crossing that has been closed and is holding its last frame for the ending to be read.
+var _closing := false
+## The last view each seat was owed, served once after the crossing closes so the ending reaches them.
+var _final_views: Dictionary = {}
 var _crossing = null
 var _session_id := ""
 var _seats: Dictionary = {}
@@ -102,6 +106,10 @@ func view_revision() -> int:
 	return _view_revision
 
 func frame_for(peer: String) -> Dictionary:
+	if _final_views.has(peer):
+		var last: Dictionary = {"kind": "view", "session": str(_final_views[peer].get("session", "")), "view": _final_views[peer]}
+		_final_views.erase(peer)
+		return last
 	if not _owns_crossing(peer, _session_id):
 		return {}
 	return {"kind": "view", "session": _session_id, "view": _crossing.network_view(_seats[peer])}
@@ -109,6 +117,11 @@ func frame_for(peer: String) -> Dictionary:
 func service_lobby() -> void:
 	if not is_configured():
 		return
+	# The frame that carried the ending has been served; the crossing goes now.
+	if _closing:
+		_closing = false
+		_crossing = null
+		_final_views = {}
 	var now := int(_now_msec.call())
 	_expire_at(now)
 	if _crossing == null:
@@ -156,8 +169,20 @@ func _end_crossing(peer: String, reason: String) -> void:
 			else:
 				# Don't expose partner identity, layer, action, or the reason they went away.
 				_connected[member] = "partner_gone"
-	# No takeover, no sim tick, no resumption. The committed TownStore is untouched.
-	_crossing = null
+	# THE CLOSED CROSSING SURVIVES ONE FRAME. The ending is the record of what the pair did, and it lives
+	# on the projection only once the session is closed; dropping the crossing here meant frame_for
+	# returned {} from that instant on, so the client never got the one frame that carries the ending. A
+	# pair finished a room, hung a lamp, and the game said nothing. It is held until the next service tick
+	# and dropped then: one frame, no takeover, no sim tick, no resumption.
+	# ONE FRAME FOR THE ENDING. The ending is the record of what the pair did, and it lives on the
+	# projection only once the session is closed. Dropping the crossing here meant frame_for returned {}
+	# from that instant on, so no client ever saw an ending: a pair finished a room, hung a lamp, and the
+	# game said nothing. The last view is kept per peer and served once, on the next request, and then the
+	# seat bookkeeping goes exactly as it always did.
+	_final_views = {}
+	for member: String in _seats:
+		_final_views[member] = _crossing.network_view(_seats[member])
+	_closing = true
 	_view_revision += 1
 	_session_id = ""
 	_seats.clear()

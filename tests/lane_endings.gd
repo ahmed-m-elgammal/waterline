@@ -102,8 +102,11 @@ func _t_sealed_until_the_run_is_over(h, reg) -> void:
 	var sim: Variant = _stayed_sim(reg).state
 	h.check(Ending.record(sim, reg).is_empty(), "a finished crossing that has not been closed has no ending yet")
 	h.check(not sim.session_closed(), "and the session reads as live")
-	h.check(not JSON.stringify(Views.surface(sim, reg)).to_lower().contains("ending"), "the surface screen carries no ending")
-	h.check(not JSON.stringify(Views.under(sim, reg)).to_lower().contains("ending"), "the under screen carries no ending")
+	# The screen carries the field and it is empty while the run is live. This used to assert the field was
+	# absent altogether, which was the same as asserting that no client would ever see an ending: the
+	# record existed, was tested, and nothing read it.
+	h.check((Views.surface(sim, reg).get("ending", {}) as Dictionary).is_empty(), "the surface screen carries an empty ending while the run is live", str(Views.surface(sim, reg).get("ending", {})))
+	h.check((Views.under(sim, reg).get("ending", {}) as Dictionary).is_empty(), "the under screen carries an empty ending while the run is live", str(Views.under(sim, reg).get("ending", {})))
 
 # --- the endings themselves ---------------------------------------------------
 func _t_one_of_you_stayed(h, reg, played: Dictionary) -> void:
@@ -293,7 +296,10 @@ func _t_the_towns_last_repair(h, reg) -> void:
 	var rec := Ending.record(closing["sim"].state, reg)
 	h.check(str(rec.get("ending", "")) == "ending.the_last_repair", "the last repair in a town is the town's ending", str(rec.get("ending", "")))
 	h.check(bool(rec["facts"]["the_last_repair_in_the_town"]), "and the record says why")
-	h.check(not JSON.stringify(Views.surface(closing["sim"].state, reg)).contains("last_repair"), "the fact is in the record and not on a screen somebody is still playing on")
+	# The fact is in the record, and the record is now on the screen once the run is over. It is still
+	# absent from every screen somebody is PLAYING on, which is what the seal test above proves.
+	var closed_screen: Dictionary = Views.surface(closing["sim"].state, reg)
+	h.check(str((closed_screen.get("ending", {}) as Dictionary).get("ending", "")) == str(rec.get("ending", "")), "the fact is in the record, and the closed screen carries the record")
 	var open_path := "user://endings_town_open.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(open_path))
 	var open_town := TownStore.new(open_path)

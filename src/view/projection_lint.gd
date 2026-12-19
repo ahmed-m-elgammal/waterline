@@ -85,6 +85,11 @@ static func _walk(layer: String, value, path: String, r: Dictionary, issues: Arr
 						if s.contains(str(token).to_lower()):
 							_add(issues, "text_describes_other_layer", here, "text says '%s', which describes the other layer" % str(token))
 							break
+				# A block listed in opaque_keys is declared once and not walked into. The reason lives
+				# in projection_rules beside the list, because an exemption without one is a hole.
+				var opaque: Array = (r.get("opaque_keys", {}) as Dictionary).get("keys", [])
+				if opaque.has(k):
+					continue
 				_walk(layer, value[key], here, r, issues, noise)
 		TYPE_ARRAY:
 			var i := 0
