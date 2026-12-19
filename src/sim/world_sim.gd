@@ -856,6 +856,20 @@ func _do_turn(actor: String, turns: int) -> Dictionary:
 	var remaining := float(d["torque"]) if str(d.get("loaded_clutch", "")) == clutch_id and int(d.get("caught_tick", -1)) == int(c["caught_tick"]) else 0.0
 	if remaining <= 0.0 and float(d["torque"]) > 0.0:
 		return _reject("turn_wheel", actor, "the wheel is still under load")
+	# NOTHING MAY SILENTLY UNDO OR IGNORE AN ACCEPTED ACTION. Once the sluice this wheel drives is fully
+	# open there is nothing left for the wheel to move, and a turn that reports "torque 1.00" while the
+	# gate stands still is a game telling a player they did the right thing and showing them nothing. The
+	# walker found a diver doing exactly that for 222 ticks in bindery. Refused, and the refusal says the
+	# work is done, which is the information they needed.
+	# What this does not prove: that the gate is the only thing the wheel moves. If a drive is ever wired
+	# to something else, this is the line that has to learn about it.
+	var channel_here := int(c.get("channel", -1))
+	if channel_here >= 0:
+		var gate_here := _gate_for_channel(channel_here)
+		if not gate_here.is_empty():
+			var g_here := state.gate(gate_here)
+			if float(g_here.get("open", 0.0)) >= float(g_here.get("max_open", 1.0)):
+				return _reject("turn_wheel", actor, "the sluice this wheel drives is already open: there is nothing left for the wheel to move")
 	var load := remaining + float(d["torque_per_turn"]) * float(turns)
 	var capped := minf(float(d["max_torque"]), load)
 	if capped > 0.0:

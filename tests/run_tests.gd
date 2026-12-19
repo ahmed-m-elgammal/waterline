@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 292
+const EXPECTED_CHECKS := 300
 
 var passed := 0
 var failed := 0
@@ -81,6 +81,7 @@ func _initialize() -> void:
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
 	_t_the_way_back_is_open()
+	_t_a_wheel_with_nothing_left_to_move_says_so()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -894,6 +895,37 @@ func _t_the_way_back_is_open() -> void:
 	_arrive(sim, "under")
 	check(str(sim.state.actor("under")["station"]) == brake, "and the climb puts them back at the brake", str(sim.state.actor("under")["station"]))
 	check(sim.state.channels_held() < sim.state.channels_required(), "they learn they were wrong from the room, not from a message", "%d of %d" % [sim.state.channels_held(), sim.state.channels_required()])
+
+## Nothing may silently undo or ignore an accepted action. A wheel whose sluice is already open has
+## nothing left to move, and it used to keep reporting "torque 1.00" while the gate stood still: the
+## walker found a diver doing that for 222 ticks in the bindery, and there was no information anywhere
+## that would let them work out it was over.
+func _t_a_wheel_with_nothing_left_to_move_says_so() -> void:
+	print("[a wheel whose sluice is open says so instead of turning forever]")
+	var reg := _reg()
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session("room.bindery", "pair.wheel", "sess.wheel")
+	var shaft := "shaft.bindery.east"
+	var shaft_def: Dictionary = reg.get_def(shaft)
+	var cell: Array = shaft_def.get("surface_cell", [])
+	_walk_to(sim, "surface", "%d,%d" % [int(cell[0]), int(cell[1])])
+	check(bool(sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": shaft}).get("ok", false)), "the surface drops the east plumb")
+	sim.step(int(shaft_def.get("travel_ticks", 6)) + 2)
+	check(bool(sim.state.clutch("clutch.bindery.east").get("caught", false)), "the east clutch catches")
+	check(_walk_to(sim, "under", "st.bind"), "the diver stands at the bay")
+	check(bool(sim.submit({"verb": "grip_clutch", "actor": "under", "clutch": "clutch.bindery.east"}).get("ok", false)), "and grips it")
+	var gate_id := "gate.bindery.east"
+	var guard := 0
+	while float(sim.state.gate(gate_id).get("open", 0.0)) < float(sim.state.gate(gate_id).get("max_open", 1.0)) and guard < 400:
+		sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 4})
+		sim.step(1)
+		guard += 1
+	var open_now := float(sim.state.gate(gate_id).get("open", 0.0))
+	check(open_now >= float(sim.state.gate(gate_id).get("max_open", 1.0)), "the wheel opens its sluice", "open=%.2f after %d turns" % [open_now, guard])
+	var spare: Dictionary = sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 4})
+	check(not bool(spare.get("ok", false)), "a turn with nothing left to move is refused, not silently accepted", str(spare.get("detail", "")))
+	check(str(spare.get("reason", "")).contains("already open"), "and the refusal says the work is done", str(spare.get("reason", "")))
+	check(absf(float(sim.state.gate(gate_id).get("open", 0.0)) - open_now) < 0.001, "the refused turn undid nothing")
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")
