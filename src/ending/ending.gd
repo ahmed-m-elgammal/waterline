@@ -149,6 +149,7 @@ static func account(state) -> Array:
 			var hold: Dictionary = act["hold"]
 			var span: Dictionary = {
 				"asked_until": int(hold.get("asked_until", 0)),
+				"committed_until": int(hold.get("committed_until", hold.get("release", 0))),
 				"released_at": int(hold.get("release", 0))
 			}
 			if hold.has("ended_at"):

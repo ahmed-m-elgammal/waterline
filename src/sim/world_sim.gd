@@ -760,7 +760,12 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 			release = maxi(release, int(you.get("lift_due", release)))
 		state.set_brake({"held": true, "release_tick": release})
 		var held := _ok("hold_brake", actor, "you keep the bridge steady for %d ticks" % ticks)
-		held["hold"] = {"asked_until": state.tick() + ticks, "release": release}
+		# Three numbers, and they are three different things: what the hand asked for, what the brake was
+		# committed to, and (stamped when it lets go) when it actually came off. committed_until is kept
+		# under its own name because release is rewritten down to the early tick when somebody breaks the
+		# promise, and a rewritten commitment cannot tell a carried player from a player who asked long
+		# and gave up.
+		held["hold"] = {"asked_until": state.tick() + ticks, "committed_until": release, "release": release}
 		return held
 	# No lift is simulated here, but the span brake is the same beat: it steadies the crossing cells and,
 	# when the room authors one, a single gate. Which gate is authored, never inferred.
@@ -774,7 +779,7 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 			span["gate"] = steadies
 		state.set_brake(span)
 		var held_span := _ok("hold_brake", actor, "you hold the bridge for %d ticks" % ticks)
-		held_span["hold"] = {"asked_until": state.tick() + ticks, "release": state.tick() + ticks}
+		held_span["hold"] = {"asked_until": state.tick() + ticks, "committed_until": state.tick() + ticks, "release": state.tick() + ticks}
 		return held_span
 	var resolved := gate_id if not gate_id.is_empty() else _legacy_brake_gate()
 	if not state.fittings("gates").has(resolved):

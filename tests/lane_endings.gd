@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 91
+const CHECKS := 92
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -391,7 +391,7 @@ func _t_a_hold_the_cage_carried(h, reg) -> void:
 	var played := _play(reg, {"hold": 5, "span": true, "finish": true, "cage_away": false})
 	var rec := Ending.record(played["sim"].state, reg)
 	var hold := _hold_row(rec)
-	h.check(not hold.is_empty() and int(hold["held"]["released_at"]) > int(hold["held"]["asked_until"]), "the mechanism held them past what they asked for", str(hold.get("held", {})))
+	h.check(not hold.is_empty() and int(hold["held"]["committed_until"]) > int(hold["held"]["asked_until"]), "the mechanism held them past what they asked for", str(hold.get("held", {})))
 	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "and the record does not call that a stay")
 	h.check(str(rec.get("ending", "")) != "ending.stayed", "so the ending it earns is not the stay", str(rec.get("ending", "")))
 
@@ -405,6 +405,7 @@ func _t_breaking_the_promise(h, reg) -> void:
 	var row := _hold_row({"account": Ending.account(sim.state)})
 	h.check(not row.is_empty() and int(row["held"].get("ended_at", -1)) > int(row["held"]["asked_until"]) - 30, "the record stamps the tick the promise was broken", str(row.get("held", {})))
 	h.check(int(row["held"].get("ended_at", -1)) == int(played["hold_tick"]) + 3, "and it is the tick the hand came off, not the tick it had asked for", str(row.get("held", {})))
+	h.check(int(row["held"].get("committed_until", 0)) > int(row["held"].get("ended_at", 0)), "and the commitment they broke is still in the record beside it", str(row.get("held", {})))
 	h.check(sim.state.span_forced(), "and the span shut under the surface, because that is what breaking it does")
 
 # --- helpers ------------------------------------------------------------------
