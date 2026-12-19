@@ -431,8 +431,7 @@ func _check_semantics() -> void:
 			remaining.erase(best)
 		if remaining.is_empty():
 			var grip := int((reg.rules().get("clutch", {}) as Dictionary).get("default_grip_ticks", 400))
-			var pace_c := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
-			var ticks_c := total * maxi(1, pace_c)
+			var ticks_c := total * _walk_price_per_cell()
 			if ticks_c > grip:
 				_add("error", "room_not_completable_by_a_diver", "room/%s" % rid_c, "the round over %d bays is %d cells, %d ticks at the slowest pace, and a catch lasts %d: catches expire before the round is done, so no diver can hold this room" % [bays.size(), total, ticks_c, grip])
 
@@ -477,8 +476,7 @@ func _check_semantics() -> void:
 			left_b.erase(best_b)
 		if not reachable:
 			continue
-		var pace_b := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
-		var work_ticks := cells_walked * maxi(1, pace_b)
+		var work_ticks := cells_walked * _walk_price_per_cell()
 		var pairing_b: Dictionary = reg.rules().get("pairing", {})
 		var clock_seconds := int(pairing_b.get("idle_timeout_seconds", 120))
 		var clock_ticks := ClockRules.ticks_for_seconds(clock_seconds, int(reg.rules().get("tick_hz", 10)))
@@ -1216,6 +1214,13 @@ func _check_payouts() -> void:
 ## cannot be won at any pace. The question is order of reachability, not distance. Stand where you
 ## can with every gate shut, open the gates whose mouths that lets you reach, repeat. A chain passes;
 ## a cycle strands a shaft.
+## What a walk costs, in the units the body actually moves in. The sim charges one tick per cell
+## (`WorldSim._walk_ticks`), and rules that price a walk any other way are measuring a game nobody plays.
+## `pace.slowest_ticks_per_action` is a decision allowance: it is what we add for a player thinking, not
+## what a step costs, and the two were being multiplied together until this existed.
+static func _walk_price_per_cell() -> int:
+	return 1
+
 func _cell_key(cell: Array) -> String:
 	if typeof(cell) != TYPE_ARRAY or cell.size() != 2:
 		return "?"

@@ -150,6 +150,24 @@ static func _landing_state(state) -> String:
 ## state and nothing else, and nothing in it is a function of what the other player decided: a surface
 ## player who watches three cages go up empty and works out that their partner is holding the brake is
 ## playing the game, not reading a leak. Noticing is not being told.
+## How much the cage is moving, from 0 to 1. This is the run-up: ten ticks of "swaying" is a warning, and
+## an amplitude from the moment the cage starts to move is a wait. It is the same number on both sides
+## because it is the same machinery: the diver feels the rope, the surface hears the plant running
+## somewhere below. It carries no arrival time, no dwell and no deadline, so nothing can be read off it.
+static func _sway(actor: Dictionary, tick: int) -> float:
+	var lift := str(actor.get("lift", "waiting"))
+	match lift:
+		"waiting":
+			var eta := int(actor.get("lift_next_arrival", 0)) - tick
+			if eta < 0 or eta > 24:
+				return 0.0
+			return clampf(1.0 - float(eta) / 24.0, 0.0, 1.0)
+		"missed":
+			var since := tick - int(actor.get("lift_missed_tick", -99))
+			return clampf(1.0 - float(since) / 8.0, 0.0, 1.0)
+		_:
+			return 0.0
+
 static func _cage_seen(actor: Dictionary, tick: int) -> String:
 	var lift := str(actor.get("lift", "waiting"))
 	match lift:
@@ -192,6 +210,7 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
 		"cage": _cage_seen(state.data["actors"]["under"], int(state.data["tick"])),
+		"sway": _sway(state.data["actors"]["under"], int(state.data["tick"])),
 		"events": state.events_for("surface") if not live_only else [],
 		"shop": Economy.shop(state, reg, "surface"),
 		"reading": Economy.reading(state, "surface"),
@@ -241,6 +260,7 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 		"you": {"station": str(under_actor.get("station", "")), "cage": _felt_cage(under_actor, int(state.data["tick"])),
 			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
+		"sway": _sway(under_actor, int(state.data["tick"])),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
 		"stations": [],
