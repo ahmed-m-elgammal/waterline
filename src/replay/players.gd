@@ -538,12 +538,23 @@ class Under extends RefCounted:
 		# finishes its rounds and then waits for the room to go quiet before it leaves for the lift.
 		# The quiet is what tells it the last plumb has been felt; a fixed number of rounds cannot,
 		# because the bays catch when the other side drops, not when this side arrives.
-		var need_rounds := bays if bool(p.get("rounds_all", false)) else mini(2, bays)
+		# Every bay the room has a wheel on is a bay this side is responsible for. A diver who leaves
+		# one unworked leaves a channel unheld, and the lantern is refused for a reason they cannot
+		# see. This is a body fact about their own work, not a channel fact about the room.
+		var need_rounds := bays if bool(p.get("rounds_all", true)) else mini(2, bays)
 		if bool(p.get("skips_rounds", false)):
 			need_rounds = 0
 		if stations_worked.size() < need_rounds:
 			return false
-		if tick - last_catch_tick < int(p.get("quiet_ticks", 60)):
+		# The room tells this side when it can be mended: a repair that has come available is the
+		# room saying it has what it needs. That is a repair fact, not a channel fact, so it belongs on
+		# this side of the firewall, and it is a better signal than silence: a slow pair goes quiet
+		# for reasons that have nothing to do with the room being ready.
+		var ready := done
+		for r2 in v.get("repairs", []):
+			if bool((r2 as Dictionary).get("available", false)):
+				ready = true
+		if not ready:
 			return false
 		# What this player believes it owes the other one. knows_order is a returning player who has
 		# learned which of the two acts comes first; a first-time player guesses, and the guess is the
