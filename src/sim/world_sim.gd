@@ -187,7 +187,15 @@ func _tick() -> void:
 		_advance_lift()
 		_resolve_read()
 		if bool(state.brake().get("held", false)) and state.tick() >= int(state.brake()["release_tick"]):
-			_release_brake()
+			# THE BRAKE CANNOT DROP WHILE THE SPAN IS WEIGHTED. A hold that expires under somebody's feet
+			# is a bridge that falls out from under a player who did nothing wrong: the surface entered
+			# at 318 and was pushed back at 353, five cells into a forty-two cell span, because the clock
+			# ran out mid-crossing. So the expiry waits for the bridge to be clear, and the hold outlasts
+			# the crossing by construction rather than by tuning the numbers.
+			if _span_weighted():
+				state.set_brake({"release_tick": state.tick() + 1})
+			else:
+				_release_brake()
 	_update_reveal_landing()
 
 func _advance_shafts() -> void:
@@ -329,6 +337,9 @@ func _apply_legacy_brake() -> void:
 		state.add_gate_open(str(b["gate"]), -0.08)
 	state.set_brake({"ticks_left": left, "held_ticks": held})
 	if left <= 0:
+		if _span_weighted():
+			state.set_brake({"ticks_left": 1})
+			return
 		if held >= _lift_window():
 			state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick()})
 			state.push_event("lift.missed", "the lift went up without them", ["under"])
@@ -441,6 +452,8 @@ func _dispatch(verb: String, actor: String, intent: Dictionary) -> Dictionary:
 			return _do_brake(actor, str(intent.get("gate", "")), int(intent.get("ticks", 1)))
 		"release_brake":
 			if bool(state.brake().get("held", false)):
+				if _span_weighted():
+					return _reject("release_brake", actor, "your hands are on the brake: someone is on the bridge")
 				_release_brake()
 			return _ok(verb, actor, "hands free")
 		"read_room":
@@ -977,6 +990,14 @@ func _brake_station() -> String:
 
 func _has_span_brake() -> bool:
 	return not crossing.is_empty() or not _brake_station().is_empty()
+
+## Is there a body on the bridge right now? The brake's one prohibition reads this, and so does the
+## question of whether a hold may end. It is a fact about the bridge, not about a person: the under player
+## is told the bridge is carrying somebody, never who or what they are doing.
+func _span_weighted() -> bool:
+	if crossing.is_empty():
+		return false
+	return state.is_crossing_cell(state.actor("surface")["cell"])
 
 func _release_brake() -> void:
 	state.note_brake_release(state.tick())

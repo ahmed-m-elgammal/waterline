@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 374
+const EXPECTED_CHECKS := 379
 
 var passed := 0
 var failed := 0
@@ -90,7 +90,7 @@ func _initialize() -> void:
 	_t_the_gate_approach_fits_the_grip()
 	_t_the_cage_waits_for_the_other_side_where_it_matters()
 	_t_no_way_out_while_the_other_side_is_out()
-	_t_a_new_hold_does_not_read_the_last_crossing()
+	_t_the_bridge_holds_under_somebody_and_cleared_waits_for_the_landing()
 	_t_the_weight_says_when_it_is_spent()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
@@ -1226,32 +1226,49 @@ func _t_no_way_out_while_the_other_side_is_out() -> void:
 		else:
 			check(bool(climb.get("ok", false)), "%s: where the surface can reach the landing unaided, the stairs stay open" % room_id, str(climb.get("reason", "")))
 
-## A CROSSING BELONGS TO THE HOLD THAT PRODUCED IT. span_cleared_tick is a fact about the past, and a
-## screen that reads it without asking which hold it belongs to says "let go, this is done" about a brake
-## that has not carried anybody yet. The greybox said exactly that at tick 152: cleared, on the first hold
-## of a crossing nobody had made.
-func _t_a_new_hold_does_not_read_the_last_crossing() -> void:
-	print("[a new hold does not read the last crossing]")
+## THE TWO FAULTS L6 FOUND, and both are in the sim rather than the player.
+##
+## Cleared used to fire on the first moment a body stopped standing on a crossing cell, so a hold that ran
+## out under the surface counted as a crossing: the field said the crossing was done with the surface back
+## where it started, and the diver went and stood at a door that would not open. Cleared now means the
+## surface reached the landing.
+##
+## And a hold could expire under somebody, which is a bridge falling out from under a player who did
+## nothing wrong: the surface entered the span and was pushed back five cells in because the clock ran out.
+## The brake cannot be released while the span is weighted, so the hold outlasts the crossing by
+## construction instead of by tuning, and the surface never walks on air.
+func _t_the_bridge_holds_under_somebody_and_cleared_waits_for_the_landing() -> void:
+	print("[the bridge holds under somebody, and cleared waits for the landing]")
 	var reg := _reg()
-	var sim := _new_sim(reg)
-	var room: Dictionary = reg.get_def("room.shaft_nine")
+	var room: Dictionary = reg.get_def("room.long_weir")
 	var cells: Array = (room["crossing"] as Dictionary)["surface_cells"]
+	var entry: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [0, 0])
+	var landing: Array = (room.get("doors", {}) as Dictionary).get("landing", [0, 0])
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session("room.long_weir", "pair.hold", "sess.hold")
 	check(_stand_at_brake(sim), "the diver is at the brake")
-	sim.submit({"verb": "hold_brake", "actor": "under", "ticks": CrossingWindow.window_ticks(room, reg.rules()) + 20})
-	var last: Array = cells[cells.size() - 1]
-	check(_walk_to(sim, "surface", "%d,%d" % [int(last[0]), int(last[1])]), "the surface crosses")
-	var guard := 0
-	while bool(sim.state.brake().get("held", false)) and guard < 400:
-		sim.step(1)
-		guard += 1
-	check(int(sim.state.span_cleared_tick()) >= 0, "the crossing is stamped")
-	check(str(Views.under(sim.state, reg).get("span", "")) == "cleared", "with the bridge down the span still reads cleared", str(Views.under(sim.state, reg).get("span", "")))
-	sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 40})
-	check(bool(sim.state.brake().get("held", false)), "the brake is held again")
-	var fresh := str(Views.under(sim.state, reg).get("span", ""))
-	check(fresh == "open", "a new hold reads open, not the last crossing's cleared", fresh)
+	check(bool(sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 6}).get("ok", false)), "the diver holds for six ticks")
+	var nearest: Array = cells[0]
+	var best := 999
+	for c in cells:
+		var cell: Array = c
+		var d := absi(int(cell[0]) - int(entry[0])) + absi(int(cell[1]) - int(entry[1]))
+		if d < best:
+			best = d
+			nearest = cell
+	check(_walk_to(sim, "surface", "%d,%d" % [int(nearest[0]), int(nearest[1])]), "the surface steps onto the bridge")
+	sim.step(14)
+	check(bool(sim.state.brake().get("held", false)), "the hold does not end while a body is on the bridge", str(sim.state.brake()))
+	check(str(Views.under(sim.state, reg).get("span", "")) == "weighted", "and the bridge still reads weighted", str(Views.under(sim.state, reg).get("span", "")))
+	check(str(Views.under(sim.state, reg).get("span", "")) != "cleared", "cleared is never true while the surface is on the bridge")
+	var let_go: Dictionary = sim.submit({"verb": "release_brake", "actor": "under"})
+	check(not bool(let_go.get("ok", false)), "the hand cannot come off under somebody", str(let_go.get("reason", "")))
+	check(str(let_go.get("reason", "")).contains("someone is on the bridge"), "and the room says why", str(let_go.get("reason", "")))
+	check(bool(sim.state.brake().get("held", false)), "the refusal leaves the brake exactly as it was")
+	check(_walk_to(sim, "surface", "%d,%d" % [int(landing[0]), int(landing[1])]), "the surface reaches the landing")
+	check(str(Views.under(sim.state, reg).get("span", "")) == "cleared", "and only then does the bridge read cleared", str(Views.under(sim.state, reg).get("span", "")))
 
-## The weight's own condition. A dropped weight whose catch has let go is spent, and the shaft is the
+## The weight's own condition.## The weight's own condition. A dropped weight whose catch has let go is spent, and the shaft is the
 ## thing that knows it. Without this the surface cannot tell "I have not dropped it yet" from "I dropped it
 ## and it expired", which is how a pair stand in the bindery with a channel shut and no idea why.
 func _t_the_weight_says_when_it_is_spent() -> void:

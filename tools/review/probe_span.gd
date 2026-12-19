@@ -55,12 +55,17 @@ func _check(reg, rid: String, room: Dictionary) -> void:
 		_note(sim, reg, seen, "weighted")
 	else:
 		bad.append("%s: the surface could not stand on a span cell while the brake was held" % rid)
-	# 4. cleared: step off the span
-	var back: Dictionary = _walk(sim, "surface", "%d,%d" % [int(entry[0]), int(entry[1])])
-	if on_span and int(sim.state.span_cleared_tick()) >= 0:
+	# 4. cleared: the crossing is done when the surface is standing on the landing. Not when it steps off
+	# the span, and never on a step back: a body pushed off the span by an expiring hold is exactly where
+	# it started, and a field that called that a crossing sent the diver to a door that would not open.
+	var landing: Array = (room.get("doors", {}) as Dictionary).get("landing", [])
+	var arrived: Dictionary = {}
+	if landing.size() == 2:
+		arrived = _walk(sim, "surface", "%d,%d" % [int(landing[0]), int(landing[1])])
+	if on_span and bool(arrived.get("ok", false)) and _same(sim.state.actor("surface")["cell"], landing):
 		_note(sim, reg, seen, "cleared")
 	elif on_span:
-		bad.append("%s: the surface left the span and span_cleared_tick stayed -1, so the room never latched the departure" % rid)
+		bad.append("%s: the surface could not reach the landing after standing on the span, so cleared was never staged" % rid)
 	print("%-22s surface %s | under %s" % [rid, str(seen["surface"]), str(seen["under"])])
 	for side in ["surface", "under"]:
 		var values := {}

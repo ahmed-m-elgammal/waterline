@@ -11,7 +11,7 @@ const SL := preload("res://src/core/defs/schema_loader.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 
 const ROOMS := ["room.standing_pool", "room.split_lock", "room.long_weir", "room.clapper"]
-const CHECKS := 78
+const CHECKS := 79
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -322,8 +322,14 @@ func _t_long_weir(h, reg) -> void:
 	var walk2 = w.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(landing2[0]), int(landing2[1])]})
 	h.check(bool(walk2["ok"]), "the surface sets off across the bridge")
 	w.tick(16)
-	h.check(w.sim.state.actor("surface")["cell"] != landing2, "and is put back when the hands come off the brake", str(w.sim.state.actor("surface")["cell"]))
-	h.check(_blocked(w, room["crossing"]["surface_cells"][0]), "the span shuts behind them")
+	# THE BRAKE CANNOT COME OFF WHILE THE SPAN IS WEIGHTED. This used to put the surface back at the near
+	# side with the span shut behind them, which is a bridge falling out from under a player who did
+	# nothing wrong: the hold ran out, the walk was interrupted, and the crossing restarted from where it
+	# began. The hold now outlasts the crossing, so at tick 16 the surface is still on the bridge and the
+	# brake is still down.
+	h.check(w.sim.state.actor("surface")["cell"] != landing2, "and is not at the landing while the hold runs out", str(w.sim.state.actor("surface")["cell"]))
+	h.check(bool(w.sim.state.brake().get("held", false)), "the brake is still down, because somebody is on the bridge")
+	h.check(not _blocked(w, room["crossing"]["surface_cells"][0]), "and the span does not shut behind them")
 	var no_lamp := w.submit("surface", {"verb": "place_lantern", "node": "landing.weir"})
 	h.check(not bool(no_lamp["ok"]), "and no lamp goes up on a crossing nobody held", str(no_lamp.get("reason", "")))
 
