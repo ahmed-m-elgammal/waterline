@@ -3,33 +3,127 @@
   "version": 1,
   "doc": "Player verbs. layers says who is allowed to send the verb; the sim enforces it, so no single layer can complete a room. params are validated on submit.",
   "intents": {
-    "walk": {"layers": ["surface", "under"], "params": {
-      "to": {"kind": "string", "required": true, "doc": "cell as 'x,y' on surface, station id underneath"}
-    }},
-    "drop_plumb": {"layers": ["surface"], "params": {
-      "shaft": {"kind": "id_ref", "required": true, "of": "shaft"}
-    }},
-    "grip_clutch": {"layers": ["under"], "params": {
-      "clutch": {"kind": "id_ref", "required": true, "of": "clutch"}
-    }},
-    "turn_wheel": {"layers": ["under"], "params": {
-      "turns": {"kind": "int", "required": true, "min": 1, "max": 10}
-    }},
-    "hold_brake": {"layers": ["under"], "params": {
-      "gate": {"kind": "id_ref", "required": true, "of": "gate"},
-      "ticks": {"kind": "int", "required": true, "min": 1, "max": 240}
-    }},
-    "commit_repair": {"layers": ["surface", "under"], "params": {
-      "repair": {"kind": "id_ref", "required": true, "of": "repair"}
-    }},
-    "place_lantern": {"layers": ["surface", "under"], "params": {
-      "node": {"kind": "string", "required": true}
-    }},
-    "use_tool": {"layers": ["surface", "under"], "params": {
-      "tool": {"kind": "id_ref", "required": true, "of": "tool"}
-    }},
-    "buy": {"layers": ["surface", "under"], "params": {
-      "def": {"kind": "string", "required": true}
-    }}
+    "walk": {
+      "layers": [
+        "surface",
+        "under"
+      ],
+      "params": {
+        "to": {
+          "kind": "string",
+          "required": true,
+          "doc": "cell as 'x,y' on surface, station id underneath"
+        }
+      }
+    },
+    "drop_plumb": {
+      "layers": [
+        "surface"
+      ],
+      "params": {
+        "shaft": {
+          "kind": "id_ref",
+          "required": true,
+          "of": "shaft"
+        }
+      }
+    },
+    "grip_clutch": {
+      "layers": [
+        "under"
+      ],
+      "params": {
+        "clutch": {
+          "kind": "id_ref",
+          "required": true,
+          "of": "clutch"
+        }
+      }
+    },
+    "turn_wheel": {
+      "layers": [
+        "under"
+      ],
+      "params": {
+        "turns": {
+          "kind": "int",
+          "required": true,
+          "min": 1,
+          "max": 10
+        }
+      }
+    },
+    "hold_brake": {
+      "layers": [
+        "under"
+      ],
+      "params": {
+        "gate": {
+          "kind": "id_ref",
+          "required": true,
+          "of": "gate"
+        },
+        "ticks": {
+          "kind": "int",
+          "required": true,
+          "min": 1,
+          "max": 240
+        }
+      }
+    },
+    "commit_repair": {
+      "layers": [
+        "surface",
+        "under"
+      ],
+      "params": {
+        "repair": {
+          "kind": "id_ref",
+          "required": true,
+          "of": "repair"
+        }
+      }
+    },
+    "place_lantern": {
+      "layers": [
+        "surface",
+        "under"
+      ],
+      "params": {
+        "node": {
+          "kind": "string",
+          "required": true
+        }
+      }
+    },
+    "use_tool": {
+      "layers": [
+        "surface",
+        "under"
+      ],
+      "params": {
+        "tool": {
+          "kind": "id_ref",
+          "required": true,
+          "of": "tool"
+        },
+        "pin": {
+          "kind": "bool",
+          "doc": "True when the player explicitly pinned. Lets L2 tell a deliberate pin from an implicit second press, so spending a tab is always meant."
+        }
+      }
+    },
+    "buy": {
+      "layers": [
+        "surface",
+        "under"
+      ],
+      "params": {
+        "def": {
+          "kind": "string",
+          "required": true
+        }
+      }
+    }
   }
 }

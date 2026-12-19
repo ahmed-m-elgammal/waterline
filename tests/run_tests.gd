@@ -35,6 +35,8 @@ func _initialize() -> void:
 	_t_determinism()
 	_t_new_channel_is_data_only()
 	_t_no_tool_can_finish_a_room()
+	_t_brake_is_free()
+	_t_use_tool_pin_param()
 	print("")
 	print("---- %d passed, %d failed ----" % [passed, failed])
 	for f in failures:
@@ -337,6 +339,45 @@ func _t_no_tool_can_finish_a_room() -> void:
 		(d["defs"][0] as Dictionary)["scope"] = "town")
 	var issues2 := _validate(root2)
 	check(_codes(issues2).has("role_private_scope"), "a role-private currency outside pair scope fails the build", str(_codes(issues2)))
+
+func _t_brake_is_free() -> void:
+	print("[the bridge brake is free]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.state.data["wallets"]["pair"]["salvage"] = 7
+	sim.state.data["wallets"]["town"]["chit"] = 7
+	sim.state.data["wallets"]["profile"]["signal"] = 7
+	sim.state.inventory_add("tool.brass_lamp", 1)
+	var before := {
+		"pair": sim.state.balance("pair", "salvage"),
+		"town": sim.state.balance("town", "chit"),
+		"profile": sim.state.balance("profile", "signal"),
+		"lamp": sim.state.inventory_count("tool.brass_lamp"),
+		"charges": JSON.stringify(sim.state.data["tool_charges"], "", true)
+	}
+	var held := sim.submit({"verb": "hold_brake", "actor": "under", "gate": "gate.shaft_nine.east", "ticks": 30})
+	check(bool(held["ok"]), "the under player can hold the brake")
+	sim.step(32)
+	check(bool(sim.state.data["actors"]["under"].get("lift_missed", false)), "holding it costs the lift")
+	check(sim.state.balance("pair", "salvage") == int(before["pair"]), "no salvage moved")
+	check(sim.state.balance("town", "chit") == int(before["town"]), "no chit moved")
+	check(sim.state.balance("profile", "signal") == int(before["profile"]), "no signal moved")
+	check(sim.state.inventory_count("tool.brass_lamp") == int(before["lamp"]), "nothing left the inventory")
+	check(JSON.stringify(sim.state.data["tool_charges"], "", true) == str(before["charges"]), "no tool charge was spent")
+
+func _t_use_tool_pin_param() -> void:
+	print("[use_tool takes an optional pin]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.state.inventory_add("tool.brass_lamp", 1)
+	var plain := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.brass_lamp"})
+	check(bool(plain["ok"]), "use_tool without pin is still valid", str(plain.get("reason", "")))
+	sim.state.inventory_add("tool.brass_lamp", 1)
+	var pinned := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.brass_lamp", "pin": true})
+	check(bool(pinned["ok"]), "use_tool with pin:true is valid", str(pinned.get("reason", "")))
+	sim.state.inventory_add("tool.brass_lamp", 1)
+	var bad := sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.brass_lamp", "pin": "yes"})
+	check(not bool(bad["ok"]), "pin must be a bool")
 
 # --- helpers -----------------------------------------------------------------
 func _copy_data(case_name: String) -> String:

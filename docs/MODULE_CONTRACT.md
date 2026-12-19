@@ -49,6 +49,13 @@ Nothing else exists. A lane that needs a new directory says so first.
    clutch that has already caught. Two tests assert that either layer alone leaves the room flooded.
    Do not add a verb, tool, or effect that lets one layer open a gate by itself.
 
+## Ruling on record: the bridge brake is free
+
+Holding the bridge brake costs zero tabs and zero charges. Its cost is the empty lift leaving and
+about fifty seconds of stairs, nothing else. No currency, charge, badge, reward or meta node may ever
+attach to holding it; a test (`_t_brake_is_free`) asserts that holding the brake changes no wallet,
+no inventory and no tool charge. If a lane proposes attaching anything to the brake, the answer is no.
+
 ## Public interfaces
 
 ### Registry and validation (architect)

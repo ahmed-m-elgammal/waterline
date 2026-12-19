@@ -45,7 +45,9 @@ static func purchase(state, def_id: String, reg) -> Dictionary:
 	var results := EffectRunner.apply_all(state, d.get("grants", []), {})
 	return {"ok": true, "reason": "bought %s (%d grants)" % [def_id, results.size()]}
 
-static func use_tool(state, tool_id: String, reg, ctx: Dictionary, actor: String) -> Dictionary:
+## opts carries the intent's optional flags: {"pin": bool} today. L2 owns what they mean; the sim
+## only guarantees they arrive exactly as the player sent them.
+static func use_tool(state, tool_id: String, reg, ctx: Dictionary, actor: String, opts: Dictionary = {}) -> Dictionary:
 	var d: Dictionary = reg.get_def(tool_id)
 	if d.is_empty() or str(d.get("type", "")) != "tool":
 		return {"ok": false, "reason": "no tool '%s'" % tool_id}

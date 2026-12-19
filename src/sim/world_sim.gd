@@ -249,7 +249,7 @@ func submit(intent: Dictionary) -> Dictionary:
 		"place_lantern":
 			return _do_lantern(actor, str(intent.get("node", "")))
 		"use_tool":
-			return Economy.use_tool(state, str(intent.get("tool", "")), reg, ctx, actor)
+			return Economy.use_tool(state, str(intent.get("tool", "")), reg, ctx, actor, {"pin": bool(intent.get("pin", false))})
 		"buy":
 			return Economy.purchase(state, str(intent.get("def", "")), reg)
 	return _reject(verb, actor, "verb '%s' is declared but not implemented" % verb)
@@ -276,6 +276,10 @@ func _check_param(value, spec: Dictionary) -> String:
 		"string":
 			if typeof(value) != TYPE_STRING:
 				return "expected a string"
+			return ""
+		"bool":
+			if typeof(value) != TYPE_BOOL:
+				return "expected a bool"
 			return ""
 	return ""
 
