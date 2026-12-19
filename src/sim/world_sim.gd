@@ -94,6 +94,8 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 		if ctx.get("town") != null and ctx["town"].has_repair(str(r["id"])):
 			rec["committed"] = true
 			rec["inherited"] = true
+	if ctx.get("town") != null:
+		ctx["town"].bump_pairs()
 	state.push_event("session.started", "pair %s enters %s" % [pair_id, room])
 
 # --- tick --------------------------------------------------------------------
