@@ -528,9 +528,12 @@ func _check_semantics() -> void:
 			_room_warning("landing_needs_the_brake", rid_l, "the surface's route to the landing %s depends on the brake being held. That is a screen, not a verdict: it can be one order rather than a deadlock. long_weir is the same shape and finishes. Play it before changing it." % str(landing_l))
 		# A landing with no name is a landing nobody can hang a lamp on: place_lantern takes the room's
 		# landing_node, and a room that authors none falls back to the literal 'landing', which a client
-		# cannot know. doors.landing names the cell; this names the place.
+		# cannot know. doors.landing names the cell; this names the place. An error, since all thirteen
+		# rooms now name their landing.
+		# What it does not prove: that anything at that node can be stood on or reached. It says the
+		# room gave its landing a name, not that a player can get there.
 		if str((room.get("doors", {}) as Dictionary).get("landing_node", "")).is_empty():
-			_room_warning("landing_has_no_node", rid_l, "the room has a landing cell but no doors.landing_node, so the lantern hangs by a name the room never gave it")
+			_add("error", "landing_has_no_node", "room/%s" % rid_l, "the room has a landing cell but no doors.landing_node, so the lantern hangs by a name the room never gave it")
 
 	# doors.under_entry and under_start_station are two ways of saying where the diver begins. They agree
 	# in every shipped room only because a lane made them agree by hand; nothing makes the next room
@@ -547,7 +550,10 @@ func _check_semantics() -> void:
 		if not cells_s.has(start_s):
 			_add("error", "under_start_station_unknown", "room/%s" % rid_s, "under_start_station '%s' is not a station of this room" % start_s)
 		elif not entry_s.is_empty() and _cell_key(entry_s) != _cell_key(cells_s[start_s]):
-			_room_warning("under_start_disagrees_with_the_door", rid_s, "doors.under_entry %s and under_start_station '%s' at %s are two answers to one question: the body would begin at the door and be recorded at the station" % [str(entry_s), start_s, str(cells_s[start_s])])
+			# An error, since every shipped room now agrees by authoring rather than by luck.
+			# What it does not prove: that the cell they agree on is walkable or that the body can leave
+			# it. That is the stair chain's job, and reachability's.
+			_add("error", "under_start_disagrees_with_the_door", "room/%s" % rid_s, "doors.under_entry %s and under_start_station '%s' at %s are two answers to one question: the body would begin at the door and be recorded at the station" % [str(entry_s), start_s, str(cells_s[start_s])])
 
 	# The stair chain is authored as stations and only their existence was checked. A broken leg refuses
 	# the diver at the top of the climb, after the sacrifice, which is the worst moment to find out.

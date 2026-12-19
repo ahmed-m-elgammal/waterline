@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 273
+const EXPECTED_CHECKS := 275
 
 var passed := 0
 var failed := 0
@@ -260,6 +260,24 @@ func _t_broken_data_is_caught() -> void:
 		(d["defs"][1] as Dictionary)["surface_cell"] = [40, 40])
 	var v6 := _validate(root)
 	check(_codes(v6).has("cell_outside_grid"), "a cell outside the grid fails the build", str(_codes(v6)))
+
+	# a landing cell with no landing node: the lantern would hang by a name the room never gave it
+	root = _copy_data("case_no_landing_node")
+	_mutate(root, "rooms/room_split_lock.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("id", "")) == "room.split_lock":
+				(x["doors"] as Dictionary).erase("landing_node"))
+	var v7 := _validate(root)
+	check(_codes(v7).has("landing_has_no_node"), "a landing with no node name fails the build", str(_codes(v7)))
+
+	# the diver's door and the diver's first station are two answers to one question
+	root = _copy_data("case_door_disagrees")
+	_mutate(root, "rooms/room_split_lock.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("id", "")) == "room.split_lock":
+				(x["doors"] as Dictionary)["under_entry"] = [1, 8])
+	var v8 := _validate(root)
+	check(_codes(v8).has("under_start_disagrees_with_the_door"), "a door that disagrees with the first station fails the build", str(_codes(v8)))
 
 func _t_projection_firewall() -> void:
 	print("[projection firewall]")
