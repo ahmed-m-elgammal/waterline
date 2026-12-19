@@ -1,4 +1,5 @@
 extends RefCounted
+const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 ## The information firewall. Two functions, one state.
 ## The surface projection may not contain clutches, torque, brakes, or the under player.
 ## The under projection may not contain cells, shafts, channels, gates, or doors.
@@ -86,13 +87,13 @@ static func _landing_met(state) -> bool:
 ## The lift is felt, not named. The under player should learn in two runs that a swaying cage means the
 ## way up is there, and should not be able to read the rule off the screen in one glance. The sim keeps
 ## its own state names; the screen gets what the body would know.
-static func _felt_cage(actor: Dictionary, tick: int) -> String:
+static func _felt_cage(actor: Dictionary, tick: int, run_up: int = 10) -> String:
 	var lift := str(actor.get("lift", "waiting"))
 	if lift == "waiting":
 		# A cage on its way is felt before it is seen: the rope takes weight and the cage sways. That is
 		# the only warning there is, and it says nothing about the surface's half of the room.
 		var eta := int(actor.get("lift_next_arrival", 0)) - tick
-		return "swaying" if eta >= 0 and eta <= 10 else "still"
+		return "swaying" if eta >= 0 and eta <= run_up else "still"
 	if lift == "missed":
 		# Two silences, not one: the cage goes still first and is empty a moment later, so the under
 		# player learns "it went without me" as distinct from "it never came", and learns nothing about
@@ -217,14 +218,20 @@ static func _span_weight(state, room_def: Dictionary) -> String:
 		var cell: Array = c
 		if cell.size() == 2 and int(cell[0]) == int(here[0]) and int(cell[1]) == int(here[1]):
 			return "loaded"
+	# THE SPAN GOING LIGHT. Once the crossing is behind them the weight is off the bridge, and that is the
+	# moment the hold has done its job. The diver holds until the span goes light rather than guessing how
+	# long their partner's walk will take, which is the one thing they cannot know: a person clicking takes
+	# a tick a cell and a person taking their time takes forty times that.
+	if state.span_cleared_tick() >= 0:
+		return "clear"
 	return "empty"
 
-static func _cage_seen(actor: Dictionary, tick: int) -> String:
+static func _cage_seen(actor: Dictionary, tick: int, run_up: int = 10) -> String:
 	var lift := str(actor.get("lift", "waiting"))
 	match lift:
 		"waiting":
 			var eta := int(actor.get("lift_next_arrival", 0)) - tick
-			return "coming" if eta >= 0 and eta <= 10 else "still"
+			return "coming" if eta >= 0 and eta <= run_up else "still"
 		"available":
 			return "at the stop"
 		"riding":
@@ -277,7 +284,7 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		"lanterns": _canonical_lanterns(state, room_def) if not live_only else _current_lantern(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
-		"cage": _cage_seen(state.data["actors"]["under"], int(state.data["tick"])),
+		"cage": _cage_seen(state.data["actors"]["under"], int(state.data["tick"]), CrossingWindow.run_up_ticks(room_def, reg.rules())),
 		"sway": _sway(state.data["actors"]["under"], int(state.data["tick"])),
 		"events": state.events_for("surface") if not live_only else [],
 		"shop": Economy.shop(state, reg, "surface"),
@@ -341,7 +348,7 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 		"grid": (layer.get("grid", [0, 0]) as Array).duplicate(),
 		"blocked": (layer.get("blocked", []) as Array).duplicate(true),
 		"pressure": state.water(room),
-		"you": {"station": str(under_actor.get("station", "")), "cage": _felt_cage(under_actor, int(state.data["tick"])),
+		"you": {"station": str(under_actor.get("station", "")), "cage": _felt_cage(under_actor, int(state.data["tick"]), CrossingWindow.run_up_ticks(room_def, reg.rules())),
 			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
 		"sway": _sway(under_actor, int(state.data["tick"])),
