@@ -88,9 +88,9 @@ static func skyline(ci, r: Rect2, base_y: float, seed: int, cols: Array, max_h: 
 	for layer in n:
 		var col: Color = cols[layer]
 		var hmax := max_h * (1.0 - 0.22 * float(layer))
-		var x := r.position.x - 20.0
+		var x := r.position.x
 		var i := 0
-		while x < r.position.x + r.size.x + 20.0:
+		while x < r.position.x + r.size.x:
 			var w := r.size.x * (0.035 + 0.075 * h(seed + layer * 17, i * 4 + 1))
 			if x + w > r.position.x + r.size.x:
 				w = maxf(0.0, r.position.x + r.size.x - x)

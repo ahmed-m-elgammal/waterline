@@ -39,9 +39,9 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 	# --- sky: pale, cold, warming only where the sun is trying to come through
 	Paint.air(ci, Rect2(r.position.x, r.position.y, W, horizon - r.position.y), pal["sky_top"], pal["sky_low"], 30)
 	# cloud, as three slow bands rather than shapes: at this size a cloud with an edge is a drawing
-	Paint.fill_rect(ci, Rect2(r.position.x - W * 0.1, r.position.y + H * 0.015, W * 1.2, H * 0.075), "cloud", 640.0, pal["sky_low"].darkened(0.06), 0.55)
-	Paint.fill_rect(ci, Rect2(r.position.x - W * 0.1, r.position.y + H * 0.085, W * 1.2, H * 0.055), "cloud", 480.0, pal["sky_top"].lightened(0.04), 0.40)
-	Paint.fill_rect(ci, Rect2(r.position.x - W * 0.1, r.position.y + H * 0.135, W * 1.2, H * 0.045), "cloud", 380.0, pal["haze"], 0.30)
+	Paint.fill_rect(ci, Rect2(r.position.x, r.position.y + H * 0.015, W, H * 0.075), "cloud", 640.0, pal["sky_low"].darkened(0.06), 0.55)
+	Paint.fill_rect(ci, Rect2(r.position.x, r.position.y + H * 0.085, W, H * 0.055), "cloud", 480.0, pal["sky_top"].lightened(0.04), 0.40)
+	Paint.fill_rect(ci, Rect2(r.position.x, r.position.y + H * 0.135, W, H * 0.045), "cloud", 380.0, pal["haze"], 0.30)
 	# the sun behind the city, which is the only reason the sky is pale at all
 	Sketch.glow(ci, sun, W * 0.95, Color(1.0, 0.94, 0.80, 0.30), 24)
 	Sketch.glow(ci, sun, W * 0.42, Color(1.0, 0.96, 0.86, 0.34), 20)
@@ -193,11 +193,11 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 				continue
 			var cw := q[2].x - q[3].x
 			var t := (float(y) + 1.0) / float(h)
-			var mh := cw * (1.15 + 0.85 * t)
+			var mh := cw * (1.45 + 1.05 * t)
 			# the shadow it lays on the deck in front of it
 			var drop := (q[3].y - q[0].y) * 1.05
 			Sketch.poly(ci, PackedVector2Array([q[3], q[2], q[2] + Vector2(cw * 0.12, drop), q[3] + Vector2(cw * 0.12, drop)]), Color(0.01, 0.02, 0.025, 0.34))
-			var face: Color = pal["stone_shadow"].darkened(0.52).lerp(pal["stone_wet"], 0.16).lerp(pal["haze"], 0.20 * (1.0 - t))
+			var face: Color = pal["stone_shadow"].darkened(0.62).lerp(pal["stone_wet"], 0.10).lerp(pal["haze"], 0.14 * (1.0 - t))
 			Paint.fill_v(ci, Place.mass(cell, grid, r, mh), "mottle", 200.0, face.lightened(0.20), face.darkened(0.70), 1.0)
 			# a turned corner on the shadowed side, so a wall is a block and not a bar
 			Sketch.poly(ci, PackedVector2Array([
@@ -207,9 +207,15 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 			var rows := 4
 			for i in range(1, rows):
 				var ry := q[3].y - mh * float(i) / float(rows)
-				ci.draw_line(Vector2(q[3].x, ry), Vector2(q[2].x, ry + (q[2].y - q[3].y) * 0.0), Color(0.02, 0.03, 0.03, 0.30), 1.4)
-			# the top edge, catching the sky
-			Paint.fill(ci, Place.mass_top(cell, grid, r, mh, maxf(5.0, cw * 0.20)), "grain", 60.0, pal["stone_edge"].lerp(pal["haze"], 0.16 * (1.0 - t)), 1.0)
+				ci.draw_line(Vector2(q[3].x, ry), Vector2(q[2].x, ry), Color(0.02, 0.03, 0.03, 0.30), 1.4)
+			# the top of the block: the whole cell lifted, so the wall has a surface you could put a
+			# hand on rather than a bright line where its face stops
+			var lid := PackedVector2Array([
+				Vector2(q[0].x, q[0].y - mh), Vector2(q[1].x, q[1].y - mh),
+				Vector2(q[2].x, q[2].y - mh), Vector2(q[3].x, q[3].y - mh)])
+			Paint.fill_v(ci, lid, "mottle", 180.0, pal["stone_mid"].darkened(0.10).lerp(pal["haze"], 0.26 * (1.0 - t)), pal["stone_mid"].darkened(0.42).lerp(pal["haze"], 0.22 * (1.0 - t)), 1.0)
+			ci.draw_line(lid[0], lid[1], Color(pal["stone_edge"].r, pal["stone_edge"].g, pal["stone_edge"].b, 0.34), maxf(1.6, cw * 0.02))
+			ci.draw_line(lid[1], lid[2], Color(0.0, 0.0, 0.0, 0.45), maxf(1.6, cw * 0.02))
 			# damp running down the face
 			_drips(ci, Rect2(q[3].x, q[3].y - mh, cw, mh), Color(0.0, 0.0, 0.0, 0.16), 40 + x * 7 + y, 3)
 
@@ -260,38 +266,23 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 		var lb := Place.base(landing, grid, r)
 		var lq := Place.quad(landing, grid, r)
 		var lw := (lq[2].x - lq[3].x) if lq.size() == 4 else 60.0
-		var gh := Vector2(lb.x - lw * 0.55, lb.y - lw * 0.02)
-		# its light on the wet stone in front of it, which is what makes the landing the warm end of the pier
-		Sketch.pool(ci, Vector2(gh.x, lb.y), lw * 1.9, lw * 0.55, Color(pal["lamp_halo"].r, pal["lamp_halo"].g, pal["lamp_halo"].b, 0.30 * (0.6 + warmth)), 16)
-		_bounded_glow(ci, gh + Vector2(0.0, -lw * 0.55), lw * 2.4, Color(pal["lamp_halo"].r, pal["lamp_halo"].g, pal["lamp_halo"].b, warmth * 0.62), r, 20)
-		var gw := lw * 2.10
-		var ghh := lw * 1.55
-		# the glass box: warm inside, and the sky in its panes
-		var glass := PackedVector2Array([
-			Vector2(gh.x - gw * 0.5, gh.y - ghh), Vector2(gh.x + gw * 0.5, gh.y - ghh),
-			Vector2(gh.x + gw * 0.5, gh.y), Vector2(gh.x - gw * 0.5, gh.y)])
-		Paint.fill_v(ci, glass, "cloud", 150.0, Color(pal["lamp"].r, pal["lamp"].g, pal["lamp"].b, 0.30 + 0.40 * warmth), Color(pal["lamp_core"].r, pal["lamp_core"].g, pal["lamp_core"].b, 0.16 + 0.30 * warmth), 1.0)
-		# plants inside, as masses against the light, with one stalk that gets away
-		for p in 6:
-			var px := gh.x - gw * 0.40 + gw * 0.16 * float(p)
-			var ph := ghh * (0.30 + 0.46 * _h(11, p))
+		var gw := lw * 1.55
+		var gh := Vector2(lb.x - lw * 0.34, lb.y - gw * 0.62)
+		# the landing is the destination, so it is the calmest and the brightest place above the water:
+		# the stone around it goes quiet, and then it is lit
+		Sketch.pool(ci, Vector2(lb.x, lb.y), lw * 2.4, lw * 0.72, Color(pal["lamp_halo"].r, pal["lamp_halo"].g, pal["lamp_halo"].b, 0.14 + 0.20 * warmth), 18)
+		Sketch.pool(ci, Vector2(lb.x, lb.y), lw * 1.1, lw * 0.34, Color(pal["lamp_halo"].r, pal["lamp_halo"].g, pal["lamp_halo"].b, 0.16 + 0.22 * warmth), 14)
+		# the plants are behind the glass, so they are drawn before it and read as shapes in the light
+		for p in 7:
+			var px := gh.x - gw * 0.36 + gw * 0.12 * float(p)
+			var ph := gw * (0.42 + 0.52 * _h(11, p))
 			Sketch.poly(ci, PackedVector2Array([
-				Vector2(px - gw * 0.075, gh.y), Vector2(px + gw * 0.075, gh.y),
-				Vector2(px + gw * 0.030, gh.y - ph), Vector2(px - gw * 0.030, gh.y - ph)]), pal["plant"].darkened(0.20))
-			ci.draw_line(Vector2(px, gh.y), Vector2(px + gw * 0.02, gh.y - ph * 1.10), Color(pal["plant"].r, pal["plant"].g, pal["plant"].b, 0.85), maxf(1.4, lw * 0.014))
-		# the frame: uprights, glazing bars, a ridge, a finial
-		var brass: Color = pal["brass_lit"]
-		for i in range(1, 4):
-			var gx := gh.x - gw * 0.5 + gw * float(i) / 4.0
-			ci.draw_line(Vector2(gx, gh.y), Vector2(gx, gh.y - ghh), Color(brass.r, brass.g, brass.b, 0.45), maxf(1.4, lw * 0.014))
-		ci.draw_line(Vector2(gh.x - gw * 0.5, gh.y - ghh * 0.55), Vector2(gh.x + gw * 0.5, gh.y - ghh * 0.55), Color(brass.r, brass.g, brass.b, 0.45), maxf(1.4, lw * 0.014))
-		ci.draw_line(Vector2(gh.x - gw * 0.5, gh.y), Vector2(gh.x - gw * 0.5, gh.y - ghh), brass, maxf(2.2, lw * 0.030))
-		ci.draw_line(Vector2(gh.x + gw * 0.5, gh.y), Vector2(gh.x + gw * 0.5, gh.y - ghh), brass, maxf(2.2, lw * 0.030))
-		ci.draw_line(Vector2(gh.x - gw * 0.5, gh.y - ghh), Vector2(gh.x, gh.y - ghh - gw * 0.30), brass, maxf(2.2, lw * 0.030))
-		ci.draw_line(Vector2(gh.x + gw * 0.5, gh.y - ghh), Vector2(gh.x, gh.y - ghh - gw * 0.30), brass, maxf(2.2, lw * 0.030))
-		ci.draw_circle(Vector2(gh.x, gh.y - ghh - gw * 0.32), maxf(2.0, lw * 0.022), brass)
-		# its reflection in the wet deck below, warm and short
-		Paint.reflection(ci, gh.x, gh.y + lw * 0.02, gh.y + lw * 0.62, Color(pal["lamp_halo"].r, pal["lamp_halo"].g, pal["lamp_halo"].b, 0.24), gw * 0.55, 12)
+				Vector2(px - gw * 0.055, gh.y + gw * 0.62), Vector2(px + gw * 0.055, gh.y + gw * 0.62),
+				Vector2(px + gw * 0.022, gh.y + gw * 0.62 - ph), Vector2(px - gw * 0.022, gh.y + gw * 0.62 - ph)]), pal["plant"].darkened(0.35))
+			ci.draw_line(Vector2(px, gh.y + gw * 0.62), Vector2(px + gw * 0.02, gh.y + gw * 0.62 - ph * 1.12), Color(pal["plant"].r, pal["plant"].g, pal["plant"].b, 0.80), maxf(1.4, gw * 0.014))
+		_warm_thing(ci, gh, gw, pal, true)
+		# what it does to the wet deck in front of it: a smear of itself, and a short warm road
+		Paint.reflection(ci, gh.x, lb.y - lw * 0.02, lb.y + lw * 0.95, Color(pal["lamp_halo"].r, pal["lamp_halo"].g, pal["lamp_halo"].b, 0.22 + 0.10 * warmth), gw * 0.52, 12)
 
 	# --- gates: a sluice door in the deck, brass, and it lifts as it opens
 	for g in view.get("gates", []):
@@ -322,9 +313,11 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 			continue
 		var cw := q[2].x - q[3].x
 		Sketch.pool(ci, c + Vector2(cw * 0.10, cw * 0.14), cw * 0.70, cw * 0.34, Color(0.0, 0.0, 0.0, 0.55), 12)
-		ci.draw_circle(c, cw * 0.26, Color(0.005, 0.012, 0.015, 0.97))
-		ci.draw_arc(c, cw * 0.26, 0.0, TAU, 30, pal["brass"].darkened(0.05), maxf(2.5, cw * 0.055), true)
-		ci.draw_arc(c, cw * 0.26, PI, TAU, 16, Color(pal["brass_lit"].r, pal["brass_lit"].g, pal["brass_lit"].b, 0.55), maxf(1.4, cw * 0.02), true)
+		_ellipse(ci, c, cw * 0.30, cw * 0.17, Color(0.005, 0.012, 0.015, 0.97))
+		_ellipse_ring(ci, c, cw * 0.31, cw * 0.18, pal["brass"].darkened(0.15), maxf(2.5, cw * 0.05))
+		_ellipse_ring(ci, c, cw * 0.31, cw * 0.18, Color(pal["brass_lit"].r, pal["brass_lit"].g, pal["brass_lit"].b, 0.45), maxf(1.2, cw * 0.018))
+		# a wet rim of stone standing round the mouth
+		_ellipse_ring(ci, c, cw * 0.40, cw * 0.24, Color(pal["stone_edge"].r, pal["stone_edge"].g, pal["stone_edge"].b, 0.16), maxf(1.6, cw * 0.02))
 		if bool(s.get("loaded", false)):
 			ci.draw_line(Vector2(c.x, c.y - H * 0.12), c, Color(pal["lamp"].r, pal["lamp"].g, pal["lamp"].b, 0.95), maxf(2.0, cw * 0.025))
 			ci.draw_circle(c, cw * 0.06, pal["lamp_core"])
@@ -360,9 +353,36 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 		var cw := (q[2].x - q[3].x) if q.size() == 4 else 60.0
 		Sketch.pool(ci, b, cw * 0.52, cw * 0.15, Color(0.01, 0.02, 0.02, 0.62), 12)
 		Sketch.figure(ci, b, cw * 1.58, pal["ink_above"], 1, float(body.get("phase", 1.0)))
-		# rim light: the sky is behind them, so the edge that faces the water is the lit one
+		# rim light: the sky is behind them, so the edge that faces the water is the lit one, and the
+		# edge that faces the landing is the warm one
 		ci.draw_line(Vector2(b.x - cw * 0.20, b.y - cw * 1.34), Vector2(b.x - cw * 0.10, b.y - cw * 0.18), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.55), 2.5)
+		ci.draw_line(Vector2(b.x + cw * 0.18, b.y - cw * 1.28), Vector2(b.x + cw * 0.10, b.y - cw * 0.20), Color(pal["lamp"].r, pal["lamp"].g, pal["lamp"].b, 0.55), 2.2)
 		ci.draw_line(Vector2(b.x - cw * 0.02, b.y - cw * 1.44), Vector2(b.x - cw * 0.02, b.y - cw * 1.30), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.40), 2.0)
+
+	# --- the front of the pier: bollards and a chain, which is what a quay has instead of an edge
+	var near_y := deck_bottom - (deck_bottom - deck_top) * 0.16
+	var bollards: Array = []
+	for i in 2:
+		var bx := r.position.x + W * (0.10 + 0.62 * float(i))
+		var by := near_y + (deck_bottom - deck_top) * 0.05 * float(i)
+		var bh := W * 0.075
+		var bw := W * 0.030
+		Paint.fill(ci, PackedVector2Array([
+			Vector2(bx - bw * 0.5, by), Vector2(bx + bw * 0.5, by),
+			Vector2(bx + bw * 0.40, by - bh), Vector2(bx - bw * 0.40, by - bh)]), "mottle", 90.0, pal["stone_mid"].darkened(0.30), 1.0)
+		Paint.fill(ci, PackedVector2Array([
+			Vector2(bx - bw * 0.62, by - bh), Vector2(bx + bw * 0.62, by - bh),
+			Vector2(bx + bw * 0.50, by - bh * 1.16), Vector2(bx - bw * 0.50, by - bh * 1.16)]), "grain", 40.0, pal["brass_dark"], 1.0)
+		ci.draw_line(Vector2(bx - bw * 0.40, by - bh), Vector2(bx - bw * 0.62, by - bh), Color(pal["stone_edge"].r, pal["stone_edge"].g, pal["stone_edge"].b, 0.35), 2.0)
+		Sketch.pool(ci, Vector2(bx, by), bw * 1.6, bw * 0.4, Color(0.0, 0.0, 0.0, 0.45), 10)
+		bollards.append(Vector2(bx, by - bh * 1.05))
+	if bollards.size() == 2:
+		var prev: Vector2 = bollards[0]
+		for i in range(1, 9):
+			var t := float(i) / 8.0
+			var p: Vector2 = bollards[0].lerp(bollards[1], t) + Vector2(0.0, sin(t * PI) * W * 0.055)
+			ci.draw_line(prev, p, Color(0.16, 0.17, 0.17, 0.95), maxf(2.0, W * 0.006))
+			prev = p
 
 	# --- the near edge of the world: the pier's face, going down out of frame
 	ci.draw_line(Vector2(r.position.x, deck_bottom), Vector2(r.position.x + W, deck_bottom), Color(pal["stone_edge"].r, pal["stone_edge"].g, pal["stone_edge"].b, 0.26), 2.5)
@@ -455,28 +475,25 @@ static func under(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light: D
 	var brake_station := str(crossing.get("under_brake_station", ""))
 	var exit_station := str(crossing.get("under_lift_exit_station", ""))
 
-	# The one lamp. It hangs from the ceiling over the middle of the room and it is the only warm thing
-	# down here, so the whole picture is built around it.
-	var lamp_pos := Vector2(r.position.x + W * 0.63, ceiling + H * 0.085)
+	# The one lamp. It is the same glass, the same brass and the same core as the landing above, and
+	# that is the point: the pair work toward the lamp and hang the other one for whoever comes next.
+	var lamp_w := W * 0.058
+	var lamp_pos := Vector2(r.position.x + W * 0.63, ceiling + H * 0.055 + lamp_w * 1.05)
 	var halo: Color = pal["lamp_halo"]
 	# the cone, as nested shapes: a light with an edge is a spotlight, and this is a bulb
 	for i in 4:
 		var k := 1.0 - 0.20 * float(i)
 		Sketch.poly(ci, PackedVector2Array([
-			lamp_pos + Vector2(-W * 0.050 * k, W * 0.042),
-			lamp_pos + Vector2(W * 0.050 * k, W * 0.042),
+			lamp_pos + Vector2(-lamp_w * 0.55 * k, lamp_w * 0.80),
+			lamp_pos + Vector2(lamp_w * 0.55 * k, lamp_w * 0.80),
 			Vector2(lamp_pos.x + W * 0.30 * k, floor_top + H * 0.12),
-			Vector2(lamp_pos.x - W * 0.30 * k, floor_top + H * 0.12)]), Color(halo.r, halo.g, halo.b, 0.035))
-	Sketch.glow(ci, lamp_pos, W * 0.34, Color(halo.r, halo.g, halo.b, 0.50), 26)
-	ci.draw_line(Vector2(lamp_pos.x, ceiling), lamp_pos, Color(0.03, 0.04, 0.05, 0.95), 3.0)
-	Sketch.rect(ci, Rect2(lamp_pos.x - W * 0.026, lamp_pos.y, W * 0.052, W * 0.046), pal["lamp_core"])
-	ci.draw_line(Vector2(lamp_pos.x - W * 0.042, lamp_pos.y), Vector2(lamp_pos.x + W * 0.042, lamp_pos.y), pal["brass_dark"], 3.0)
-	ci.draw_line(Vector2(lamp_pos.x - W * 0.014, lamp_pos.y + W * 0.046), Vector2(lamp_pos.x + W * 0.014, lamp_pos.y + W * 0.046), pal["brass_dark"], 2.0)
+			Vector2(lamp_pos.x - W * 0.30 * k, floor_top + H * 0.12)]), Color(halo.r, halo.g, halo.b, 0.038))
+	ci.draw_line(Vector2(lamp_pos.x, ceiling), lamp_pos + Vector2(0.0, -lamp_w * 0.65 - lamp_w * 0.34), Color(0.03, 0.04, 0.05, 0.95), maxf(2.0, lamp_w * 0.10))
+	_warm_thing(ci, lamp_pos, lamp_w, pal, false)
 	# what it lands on: a pool on the floor, and the floor's own wet answer to it
 	var pool_c := Vector2(lamp_pos.x, floor_top + H * 0.20)
 	Sketch.pool(ci, pool_c, W * 0.30, H * 0.10, Color(halo.r, halo.g, halo.b, 0.30), 18)
 	Paint.reflection(ci, lamp_pos.x, floor_top + H * 0.02, floor_top + H * 0.30, Color(halo.r, halo.g, halo.b, 0.26), W * 0.10, 17)
-	# warm bounce on the near stone, so the lamp has somewhere to have been
 	Paint.air(ci, Rect2(r.position.x, floor_top, W, H * 0.16), Color(halo.r, halo.g, halo.b, 0.0), Color(halo.r, halo.g, halo.b, 0.05), 10)
 
 	# The stairs at the way up: steel, going up and out of the chamber, with cold light at the top.
@@ -661,7 +678,8 @@ static func _cage(ci, base: Vector2, size: float, ceiling: float, state: String,
 	var hw := size * 0.52
 	var hh := size * 0.62
 	# the body of the cage: a dark box you could stand in, then a frame around it
-	Sketch.rect(ci, Rect2(c.x - hw, c.y - hh, hw * 2.0, hh * 2.0), Color(0.0, 0.0, 0.0, 0.50))
+	Sketch.rect(ci, Rect2(c.x - hw, c.y - hh, hw * 2.0, hh * 2.0), Color(0.0, 0.0, 0.0, 0.62))
+	Paint.fill_rect(ci, Rect2(c.x - hw, c.y - hh, hw * 2.0, hh * 2.0), "mottle", size * 0.6, Color(frame.r, frame.g, frame.b, 1.0), 0.55)
 	# slats, so it is a cage and not a box
 	for i in 3:
 		var sy := c.y - hh * 0.5 + hh * 0.5 * float(i)
@@ -686,6 +704,48 @@ static func _cage(ci, base: Vector2, size: float, ceiling: float, state: String,
 		ci.draw_line(Vector2(c.x - hw * 1.75, c.y - hh * 0.70), Vector2(c.x - hw * 1.75, c.y + hh * 0.10), frame, maxf(2.0, size * 0.030))
 	if state == "rising" or state == "settling":
 		Sketch.glow(ci, c, size * 1.6, Color(pal["lamp_halo"].r, pal["lamp_halo"].g, pal["lamp_halo"].b, 0.16), 12)
+
+## The one warm object in the world. Above the water it is the glass house on the landing; below it is
+## the lamp over the chamber. Same glass, same brass, same core, same halo: the pair work toward one
+## and hang the other for whoever comes next, and the picture says so before the ending has to.
+static func _warm_thing(ci, c: Vector2, w: float, pal: Dictionary, upright: bool) -> void:
+	var h := w * 1.30
+	var core: Color = pal["lamp_core"]
+	var halo: Color = pal["lamp_halo"]
+	var brass: Color = pal["brass_lit"]
+	# the halo, then the glass, then the light inside it, then the frame: the order a lit thing reads in
+	Sketch.glow(ci, c, w * 3.1, Color(halo.r, halo.g, halo.b, 0.34), 22)
+	Sketch.glow(ci, c, w * 1.15, Color(core.r, core.g, core.b, 0.30), 14)
+	var body := PackedVector2Array([
+		c + Vector2(-w * 0.50, -h * 0.50), c + Vector2(w * 0.50, -h * 0.50),
+		c + Vector2(w * 0.44, h * 0.50), c + Vector2(-w * 0.44, h * 0.50)])
+	Paint.fill_v(ci, body, "cloud", w * 1.6, Color(core.r, core.g, core.b, 0.62), Color(halo.r, halo.g, halo.b, 0.44), 1.0)
+	# the frame: four uprights, a band top and bottom, a pitched cap, and the ring it is carried by
+	ci.draw_line(c + Vector2(-w * 0.50, -h * 0.50), c + Vector2(-w * 0.44, h * 0.50), brass, maxf(2.0, w * 0.055))
+	ci.draw_line(c + Vector2(w * 0.50, -h * 0.50), c + Vector2(w * 0.44, h * 0.50), brass, maxf(2.0, w * 0.055))
+	ci.draw_line(c + Vector2(-w * 0.50, -h * 0.50), c + Vector2(w * 0.50, -h * 0.50), brass, maxf(2.2, w * 0.065))
+	ci.draw_line(c + Vector2(-w * 0.44, h * 0.50), c + Vector2(w * 0.44, h * 0.50), brass, maxf(2.2, w * 0.065))
+	ci.draw_line(c + Vector2(-w * 0.34, -h * 0.50), c + Vector2(-w * 0.34, h * 0.50), Color(brass.r, brass.g, brass.b, 0.55), maxf(1.4, w * 0.030))
+	ci.draw_line(c + Vector2(w * 0.34, -h * 0.50), c + Vector2(w * 0.34, h * 0.50), Color(brass.r, brass.g, brass.b, 0.55), maxf(1.4, w * 0.030))
+	ci.draw_colored_polygon(PackedVector2Array([
+		c + Vector2(-w * 0.54, -h * 0.50), c + Vector2(w * 0.54, -h * 0.50), c + Vector2(0.0, -h * 0.50 - w * 0.30)]), brass)
+	ci.draw_circle(c + Vector2(0.0, -h * 0.50 - w * 0.34), maxf(1.8, w * 0.055), brass)
+	if upright:
+		ci.draw_line(c + Vector2(0.0, -h * 0.50 - w * 0.34), c + Vector2(0.0, -h * 0.50 - w * 0.62), Color(brass.r, brass.g, brass.b, 0.8), maxf(1.4, w * 0.035))
+
+static func _ellipse(ci, c: Vector2, rx: float, ry: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 28:
+		var a := TAU * float(i) / 28.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	ci.draw_colored_polygon(pts, col)
+
+static func _ellipse_ring(ci, c: Vector2, rx: float, ry: float, col: Color, w: float) -> void:
+	var pts := PackedVector2Array()
+	for i in 29:
+		var a := TAU * float(i) / 28.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	ci.draw_polyline(pts, col, w, true)
 
 static func _bounded_glow(ci, pos: Vector2, radius: float, col: Color, r: Rect2, steps: int = 16) -> void:
 	var room := minf(minf(pos.x - r.position.x, r.position.x + r.size.x - pos.x), minf(pos.y - r.position.y, r.position.y + r.size.y - pos.y))
