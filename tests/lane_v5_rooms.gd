@@ -11,7 +11,7 @@ const SL := preload("res://src/core/defs/schema_loader.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 
 const ROOMS := ["room.standing_pool", "room.split_lock", "room.long_weir", "room.clapper"]
-const CHECKS := 77
+const CHECKS := 78
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -293,7 +293,12 @@ func _t_closing_gate(h, reg) -> void:
 	for g in reg.of_type("gate"):
 		if float(g.get("close_rate", 0.0)) > 0.0:
 			authored.append(str(g["id"]))
-	h.check(authored == ["gate.clapper.main"], "exactly one gate in the game closes again", str(authored))
+	h.check(authored.has("gate.clapper.main"), "the clapper is a gate that closes again", str(authored))
+	var unexplained: Array = []
+	for gid in authored:
+		if str(reg.get_def(gid).get("close_rate_reason", "")).is_empty():
+			unexplained.append(gid)
+	h.check(unexplained.is_empty(), "every gate that closes again says why", str(unexplained))
 	for g in reg.for_room("gate", "room.shaft_nine"):
 		h.check(not g.has("close_rate"), "shaft nine's %s carries no close rate" % str(g["id"]))
 

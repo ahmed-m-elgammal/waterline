@@ -207,7 +207,8 @@
         "landing": [
           13,
           2
-        ]
+        ],
+      "landing_node": "landing.pump"
       },
       "repairs": ["repair.pump_hall.sump", "repair.pump_hall.low", "repair.pump_hall.pump", "repair.pump_hall.high"],
       "art_ref": "art.shaft_nine.tiles",
@@ -389,7 +390,8 @@
         "landing": [
           10,
           1
-        ]
+        ],
+      "landing_node": "landing.tide"
       },
       "repairs": ["repair.tide_weir.north", "repair.tide_weir.sill", "repair.tide_weir.steps"],
       "art_ref": "art.low_market.tiles",
@@ -550,7 +552,8 @@
         "landing": [
           9,
           1
-        ]
+        ],
+      "landing_node": "landing.walk"
       },
       "repairs": ["repair.weir_walk.board", "repair.weir_walk.reach", "repair.weir_walk.sluice"],
       "art_ref": "art.shaft_nine.tiles",

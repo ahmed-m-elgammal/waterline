@@ -316,7 +316,8 @@
         "landing": [
           8,
           1
-        ]
+        ],
+      "landing_node": "landing.market"
       },
       "repairs": [
         "repair.low_market.awnings",

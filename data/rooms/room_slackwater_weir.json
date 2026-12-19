@@ -36,7 +36,8 @@
       "doors": {
         "surface_entry": [1, 1],
         "under_entry": [5, 4],
-        "landing": [9, 1]
+        "landing": [9, 1],
+      "landing_node": "landing.slackwater"
       },
       "repairs": ["repair.slackwater_weir.sill", "repair.slackwater_weir.reed", "repair.slackwater_weir.hook"],
       "art_ref": "art.slackwater_weir.tiles",

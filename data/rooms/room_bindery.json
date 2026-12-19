@@ -51,7 +51,8 @@
       "doors": {
         "surface_entry": [1, 1],
         "under_entry": [1, 7],
-        "landing": [13, 1]
+        "landing": [13, 1],
+      "landing_node": "landing.bindery"
       },
       "repairs": ["repair.bindery.ledger", "repair.bindery.hook", "repair.bindery.floor"],
       "art_ref": "art.bindery.tiles",

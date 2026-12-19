@@ -1,0 +1,149 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "gate.choke.throat",
+      "type": "gate",
+      "room": "room.choke",
+      "channel": 1,
+      "surface_cell": [6, 4],
+      "under_station": "st.throat",
+      "drain_rate": 0.5,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "walk_open_at": 0.6,
+      "close_rate": 0.03,
+      "art_ref": "art.sluice",
+      "close_rate_reason": "the throat is the throttle: without a close rate the diver could open it once and walk away, and the room would ask nothing"
+    },
+    {
+      "id": "gate.choke.sluice",
+      "type": "gate",
+      "room": "room.choke",
+      "channel": 2,
+      "surface_cell": [6, 7],
+      "under_station": "st.far",
+      "drain_rate": 0.18,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "shaft.choke.throat",
+      "type": "shaft",
+      "room": "room.choke",
+      "channel": 1,
+      "surface_cell": [2, 1],
+      "under_station": "st.throat",
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.choke.sluice",
+      "type": "shaft",
+      "room": "room.choke",
+      "channel": 2,
+      "surface_cell": [5, 1],
+      "under_station": "st.far",
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.choke.throat",
+      "type": "clutch",
+      "room": "room.choke",
+      "channel": 1,
+      "under_station": "st.throat",
+      "grip_ticks": 40,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.choke.sluice",
+      "type": "clutch",
+      "room": "room.choke",
+      "channel": 2,
+      "under_station": "st.far",
+      "grip_ticks": 200,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.choke.throat",
+      "type": "drive",
+      "room": "room.choke",
+      "under_station": "st.throat",
+      "torque_per_turn": 0.25,
+      "torque_decay": 0.06,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.choke.sluice",
+      "type": "drive",
+      "room": "room.choke",
+      "under_station": "st.far",
+      "torque_per_turn": 0.25,
+      "torque_decay": 0.06,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.choke.sill",
+      "type": "repair",
+      "room": "room.choke",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "surface_cell": [3, 3],
+      "requires": {"water_at_most": 0.75},
+      "doc": "First checkpoint: the sill on the near side of the throat. Surface work, and it is the only thing either of them can do while the water is still high, so the pair have something to hold on to before the room asks its question.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.choke.sill"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the near sill is dry"}
+      ]
+    },
+    {
+      "id": "repair.choke.throat",
+      "type": "repair",
+      "room": "room.choke",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "under_station": "st.throat",
+      "requires": {"water_at_most": 0.62},
+      "doc": "Second checkpoint: the throat gate itself, worked from the bay that drives it. Under work only. The diver is standing at the thing the room is about while the surface waits on the far side of it.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.choke.throat"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the throat turns again"}
+      ]
+    },
+    {
+      "id": "repair.choke.choke",
+      "type": "repair",
+      "room": "room.choke",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface", "under"],
+      "surface_cell": [9, 5],
+      "under_station": "st.far",
+      "requires": {"water_at_most": 0.56, "water_at_least": 0.4},
+      "doc": "Last checkpoint: the choke on the far side, and the only repair in the town with a window at both ends. It can only be set between 0.62 and 0.42, and the water only falls, so the pair have to be through the throat and on it inside twenty ticks of opening it wide or forty of holding it part up. It pays the reclaimed fitting.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.choke.choke"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the choke is set"}
+      ],
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
+    },
+    {
+      "id": "fixture.choke.gauge",
+      "type": "fixture",
+      "room": "room.choke",
+      "layer": "surface",
+      "cell": [1, 6],
+      "label": "Throat gauge",
+      "art_ref": "art.fixture_rack"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "room.choke",
+      "type": "room",
+      "title": "The Choke",
+      "tier": 3,
+      "layers": {
+        "surface": {
+          "grid": [12, 9],
+          "blocked": [[0,0],[11,0],[0,8],[11,8],[6,0],[6,1],[6,2],[6,3],[6,5],[6,6],[6,7],[6,8],[9,2],[9,3]]
+        },
+        "under": {
+          "grid": [12, 9],
+          "blocked": [[0,0],[11,0],[0,8],[11,8],[6,2],[6,3],[6,6],[6,7]],
+          "stations": [
+            {
+              "id": "st.mouth",
+              "cell": [1, 6],
+              "kind": "entry"
+            },
+            {
+              "id": "st.throat",
+              "cell": [3, 4],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.far",
+              "cell": [9, 6],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.brake",
+              "cell": [10, 4],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.exit",
+              "cell": [10, 2],
+              "kind": "lift_exit"
+            }
+          ]
+        }
+      },
+      "doors": {
+        "surface_entry": [1, 1],
+        "under_entry": [1, 6],
+        "landing": [10, 1],
+        "landing_node": "landing.choke"
+      },
+      "repairs": ["repair.choke.sill", "repair.choke.throat", "repair.choke.choke"],
+      "art_ref": "art.choke.tiles",
+      "fixture_clearance": 2,
+      "notes": "The question this room asks is how far you open it. Nothing else in the town asks that: every other room asks when, or whether. The throat at [6,4] is the only way east, and it will not let a body through unless it stands at least six tenths open, so the pair cannot creep through it. It is also the room's main drain, and it falls shut on its own the moment the diver stops turning. So opening it wide enough to pass costs water at the rate the surface needs to keep, and the last checkpoint can only be set between 0.62 and 0.42. The window is twenty ticks wide at full open and forty at half, and the only thing that buys the second number is the diver holding the gate part way up while the surface walks through it. A pair who open it wide get through and lose the water they came for; a pair who throttle it get both and spend the room's time doing it. The landing is [10,1]: reachable round the back at [10,2] with the brake off, so the pair can always leave, and reachable across the span at [9,1] with it on, which is the short way and never the only one.",
+      "crossing": {
+        "surface_cells": [[9,1]],
+        "under_brake_station": "st.brake",
+        "under_lift_exit_station": "st.exit",
+        "under_lift_detour_stations": ["st.far", "st.exit"],
+        "physical": true
+      },
+      "under_start_station": "st.mouth",
+      "channels_demanded": 2,
+      "channels_demanded_reason": "two channels is what the room is about: the throat is the one that matters and the sluice is the one that lets a pair dry it fast and lose the window, so the third number would only be a third way to make the same mistake"
+    }
+  ]
+}

@@ -41,7 +41,8 @@
         "room.standing_pool",
         "room.split_lock",
         "room.long_weir",
-        "room.clapper"
+        "room.clapper",
+        "room.choke"
       ],
       "inflow_rows": [
         {

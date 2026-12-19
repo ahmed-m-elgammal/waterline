@@ -128,7 +128,7 @@ cannot reach them:
 Chebyshev on the layer grid. Default 2. A rack next to the thing the room is about invites the
 player to think the tool can do the job, so keep it away.
 
-## The eight rooms that ship
+## The rooms that ship
 
 | Room | Grid | Channels | Checkpoints | What it is for |
 | --- | --- | --- | --- | --- |
@@ -140,6 +140,7 @@ player to think the tool can do the job, so keep it away.
 | `room.shaft_nine` | 12x8 | 2 | 3 | the proving room, and the one every suite walks |
 | `room.lantern_stair` | 25x15 | 3 | 4 | the surface climbs, the diver finishes |
 | `room.pump_hall` | 14x8 | 4 | 4 | four channels, four checkpoints, the default with a second dive |
+| `room.choke` | 12x9 | 2 | 3 | how far you open it: the throat will not let a body through unless it stands well open, and it is the room's fastest drain |
 
 Twenty-six checkpoints across the eight rooms. Every one of them pays the town a drier room, and each
 room's last one pays the pair the fitting.

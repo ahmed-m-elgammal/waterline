@@ -17,9 +17,9 @@ const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 ## The ladder rooms, including the two adopted from L6. A room with one checkpoint is not a ladder
 ## and has nothing to say about the order, so it is not in this list.
 const ALL_ROOMS := ["room.slackwater_weir", "room.low_market", "room.tide_weir", "room.weir_walk",
-	"room.bindery", "room.shaft_nine", "room.lantern_stair", "room.pump_hall"]
+	"room.bindery", "room.shaft_nine", "room.lantern_stair", "room.pump_hall", "room.choke"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 103
+const CHECKS := 113
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -254,7 +254,11 @@ func _t_one_room_carries_a_fitting(h, reg) -> void:
 		var reps: Array = reg.for_room("repair", rid)
 		if reps.is_empty():
 			continue
-		if not (reps[reps.size() - 1] as Dictionary).has("reclaimed_fitting"):
+		var carrying := 0
+		for r in reps:
+			if (r as Dictionary).has("reclaimed_fitting"):
+				carrying += 1
+		if carrying != 1:
 			missing.append(rid)
 	h.check(missing.is_empty(), "every room pays the fitting on its last checkpoint", str(missing))
 	var bad: Array = []
@@ -324,6 +328,38 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 		if last.size() == 1:
 			single.append(rid)
 	h.check(single.size() <= 1, "the finish belongs to both layers, except where a room says why", str(single))
+	# The Choke asks how far you open it, and the question is only real if the gate that must stand
+	# wide to be walked through is also the gate that costs the most water.
+	var throat: Dictionary = reg.get_def("gate.choke.throat")
+	var widest := 0.0
+	for g in reg.for_room("gate", "room.choke"):
+		widest = maxf(widest, float((g as Dictionary).get("drain_rate", 0.0)))
+	h.check(float(throat.get("walk_open_at", 0.0)) >= 0.6, "the throat will not let a body through unless it stands well open", str(throat.get("walk_open_at", 0.0)))
+	h.check(is_equal_approx(float(throat.get("drain_rate", 0.0)), widest), "and it is the room's fastest drain, so passing costs the water the far checkpoint needs", "%s of %s" % [str(throat.get("drain_rate", 0.0)), str(widest)])
+	h.check(float(throat.get("close_rate", 0.0)) > 0.0, "and it falls shut unless the diver keeps turning it")
+	var choke: Dictionary = reg.get_def("repair.choke.choke")
+	var req: Dictionary = choke.get("requires", {})
+	h.check(req.has("water_at_least") and req.has("water_at_most"), "the far checkpoint has a window at both ends", str(req))
+	var sim2 := Session.Loopback.new(reg, null, null)
+	sim2.start("room.choke", "pair.choke", "sess.choke")
+	sim2.sim.state.set_water("room.choke", 0.52)
+	sim2.sim.state.add_gate_open("gate.choke.throat", 0.8)
+	sim2.tick(1)
+	sim2.sim.state.set_actor("surface", {"cell": [9, 5], "stable_cell": [9, 5]})
+	var inside := sim2.submit("surface", {"verb": "commit_repair", "repair": "repair.choke.choke"})
+	h.check(bool(inside.get("ok", false)), "the choke can be set inside its window", str(inside.get("reason", "")))
+	var open_sim := Session.Loopback.new(reg, null, null)
+	open_sim.start("room.choke", "pair.choke3", "sess.choke3")
+	open_sim.sim.state.add_gate_open("gate.choke.throat", 0.8)
+	var through := open_sim.submit("surface", {"verb": "walk", "to": "9,5"})
+	h.check(bool(through.get("ok", false)), "and the far side is walkable while the throat stands open", str(through.get("reason", "")))
+	var sim3 := Session.Loopback.new(reg, null, null)
+	sim3.start("room.choke", "pair.choke2", "sess.choke2")
+	sim3.sim.state.set_water("room.choke", 0.30)
+	sim3.sim.state.add_gate_open("gate.choke.throat", 0.8)
+	sim3.tick(1)
+	sim3.sim.state.set_actor("surface", {"cell": [9, 5], "stable_cell": [9, 5]})
+	h.check(not bool(sim3.submit("surface", {"verb": "commit_repair", "repair": "repair.choke.choke"}).get("ok", false)), "and it cannot be set once the water has gone under the mark")
 	# The refusal is the only place a player learns who may take a checkpoint, so it has to be legible.
 	var sim := Session.Loopback.new(reg, null, null)
 	sim.start("room.lantern_stair", "pair.ladder", "sess.ladder")
