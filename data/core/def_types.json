@@ -136,6 +136,15 @@
         "validator_exceptions": {
           "kind": "list",
           "doc": "Warnings this room is allowed to keep, each {code, reason}. A reason is required and a warning that is meant to be there must say why, because a warning nobody reads is worse than no warning. An exception whose code never fires is itself reported."
+        },
+        "channels_demanded": {
+          "kind": "int",
+          "min": 1,
+          "doc": "How many channels this room demands before it counts as held. Absent means the inflow table decides. A room may demand fewer than it holds, which keeps a spare shaft for its fiction, but then it must say why."
+        },
+        "channels_demanded_reason": {
+          "kind": "string",
+          "doc": "Why this room demands fewer channels than it holds. Required when it does."
         }
       }
     },

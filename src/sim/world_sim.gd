@@ -64,7 +64,11 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 	var room_channels := {}
 	for g in reg.for_room("gate", room):
 		room_channels[int(g.get("channel", 0))] = true
-	state.set_channels_required(mini(int(row.get("channels_needed", 1)), maxi(1, room_channels.size())))
+	# A room may say how many channels it demands. Absent, the inflow table decides, capped by what the
+	# room actually has. The validator guarantees a demanded number is never more than it holds.
+	var demanded := int(room_def.get("channels_demanded", 0))
+	var required := demanded if demanded > 0 else int(row.get("channels_needed", 1))
+	state.set_channels_required(mini(required, maxi(1, room_channels.size())))
 
 	for g in reg.for_room("gate", room):
 		state.set_fitting("gates", str(g["id"]), {
@@ -605,10 +609,11 @@ func _do_drop_plumb(actor: String, shaft_id: String) -> Dictionary:
 	for pending in state.fittings("shafts").values():
 		if bool(pending.get("loaded", false)):
 			return _reject("drop_plumb", actor, "the plumb is still falling")
+	# Dropping a plumb changes the selection. It must not un-land a shaft it did not land on, and it must
+	# not kill a live catch on a channel it is not touching: a catch is one-shot per selection and lasts
+	# grip_ticks, so clearing another channel's shaft silently reverses the other player's work.
 	state.select_channel(room_id, -1)
-	for sid in state.fittings("shafts").keys():
-		state.set_fitting("shafts", sid, {"landed": false})
-	state.set_fitting("shafts", shaft_id, {"loaded": true, "travel_left": int(s["travel_ticks"])})
+	state.set_fitting("shafts", shaft_id, {"loaded": true, "travel_left": int(s["travel_ticks"]), "landed": false})
 	state.push_event("plumb.dropped", "the plumb went down %s" % shaft_id, ["surface"])
 	return _ok("drop_plumb", actor, "plumb falling down %s (%d ticks)" % [shaft_id, int(s["travel_ticks"])])
 

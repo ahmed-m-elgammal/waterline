@@ -337,6 +337,27 @@ func _check_semantics() -> void:
 		if bg.get("type") != "gate" or str(bg.get("room", "")) != rid:
 			_add("error", "brake_gate_not_in_room", "room/%s" % rid, "brake_gate '%s' is not a gate of this room" % brake_gate)
 
+	# A room with no crossing has no lift window at all, and that must be visible rather than deriving to
+	# nothing quietly: the window question simply does not apply there, and a designer should be told.
+	for room in reg.of_type("room"):
+		if (room.get("crossing", {}) as Dictionary).is_empty():
+			_room_warning("room_without_crossing", str(room.get("id", "")), "no crossing block, so this room has no lift window and no brake beat")
+
+	# Demand is the room's own number. More than it holds is an error; fewer is legal and keeps a spare
+	# shaft for the fiction, but only with a reason written down.
+	for room in reg.of_type("room"):
+		var rid3 := str(room.get("id", ""))
+		var held_channels := {}
+		for g in reg.for_room("gate", rid3):
+			held_channels[int(g.get("channel", 0))] = true
+		var demanded := int(room.get("channels_demanded", 0))
+		if demanded <= 0:
+			continue
+		if demanded > held_channels.size():
+			_add("error", "channels_demanded_too_high", "room/%s" % rid3, "demands %d channels and holds %d" % [demanded, held_channels.size()])
+		elif demanded < held_channels.size() and str(room.get("channels_demanded_reason", "")).is_empty():
+			_add("error", "channels_demanded_without_reason", "room/%s" % rid3, "demands %d of its %d channels; a spare shaft needs a reason" % [demanded, held_channels.size()])
+
 	# A room with fewer channels than the inflow table asks for is capped by its geometry, which is
 	# legitimate, but a designer should see it rather than discover it in play.
 	var wanted := 1

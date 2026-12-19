@@ -23,7 +23,7 @@ const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 222
+const EXPECTED_CHECKS := 230
 
 var passed := 0
 var failed := 0
@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_t_a_walker_can_see_itself()
 	_t_a_lantern_never_runs_out()
 	_t_the_landing_is_legible()
+	_t_a_drop_does_not_kill_another_channel()
 	_t_brake_without_a_gate()
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
@@ -539,6 +540,18 @@ func _t_inflow_table_is_a_curve() -> void:
 			expected = float(r["start_water"])
 	check(absf(second.sim.state.water("room.slackwater_weir") - expected) < 0.001, "one repair behind it opens at the table's next row", "%s vs %s" % [str(second.sim.state.water("room.slackwater_weir")), str(expected)])
 	check(not bool(second.sim.state.repair("repair.slackwater_weir.sill").get("available", false)) and bool(second.sim.state.repair("repair.slackwater_weir.sill").get("committed", false)), "the repair stays permanent: inherited, never undone")
+	# A room may demand its own number of channels, and the sim must read it rather than the table.
+	var root := _copy_data("case_channels_demanded")
+	_mutate(root, "rooms/room_shaft_nine.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("id", "")) == "room.shaft_nine":
+				x["channels_demanded"] = 1
+				x["channels_demanded_reason"] = "test: a spare shaft")
+	var demanded_reg := DefRegistry.new()
+	demanded_reg.load_all(root)
+	var demanded_sim := WorldSim.new(demanded_reg, null, null)
+	demanded_sim.start_session("room.shaft_nine", "pair.demand", "session.demand")
+	check(demanded_sim.state.channels_required() == 1, "a room's own demand beats the inflow table", str(demanded_sim.state.channels_required()))
 
 ## A client must be able to see its own motion. A walker that learns it is in transit only by being
 ## rejected will guess, and every lane that builds on a guessing client builds a guess.
@@ -596,6 +609,31 @@ func _t_the_landing_is_legible() -> void:
 	var text := JSON.stringify(quiet).to_lower()
 	check(not text.contains("brake") and not text.contains("lift") and not text.contains("missed"), "the landing says nothing about the other player")
 	check("landing_state" not in Views.under(sim.state, reg), "the under side has no landing to read")
+
+## A drop may change the selection, but it may not silently un-land another channel or kill a live
+## catch: that reverses the other player's work with nothing on their screen saying so.
+func _t_a_drop_does_not_kill_another_channel() -> void:
+	print("[a drop does not kill another channel's catch]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	_walk_to(sim, "surface", "3,1")
+	check(bool(sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.north"})["ok"]), "the north plumb drops")
+	var guard := 0
+	while not bool(sim.state.clutch("clutch.shaft_nine.west").get("caught", false)) and guard < 200:
+		sim.step()
+		guard += 1
+	check(bool(sim.state.clutch("clutch.shaft_nine.west").get("caught", false)), "channel one is caught at the west bay")
+	_walk_to(sim, "surface", "7,2")
+	check(bool(sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.south"})["ok"]), "a second plumb drops for channel two")
+	check(bool(sim.state.clutch("clutch.shaft_nine.west").get("caught", false)), "the first catch is still live after the second drop")
+	guard = 0
+	while not bool(sim.state.clutch("clutch.shaft_nine.east").get("caught", false)) and guard < 200:
+		sim.step()
+		guard += 1
+	check(bool(sim.state.clutch("clutch.shaft_nine.east").get("caught", false)), "channel two is caught at the east bay")
+	_walk_to(sim, "surface", "3,1")
+	check(bool(sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.north"})["ok"]), "a third drop goes down for channel one again")
+	check(bool(sim.state.clutch("clutch.shaft_nine.east").get("caught", false)), "the second catch survives a drop on another channel")
 
 func _t_brake_without_a_gate() -> void:
 	print("[the under player holds the brake without naming a gate]")
