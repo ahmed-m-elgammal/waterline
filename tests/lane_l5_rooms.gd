@@ -179,10 +179,11 @@ func _t_a_room_pays_once(h, reg) -> void:
 	var town := TownStore.new(path)
 	town.load_or_seed()
 	var played := _play(h, reg, "room.slackwater_weir", town)
-	# A role-private currency is addressed per role: the wallet key is "role/currency", never the bare id.
+	# The tab economy is cut. A normal repair pays nothing: the only currency in the shipped game is
+	# the reclaimed fitting, paid by Lantern Stair's permanent repair and spent at the reveal.
 	var st = played["session"].sim.state
-	var paid: int = int(st.balance("pair", "surface/service_tab")) + int(st.balance("pair", "under/service_tab"))
-	h.check(int(st.balance("pair", "surface/service_tab")) == 2 and int(st.balance("pair", "under/service_tab")) == 2, "the first checkpoint paid 2 service tabs to each role", "paid %d across the pair" % paid)
+	var pair_wallet: Dictionary = st.data.get("wallets", {}).get("pair", {})
+	h.check(pair_wallet.is_empty(), "a normal repair pays nothing", str(pair_wallet))
 	var again := TownStore.new(path)
 	again.load_or_seed()
 	var second := Session.Loopback.new(reg, again, null)

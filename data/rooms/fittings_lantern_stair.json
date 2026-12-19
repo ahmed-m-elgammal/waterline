@@ -6,7 +6,10 @@
       "type": "gate",
       "room": "room.lantern_stair",
       "channel": 1,
-      "surface_cell": [5, 0],
+      "surface_cell": [
+        5,
+        0
+      ],
       "under_station": "st.north",
       "drain_rate": 0.9,
       "max_open": 1.0,
@@ -19,7 +22,10 @@
       "type": "gate",
       "room": "room.lantern_stair",
       "channel": 2,
-      "surface_cell": [12, 0],
+      "surface_cell": [
+        12,
+        0
+      ],
       "under_station": "st.mid",
       "drain_rate": 0.9,
       "max_open": 1.0,
@@ -32,7 +38,10 @@
       "type": "gate",
       "room": "room.lantern_stair",
       "channel": 3,
-      "surface_cell": [19, 0],
+      "surface_cell": [
+        19,
+        0
+      ],
       "under_station": "st.south",
       "drain_rate": 0.9,
       "max_open": 1.0,
@@ -44,7 +53,10 @@
       "id": "shaft.lantern_stair.one",
       "type": "shaft",
       "room": "room.lantern_stair",
-      "surface_cell": [2, 1],
+      "surface_cell": [
+        2,
+        1
+      ],
       "under_station": "st.north",
       "channel": 1,
       "travel_ticks": 7,
@@ -54,7 +66,10 @@
       "id": "shaft.lantern_stair.two",
       "type": "shaft",
       "room": "room.lantern_stair",
-      "surface_cell": [13, 2],
+      "surface_cell": [
+        13,
+        2
+      ],
       "under_station": "st.mid",
       "channel": 2,
       "travel_ticks": 7,
@@ -64,7 +79,10 @@
       "id": "shaft.lantern_stair.three",
       "type": "shaft",
       "room": "room.lantern_stair",
-      "surface_cell": [20, 1],
+      "surface_cell": [
+        20,
+        1
+      ],
       "under_station": "st.south",
       "channel": 3,
       "travel_ticks": 7,
@@ -131,26 +149,49 @@
       "id": "repair.lantern_stair.rail",
       "type": "repair",
       "room": "room.lantern_stair",
-      "requires": {"water_at_most": 0.35},
-      "by": ["surface", "under"],
+      "requires": {
+        "water_at_most": 0.35
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
       "grants": [
-        {"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
-        {"op": "repair.commit", "repair": "repair.lantern_stair.rail"},
-        {"op": "event.emit", "event": "repair.committed", "note": "the stair rail is dry"}
+        {
+          "op": "repair.commit",
+          "repair": "repair.lantern_stair.rail"
+        },
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the stair rail is dry"
+        }
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "First checkpoint of the long stair."
+      "doc": "A normal repair pays nothing. The one currency in the game is the reclaimed fitting, paid by Lantern Stair's permanent repair, and it is spent at the reveal."
     },
     {
       "id": "repair.lantern_stair.lamp",
       "type": "repair",
       "room": "room.lantern_stair",
-      "requires": {"water_at_most": 0.05},
-      "by": ["surface", "under"],
+      "requires": {
+        "water_at_most": 0.05
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
       "grants": [
-        {"op": "repair.commit", "repair": "repair.lantern_stair.lamp"},
-        {"op": "event.emit", "event": "repair.committed", "note": "the stair lamp niche is dry"}
+        {
+          "op": "repair.commit",
+          "repair": "repair.lantern_stair.lamp"
+        },
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the stair lamp niche is dry"
+        }
       ],
       "permanent": true,
       "art_ref": "art.sluice",
@@ -161,7 +202,10 @@
       "type": "fixture",
       "room": "room.lantern_stair",
       "layer": "surface",
-      "cell": [21, 4],
+      "cell": [
+        21,
+        4
+      ],
       "label": "Brass lamp (survey)",
       "tool": "tool.brass_lamp",
       "art_ref": "art.fixture_rack"
@@ -171,7 +215,10 @@
       "type": "fixture",
       "room": "room.lantern_stair",
       "layer": "surface",
-      "cell": [11, 10],
+      "cell": [
+        11,
+        10
+      ],
       "label": "Lane glass (rack)",
       "art_ref": "art.fixture_rack"
     },
@@ -180,7 +227,10 @@
       "type": "fixture",
       "room": "room.lantern_stair",
       "layer": "surface",
-      "cell": [7, 10],
+      "cell": [
+        7,
+        10
+      ],
       "label": "Lane fork (marker)",
       "art_ref": "art.fixture_rack"
     },
@@ -189,7 +239,10 @@
       "type": "fixture",
       "room": "room.lantern_stair",
       "layer": "surface",
-      "cell": [3, 8],
+      "cell": [
+        3,
+        8
+      ],
       "label": "Tide float (rack)",
       "art_ref": "art.fixture_rack"
     },
@@ -198,7 +251,10 @@
       "type": "fixture",
       "room": "room.lantern_stair",
       "layer": "under",
-      "cell": [4, 9],
+      "cell": [
+        4,
+        9
+      ],
       "label": "Echo fork (rack)",
       "art_ref": "art.fixture_rack"
     },
@@ -207,7 +263,10 @@
       "type": "fixture",
       "room": "room.lantern_stair",
       "layer": "under",
-      "cell": [22, 3],
+      "cell": [
+        22,
+        3
+      ],
       "label": "Drag hook (survey)",
       "tool": "tool.drag_hook",
       "art_ref": "art.fixture_rack"

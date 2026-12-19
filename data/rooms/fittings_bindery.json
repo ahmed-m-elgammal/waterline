@@ -6,7 +6,10 @@
       "type": "gate",
       "room": "room.bindery",
       "channel": 1,
-      "surface_cell": [5, 0],
+      "surface_cell": [
+        5,
+        0
+      ],
       "under_station": "st.west",
       "drain_rate": 0.8,
       "max_open": 1.0,
@@ -19,7 +22,10 @@
       "type": "gate",
       "room": "room.bindery",
       "channel": 2,
-      "surface_cell": [9, 0],
+      "surface_cell": [
+        9,
+        0
+      ],
       "under_station": "st.bind",
       "drain_rate": 1.0,
       "max_open": 1.0,
@@ -31,7 +37,10 @@
       "id": "shaft.bindery.north",
       "type": "shaft",
       "room": "room.bindery",
-      "surface_cell": [2, 1],
+      "surface_cell": [
+        2,
+        1
+      ],
       "under_station": "st.west",
       "channel": 1,
       "travel_ticks": 6,
@@ -41,7 +50,10 @@
       "id": "shaft.bindery.east",
       "type": "shaft",
       "room": "room.bindery",
-      "surface_cell": [12, 2],
+      "surface_cell": [
+        12,
+        2
+      ],
       "under_station": "st.bind",
       "channel": 2,
       "travel_ticks": 6,
@@ -89,11 +101,18 @@
       "id": "repair.bindery.ledger",
       "type": "repair",
       "room": "room.bindery",
-      "requires": {"water_at_most": 0.45},
-      "by": ["surface", "under"],
+      "requires": {
+        "water_at_most": 0.45
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
       "grants": [
-        {"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
-        {"op": "repair.commit", "repair": "repair.bindery.ledger"},
+        {
+          "op": "repair.commit",
+          "repair": "repair.bindery.ledger"
+        },
         {
           "op": "event.emit",
           "event": "repair.committed",
@@ -102,17 +121,29 @@
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "First checkpoint: it opens before the floor is dry, so the pair can bank it early and lose it to a mistimed brake hold."
+      "doc": "A normal repair pays nothing. The one currency in the game is the reclaimed fitting, paid by Lantern Stair's permanent repair, and it is spent at the reveal."
     },
     {
       "id": "repair.bindery.floor",
       "type": "repair",
       "room": "room.bindery",
-      "requires": {"water_at_most": 0.1},
-      "by": ["surface", "under"],
+      "requires": {
+        "water_at_most": 0.1
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
       "grants": [
-        {"op": "repair.commit", "repair": "repair.bindery.floor"},
-        {"op": "event.emit", "event": "repair.committed", "note": "the bindery floor is dry"}
+        {
+          "op": "repair.commit",
+          "repair": "repair.bindery.floor"
+        },
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the bindery floor is dry"
+        }
       ],
       "permanent": true,
       "art_ref": "art.sluice",
@@ -123,7 +154,10 @@
       "type": "fixture",
       "room": "room.bindery",
       "layer": "surface",
-      "cell": [9, 3],
+      "cell": [
+        9,
+        3
+      ],
       "label": "Tally book (survey)",
       "tool": "tool.tally_book",
       "art_ref": "art.fixture_rack"
@@ -133,7 +167,10 @@
       "type": "fixture",
       "room": "room.bindery",
       "layer": "surface",
-      "cell": [5, 6],
+      "cell": [
+        5,
+        6
+      ],
       "label": "Tide float (rack)",
       "art_ref": "art.fixture_rack"
     },
@@ -142,7 +179,10 @@
       "type": "fixture",
       "room": "room.bindery",
       "layer": "under",
-      "cell": [2, 1],
+      "cell": [
+        2,
+        1
+      ],
       "label": "Drain reed (rack)",
       "art_ref": "art.fixture_rack"
     },
@@ -151,7 +191,10 @@
       "type": "fixture",
       "room": "room.bindery",
       "layer": "under",
-      "cell": [12, 7],
+      "cell": [
+        12,
+        7
+      ],
       "label": "Drag hook (survey)",
       "tool": "tool.drag_hook",
       "art_ref": "art.fixture_rack"
