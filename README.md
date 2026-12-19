@@ -14,7 +14,7 @@ landing and see each other once, then hang a lantern for whoever comes next.
 ```bash
 # Godot 4.7.2-stable, linux x86_64 headless build works
 godot --headless --path . --script res://src/cli/validate_data.gd   # data must be clean
-godot --headless --path . --script res://tests/run_tests.gd         # 66 assertions
+godot --headless --path . --script res://tests/run_tests.gd         # 116 assertions
 godot --headless --path . res://scenes/greybox.tscn --quit-after 400 -- --ci --fresh
 godot --path . res://scenes/greybox.tscn                            # the grey box, two panels
 godot --path . res://scenes/greybox.tscn -- --shot /tmp/greybox.png --fresh   # screenshot
@@ -41,7 +41,7 @@ src/meta/             town store, profile store, meta tree
 src/net/              session and pairing seams
 src/content/          room geometry helpers
 src/greybox/          the rectangle proof, and the scripted scenario CI runs
-tests/                headless suite
+tests/                headless suite; lane-owned tests are discovered automatically
 docs/                 MODULE_CONTRACT.md (the boundary), DATA_SCHEMA.md (how to add content)
 ```
 
@@ -64,6 +64,7 @@ charges, meta tree gating, town/profile persistence and inheritance, intent auth
 and CI.
 
 Stubbed, with the seam named: networking and matchmaking (`src/net/session.gd`: Loopback works,
-PairQueue is a deterministic stub), the bridge-brake's lift economy (the cost is real state —
-`lift_missed` — but there is no lift ride yet), audio and art (art refs only, no assets), and the
-meeting-at-the-landing beat (the state exists; there is no scene for it).
+PairQueue is a deterministic stub), the lift ride behind the brake (the cost is real state,
+`lift_missed`, and holding the brake is free by ruling, but there is no lift to miss yet), audio and
+art (art refs only, no assets), and the meeting-at-the-landing beat (the state exists; there is no
+scene for it).
