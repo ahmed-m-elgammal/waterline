@@ -1,4 +1,6 @@
 extends RefCounted
+
+const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 ## The scripted proof run: one room, two layers, one plumb, one clutch, one wheel, one drained room.
 ## The greybox draws it and CI asserts it. Same function, so the demo cannot drift from the test.
 
@@ -48,8 +50,11 @@ static func run(session, trace: Array = []) -> Dictionary:
 
 	# 4. The under player holds the bridge brake so the surface player can cross, and misses their lift.
 	_walk(session, trace, out, "under", "st.east")
-	_step(session, trace, out, "under", {"verb": "hold_brake", "ticks": 30})
-	session.tick(32)
+	# The window follows the room: hold past this room's own window, or the lift never leaves without them
+	# and the sacrifice the ending is built on never happens.
+	var window := CrossingWindow.window_ticks(session.sim.room_def_for_test(), session.sim.rules)
+	_step(session, trace, out, "under", {"verb": "hold_brake", "ticks": window + 2})
+	session.tick(window + 4)
 
 	# 5. The repair commits permanently into the town, then the lantern goes up at the landing.
 	#    On a second run the room is already repaired: this pair inherits it and never learns who did it.

@@ -11,6 +11,7 @@ extends RefCounted
 const WorldState := preload("res://src/sim/world_state.gd")
 const EffectRunner := preload("res://src/core/effects/effect_runner.gd")
 const Fitting := preload("res://src/econ/fitting.gd")
+const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const Economy := preload("res://src/econ/economy.gd")
 
 var reg
@@ -216,8 +217,8 @@ func _apply_legacy_brake() -> void:
 		state.add_gate_open(str(b["gate"]), -0.08)
 	state.set_brake({"ticks_left": left, "held_ticks": held, "held": left > 0})
 	if left <= 0:
-		if held >= int(rules.get("brake", {}).get("lift_window_ticks", 30)):
-			state.set_actor("under", {"lift": "missed", "lift_missed": true})
+		if held >= CrossingWindow.window_ticks(_room_def(), rules):
+			state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick()})
 			state.push_event("lift.missed", "the lift went up without them", ["under"])
 		state.set_brake({"held_ticks": 0})
 
@@ -335,6 +336,11 @@ func _reject(verb: String, actor: String, reason: String) -> Dictionary:
 	last_reject = reason
 	state.record_rejection(verb, actor, reason)
 	return {"ok": false, "verb": verb, "actor": actor, "reason": reason, "tick": state.tick()}
+
+## The room definition this session is playing. Read-only; the scenario and tests use it to ask the
+## room a question without reaching into private state.
+func room_def_for_test() -> Dictionary:
+	return _room_def()
 
 func _room_def() -> Dictionary:
 	return reg.get_def(room_id)
@@ -580,7 +586,7 @@ func _advance_lift() -> void:
 			var rec := state.repair(str(repair["id"]))
 			if not bool(rec["available"]) and not bool(rec["committed"]):
 				return
-		var window := int(crossing.get("lift_window_ticks", rules.get("brake", {}).get("lift_window_ticks", 30)))
+		var window := CrossingWindow.window_ticks(_room_def(), rules)
 		state.set_actor("under", {"lift": "available", "lift_due": state.tick() + window})
 		state.push_event("lift.ready", "the lift is at the foot of the stairs", ["under"])
 	elif str(you["lift"]) == "available" and state.tick() >= int(you["lift_due"]):

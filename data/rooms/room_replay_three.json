@@ -212,8 +212,7 @@
           "st.mid",
           "st.high",
           "st.brake"
-        ],
-        "lift_window_ticks": 30
+        ]
       },
       "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does.",
       "under_start_station": "st.brake"
@@ -464,6 +463,30 @@
             [
               4,
               4
+            ],
+            [
+              5,
+              1
+            ],
+            [
+              5,
+              2
+            ],
+            [
+              5,
+              3
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              5,
+              5
+            ],
+            [
+              5,
+              6
             ]
           ],
           "stations": [
@@ -520,8 +543,7 @@
         "under_lift_detour_stations": [
           "st.near",
           "st.far"
-        ],
-        "lift_window_ticks": 30
+        ]
       },
       "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held.",
       "under_start_station": "st.far"

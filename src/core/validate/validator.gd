@@ -6,22 +6,33 @@ extends RefCounted
 
 const Fitting := preload("res://src/econ/fitting.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
+const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const Economy := preload("res://src/econ/economy.gd")
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Lint := preload("res://src/view/projection_lint.gd")
 
 var reg
 var issues: Array = []
+var _exceptions: Dictionary = {}
+var _used_exceptions: Dictionary = {}
 
 func validate(registry) -> Array:
 	reg = registry
 	issues = []
+	_exceptions = {}
+	_used_exceptions = {}
+	_load_exceptions(reg)
 	for e in reg.errors:
 		issues.append(e)
 	_check_schema_docs()
 	for id in reg.defs.keys():
 		_check_def(reg.defs[id], str(reg.sources.get(id, "")))
 	_check_semantics()
+	# An exception whose warning never fires is dead justification, so it is reported too.
+	for key in _exceptions.keys():
+		if not _used_exceptions.has(key):
+			var parts := str(key).split("|")
+			_add("warning", "stale_exception", "room/%s" % str(parts[0]), "the exception for '%s' is no longer needed" % str(parts[1]))
 	return issues
 
 func error_count() -> int:
@@ -284,6 +295,38 @@ func _check_semantics() -> void:
 		if not rows.is_empty() and int((rows[0] as Dictionary).get("repairs", -1)) != 0:
 			_add("error", "inflow_rows_start", "session_rule", "the first row must be the fresh town, repairs 0")
 
+	# The walk from the brake to the lift exit is the bet: a player commits to it before the cage
+	# arrives, and the cage no longer announces itself. If the walk gets short the bet disappears and the
+	# answer is back on the screen, so the room must keep a route worth committing to.
+	for room in reg.of_type("room"):
+		var crossing2: Dictionary = room.get("crossing", {})
+		var brake_station := str(crossing2.get("under_brake_station", ""))
+		var exit_station2 := str(crossing2.get("under_lift_exit_station", ""))
+		if brake_station.is_empty() or exit_station2.is_empty():
+			continue
+		var under: Dictionary = room.get("layers", {}).get("under", {})
+		var station_cells: Dictionary = {}
+		for st in under.get("stations", []):
+			station_cells[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		if not station_cells.has(brake_station) or not station_cells.has(exit_station2):
+			continue
+		var blocked_cells: Dictionary = {}
+		for b in under.get("blocked", []):
+			blocked_cells[str(b)] = true
+		var dist := _cell_distance(station_cells[brake_station], station_cells[exit_station2], under.get("grid", [0, 0]), blocked_cells)
+		# Time against time, never cells against ticks: the window must cover the walk at the slowest
+		# pace we still call deliberate, with a half again on top.
+		var pace := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
+		var window := CrossingWindow.window_ticks(room, reg.rules())
+		var needed := int(ceil(float(dist * maxi(1, pace)) * 1.5))
+		if dist < 0:
+			_add("error", "brake_to_exit_unreachable", "room/%s" % str(room.get("id", "")), "there is no under route from the brake station to the lift exit")
+		elif window < needed:
+			_room_warning("brake_to_exit_short", str(room.get("id", "")), "the walk from the brake to the exit is %d cells, %d ticks at the slowest pace, so the window needs %d and this room gives %d" % [dist, dist * maxi(1, pace), needed, window])
+		var override := int(crossing2.get("lift_window_ticks", 0))
+		if override > 0 and str(crossing2.get("lift_window_reason", "")).is_empty():
+			_add("error", "window_override_without_reason", "room/%s" % str(room.get("id", "")), "a room that overrides the derived lift window must say why")
+
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
 		var rid := str(room.get("id", ""))
@@ -304,7 +347,7 @@ func _check_semantics() -> void:
 		for g in reg.for_room("gate", str(room.get("id", ""))):
 			channels[int(g.get("channel", 0))] = true
 		if channels.size() < wanted:
-			_add("warning", "room_fewer_channels_than_inflow", "room/%s" % str(room.get("id", "")), "the inflow table asks up to %d channels; this room has %d, so it is capped by its geometry" % [wanted, channels.size()])
+			_room_warning("room_fewer_channels_than_inflow", str(room.get("id", "")), "the inflow table asks up to %d channels; this room has %d, so it is capped by its geometry" % [wanted, channels.size()])
 
 	for repair in reg.of_type("repair"):
 		if repair.has("reclaimed_fitting") and (not bool(repair.get("permanent", false)) or not Fitting.valid_config(repair["reclaimed_fitting"], reg)):
@@ -612,6 +655,48 @@ func _positioned_nodes(reg, room: Dictionary, layer_name: String, station_cells:
 	return out
 
 ## Every key the rules declare, nested groups included: a dead setting hides just as well inside a block.
+## Cells from a to b across a layer grid, avoiding blocked cells. -1 when there is no route.
+## A warning a room is allowed to keep, with a reason. An exception with no reason is an error, and an
+## exception whose warning never fires is reported, so the list cannot fill with dead justifications.
+func _room_warning(code: String, room_id: String, message: String) -> void:
+	var key := "%s|%s" % [room_id, code]
+	_used_exceptions[key] = true
+	if _exceptions.has(key):
+		if str(_exceptions[key]).is_empty():
+			_add("error", "exception_without_reason", "room/%s" % room_id, "the exception for '%s' carries no reason" % code)
+		return
+	_add("warning", code, "room/%s" % room_id, message)
+
+func _load_exceptions(reg) -> void:
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		for e in room.get("validator_exceptions", []):
+			var code := str((e as Dictionary).get("code", ""))
+			if code.is_empty():
+				continue
+			_exceptions["%s|%s" % [rid, code]] = str((e as Dictionary).get("reason", ""))
+
+func _cell_distance(a: Array, b: Array, grid: Array, blocked: Dictionary) -> int:
+	if a.size() != 2 or b.size() != 2:
+		return -1
+	var start := Vector2i(int(a[0]), int(a[1]))
+	var goal := Vector2i(int(b[0]), int(b[1]))
+	var seen := {start: 0}
+	var queue: Array = [start]
+	while not queue.is_empty():
+		var cur: Vector2i = queue.pop_front()
+		if cur == goal:
+			return int(seen[cur])
+		for step in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = cur + step
+			if n.x < 0 or n.y < 0 or n.x >= int(grid[0]) or n.y >= int(grid[1]):
+				continue
+			if blocked.has(str([n.x, n.y])) or seen.has(n):
+				continue
+			seen[n] = int(seen[cur]) + 1
+			queue.append(n)
+	return -1
+
 func _rule_keys(value, prefix: String = "") -> Array:
 	var out: Array = []
 	if typeof(value) != TYPE_DICTIONARY:

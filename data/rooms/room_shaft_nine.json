@@ -198,8 +198,7 @@
         "under_lift_detour_stations": [
           "st.east",
           "st.stair"
-        ],
-        "lift_window_ticks": 30
+        ]
       },
       "brake_gate": "gate.shaft_nine.east",
       "under_start_station": "st.east"

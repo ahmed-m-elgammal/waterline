@@ -138,7 +138,13 @@
       "art_ref": "art.slackwater_weir.tiles",
       "fixture_clearance": 2,
       "notes": "One channel, one bay. The weir sill is the first thing a pair ever fixes: it is the room that teaches the chain and it pays the first service tab.",
-      "under_start_station": "st.weir"
+      "under_start_station": "st.weir",
+      "validator_exceptions": [
+        {
+          "code": "room_fewer_channels_than_inflow",
+          "reason": "The first room a pair sees. It teaches one chain on purpose, so one channel is the lesson rather than a cap, and the inflow table asking for two here would teach the wrong first room."
+        }
+      ]
     }
   ]
 }

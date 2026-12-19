@@ -63,7 +63,13 @@ static func _landing_improvement(state) -> String:
 ## The lift is felt, not named. The under player should learn in two runs that a swaying cage means the
 ## way up is there, and should not be able to read the rule off the screen in one glance. The sim keeps
 ## its own state names; the screen gets what the body would know.
-static func _felt_cage(lift: String) -> String:
+static func _felt_cage(actor: Dictionary, tick: int) -> String:
+	var lift := str(actor.get("lift", "waiting"))
+	if lift == "missed":
+		# Two silences, not one: the cage goes still first and is empty a moment later, so the under
+		# player learns "it went without me" as distinct from "it never came", and learns nothing about
+		# the surface's half of the room.
+		return "settling" if tick - int(actor.get("lift_missed_tick", -99)) < 8 else "gone"
 	match lift:
 		"available":
 			return "swaying"
@@ -167,7 +173,7 @@ static func under(state, reg) -> Dictionary:
 		"grid": (layer.get("grid", [0, 0]) as Array).duplicate(),
 		"blocked": (layer.get("blocked", []) as Array).duplicate(true),
 		"pressure": state.water(room),
-		"you": {"station": str(under_actor.get("station", "")), "cage": _felt_cage(str(under_actor.get("lift", "waiting"))),
+		"you": {"station": str(under_actor.get("station", "")), "cage": _felt_cage(under_actor, int(state.data["tick"])),
 			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
 		"nook": _landing_improvement(state),
