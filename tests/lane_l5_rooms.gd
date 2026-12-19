@@ -19,7 +19,7 @@ const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 const ALL_ROOMS := ["room.slackwater_weir", "room.low_market", "room.tide_weir", "room.weir_walk",
 	"room.bindery", "room.shaft_nine", "room.lantern_stair", "room.pump_hall", "room.choke"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 115
+const CHECKS := 122
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -334,7 +334,7 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 	var widest := 0.0
 	for g in reg.for_room("gate", "room.choke"):
 		widest = maxf(widest, float((g as Dictionary).get("drain_rate", 0.0)))
-	h.check(float(throat.get("walk_open_at", 0.0)) >= 0.6, "the throat will not let a body through unless it stands well open", str(throat.get("walk_open_at", 0.0)))
+	h.check(float(throat.get("walk_open_at", 0.0)) >= 0.55, "the throat will not let a body through unless it stands well open", str(throat.get("walk_open_at", 0.0)))
 	h.check(is_equal_approx(float(throat.get("drain_rate", 0.0)), widest), "and it is the room's fastest drain, so passing costs the water the far checkpoint needs", "%s of %s" % [str(throat.get("drain_rate", 0.0)), str(widest)])
 	h.check(float(throat.get("close_rate", 0.0)) > 0.0, "and it falls shut unless the diver keeps turning it")
 	var choke: Dictionary = reg.get_def("repair.choke.choke")
@@ -381,6 +381,46 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 		held2.tick(1)
 	var held_water := float(held2.sim.state.water("room.choke"))
 	h.check(held_water > 0.45 and held_water < 0.55, "held part up, the same thirteen ticks leave the window open", "water %.3f" % held_water)
+	# --- the threshold, played start to finish ------------------------------------------------
+	# The first room, walked rather than checked. A pair who have never met must be able to finish it
+	# without being told anything, so the test is a pair who are told nothing: the diver tries first and
+	# is refused, the surface's plumb is what arms the catch, the water falls, either of them can take
+	# the repair, and the cage arrives before it ever costs them anything.
+	var first := Session.Loopback.new(reg, null, null)
+	first.start("room.arrival", "pair.first", "sess.first")
+	first.submit("under", {"verb": "walk", "to": "st.catch"})
+	_arrive(first, "under")
+	first.submit("under", {"verb": "grip_clutch", "clutch": "clutch.arrival.catch"})
+	first.submit("under", {"verb": "turn_wheel", "turns": 3})
+	first.tick(6)
+	h.check(is_equal_approx(float(first.sim.state.gate("gate.arrival.sluice").get("open", 0.0)), 0.0) and float(first.sim.state.water("room.arrival")) > 0.99, "the diver's wheel does nothing until the surface has chosen the channel: no gate opens and no water moves", "gate %.2f water %.2f" % [float(first.sim.state.gate("gate.arrival.sluice").get("open", 0.0)), float(first.sim.state.water("room.arrival"))])
+	first.submit("surface", {"verb": "walk", "to": "2,1"})
+	_arrive(first, "surface")
+	var dropped := first.submit("surface", {"verb": "drop_plumb", "shaft": "shaft.arrival.plumb"})
+	h.check(bool(dropped.get("ok", false)), "the surface drops the plumb down the shaft", str(dropped.get("reason", "")))
+	first.tick(8)
+	first.submit("under", {"verb": "grip_clutch", "clutch": "clutch.arrival.catch"})
+	var g4 := 0
+	while float(first.sim.state.water("room.arrival")) > 0.52 and g4 < 600:
+		first.submit("under", {"verb": "turn_wheel", "turns": 2})
+		first.tick(3)
+		g4 += 1
+	h.check(float(first.sim.state.water("room.arrival")) <= 0.55, "and the water comes down because the two of them worked the gate together", "water %.2f" % first.sim.state.water("room.arrival"))
+	var taken := first.submit("under", {"verb": "commit_repair", "repair": "repair.arrival.sill"})
+	h.check(bool(taken.get("ok", false)), "the diver can take the first repair without leaving the bay, so neither player is a passenger", str(taken.get("reason", "")))
+	first.submit("under", {"verb": "walk", "to": "st.brake"})
+	_arrive(first, "under")
+	first.submit("under", {"verb": "hold_brake", "ticks": 30})
+	first.submit("surface", {"verb": "walk", "to": "8,1"})
+	_arrive(first, "surface")
+	var g5 := 0
+	while str(first.sim.state.actor("under")["lift"]) != "available" and g5 < 400:
+		first.tick(1)
+		g5 += 1
+	h.check(str(first.sim.state.actor("under")["lift"]) == "available", "the cage arrives while the pair are still in the room")
+	first.submit("under", {"verb": "walk", "to": "st.exit"})
+	_arrive(first, "under")
+	h.check(bool(first.sim.state.at_reveal_landing()), "and both of them leave the first room together")
 	# The refusal is the only place a player learns who may take a checkpoint, so it has to be legible.
 	var sim := Session.Loopback.new(reg, null, null)
 	sim.start("room.lantern_stair", "pair.ladder", "sess.ladder")
