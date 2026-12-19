@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 316
+const EXPECTED_CHECKS := 318
 
 var passed := 0
 var failed := 0
@@ -927,7 +927,7 @@ func _t_a_wheel_with_nothing_left_to_move_says_so() -> void:
 	check(open_now >= float(sim.state.gate(gate_id).get("max_open", 1.0)), "the wheel opens its sluice", "open=%.2f after %d turns" % [open_now, guard])
 	var spare: Dictionary = sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 4})
 	check(not bool(spare.get("ok", false)), "a turn with nothing left to move is refused, not silently accepted", str(spare.get("detail", "")))
-	check(str(spare.get("reason", "")).contains("already open"), "and the refusal says the work is done", str(spare.get("reason", "")))
+	check(str(spare.get("reason", "")).contains("as far open as it goes"), "and the refusal says the work is done", str(spare.get("reason", "")))
 	check(absf(float(sim.state.gate(gate_id).get("open", 0.0)) - open_now) < 0.001, "the refused turn undid nothing")
 
 ## The span takes weight. A diver standing at the brake has to be able to tell that someone is on the
@@ -972,6 +972,12 @@ func _t_the_span_takes_weight() -> void:
 		if not before_keys.has(k):
 			added.append(k)
 	check(added == ["span"] or added.is_empty(), "the cue adds one field and no others", str(added))
+	# The span going light: the crossing is behind them and the weight is off the bridge. That is the
+	# release signal, and it is the only thing that lets a diver hold for exactly as long as the crossing
+	# takes, which is a number they cannot know and their partner cannot tell them.
+	check(_walk_to(sim, "surface", "%d,%d" % [int((room.get("doors", {}) as Dictionary).get("landing", [0, 0])[0]), int((room.get("doors", {}) as Dictionary).get("landing", [0, 0])[1])]), "the surface crosses to the landing")
+	var cleared := Views.under(sim.state, reg)
+	check(str(cleared.get("span", "")) == "clear", "the span goes light once the crossing is behind them", str(cleared.get("span", "")))
 
 ## The town's progress, not the room's. A fresh pair are supposed to find the town easier because of what
 ## other pairs did, in ANY room. Indexed by the room's own repairs, every room opened at the first row on

@@ -217,6 +217,12 @@ static func _span_weight(state, room_def: Dictionary) -> String:
 		var cell: Array = c
 		if cell.size() == 2 and int(cell[0]) == int(here[0]) and int(cell[1]) == int(here[1]):
 			return "loaded"
+	# THE SPAN GOING LIGHT. Once the crossing is behind them the weight is off the bridge, and that is the
+	# moment the hold has done its job. The diver holds until the span goes light rather than guessing how
+	# long their partner's walk will take, which is the one thing they cannot know: a person clicking takes
+	# a tick a cell and a person taking their time takes forty times that.
+	if state.span_cleared_tick() >= 0:
+		return "clear"
 	return "empty"
 
 static func _cage_seen(actor: Dictionary, tick: int) -> String:

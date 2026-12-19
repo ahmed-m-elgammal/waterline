@@ -891,7 +891,10 @@ func _do_turn(actor: String, turns: int) -> Dictionary:
 		if not gate_here.is_empty():
 			var g_here := state.gate(gate_here)
 			if float(g_here.get("open", 0.0)) >= float(g_here.get("max_open", 1.0)):
-				return _reject("turn_wheel", actor, "the sluice this wheel drives is already open: there is nothing left for the wheel to move")
+				# As far open as it goes, which is not the same as wide open: the choke's throat stops at
+				# a band, and a player reading "already open" at a number below full would think the game
+				# was refusing a turn that would have done something.
+				return _reject("turn_wheel", actor, "the sluice this wheel drives is as far open as it goes: there is nothing left for the wheel to move")
 	var load := remaining + float(d["torque_per_turn"]) * float(turns)
 	var capped := minf(float(d["max_torque"]), load)
 	if capped > 0.0:
