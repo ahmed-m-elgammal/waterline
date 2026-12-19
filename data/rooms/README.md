@@ -66,3 +66,10 @@ away, and a walk costs no ticks. So walls and the long way round are drawn but n
 `crossing.walk_ticks_per_cell` is authored and unused. Until the walk is priced, the under player
 holding the brake costs them their lift and buys the surface player nothing they cannot do in one
 intent. The geometry is authored for the day that lands; the decision is not live yet.
+
+## On purpose: the brake and the pin fight each other
+
+In Lantern Stair the lane fork is 20 cells from the Lane glass rack, and holding the crossing at
+[9,6] makes it 12. That is deliberate. A player who pinned a read and then chose to hold the brake
+made two decisions that cost each other, and that tension is the point. Do not tidy it away by
+moving the fork or the span closer together.

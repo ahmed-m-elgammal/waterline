@@ -11,6 +11,7 @@ const TownStore := preload("res://src/meta/town_store.gd")
 const Session := preload("res://src/net/session.gd")
 const Views := preload("res://src/view/projection.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
+const Validator := preload("res://src/core/validate/validator.gd")
 
 const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 const TMP := "user://waterline_l5"
@@ -26,6 +27,7 @@ func run(h) -> void:
 		_t_neither_layer_alone(h, reg, rid)
 	_t_town_remembers(h, reg)
 	_t_a_room_pays_once(h, reg)
+	_t_a_repair_cannot_buy_power(h, reg)
 	_t_fixtures_keep_clear(h, reg)
 	_t_under_fixtures_have_a_station(h, reg)
 	_t_read_fork_is_worth_a_pin(h, reg)
@@ -175,6 +177,35 @@ func _t_a_room_pays_once(h, reg) -> void:
 	h.check(not bool(replay.get("ok", false)), "a committed repair cannot be committed again, so it cannot pay again")
 	h.check(int(second.sim.state.balance("pair", "service_tab")) == 0, "the replay pays nothing", str(second.sim.state.balance("pair", "service_tab")))
 	h.check(again.committed_in_room("room.slackwater_weir").size() == 1, "the town still files exactly one repair for the room")
+
+## Ruling of 19 Dec: a repair may pay the pair and the town, never the profile, and never hand over
+## a tool or an unlock. Fixing a room must not hand the pair that fixed it power.
+func _t_a_repair_cannot_buy_power(h, reg) -> void:
+	var root := TMP + "/case_repair_power"
+	for p in SL.list_json("res://data"):
+		var r := SL.read_json(str(p))
+		if bool(r["ok"]):
+			SL.write_json(root + "/" + str(p).replace("res://data/", ""), r["data"])
+	var path := root + "/rooms/fittings_slackwater_weir.json"
+	var read := SL.read_json(path)
+	if not bool(read["ok"]):
+		h.check(false, "the mutated data copy was written")
+		return
+	var doc: Dictionary = read["data"]
+	for d in doc["defs"]:
+		if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "repair":
+			d["grants"].append({"op": "wallet.grant", "wallet": "profile", "currency": "signal", "amount": 5})
+			d["grants"].append({"op": "tool.grant", "tool": "tool.brass_lamp", "amount": 1})
+			break
+	SL.write_json(path, doc)
+	var copy := DefRegistry.new()
+	copy.load_all(root)
+	var v := Validator.new()
+	var codes: Array = []
+	for i in v.validate(copy):
+		codes.append(str(i.get("code", "")))
+	h.check(codes.has("repair_pays_profile"), "a repair may not pay the profile", str(codes))
+	h.check(codes.has("repair_grants_a_thing"), "a repair may not hand over a tool", str(codes))
 
 # --- content rules ------------------------------------------------------------
 func _machinery(reg, rid) -> Dictionary:
