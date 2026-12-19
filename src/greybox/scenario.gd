@@ -48,22 +48,55 @@ static func run(session, trace: Array = []) -> Dictionary:
 	_step(session, trace, out, "under", {"verb": "turn_wheel", "turns": 4})
 	session.tick(20)
 
-	# 4. The under player holds the bridge brake so the surface player can cross, and misses their lift.
-	_walk(session, trace, out, "under", "st.east")
-	# The window follows the room: hold past this room's own window, or the lift never leaves without them
-	# and the sacrifice the ending is built on never happens.
+	# 4. The bridge beat. The under player stands at the brake, holds the span steady, and the surface
+	#    player crosses it while it is held. Holding costs the holder their own lift, which is the whole
+	#    sacrifice: the other player never sees the price.
 	var window := CrossingWindow.window_ticks(session.sim.room_def_for_test(), session.sim.rules)
+	var lift_ready := 0
+	while str(session.sim.state.actor("under")["lift"]) == "waiting" and lift_ready < 400:
+		session.tick(1)
+		lift_ready += 1
+	trace.append("the lift is at the foot of the stairs after %d ticks" % lift_ready)
+	_walk(session, trace, out, "under", "st.east")
 	_step(session, trace, out, "under", {"verb": "hold_brake", "ticks": window + 2})
-	session.tick(window + 4)
+	_walk(session, trace, out, "surface", "10,0")
+	_walk(session, trace, out, "surface", "10,1")
+	var missed := 0
+	while not bool(session.sim.state.actor("under").get("lift_missed", false)) and missed < window + 40:
+		session.tick(1)
+		missed += 1
+	trace.append("the lift went up without them after %d ticks" % missed)
 
-	# 5. The repair commits permanently into the town, then the lantern goes up at the landing.
-	#    On a second run the room is already repaired: this pair inherits it and never learns who did it.
+	# 5. The repair commits permanently into the town, then the second lift carries the under player up.
+	#    Missing a lift costs a window, not the run: it comes back.
 	if bool(session.sim.state.repair("repair.shaft_nine.stair").get("committed", false)):
 		trace.append("the stair was already repaired; this pair inherited it")
 		out["inherited"] = true
 	else:
 		_step(session, trace, out, "surface", {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"})
-	trace.append("channels held: %d of %d" % [session.sim.state.channels_held(), session.sim.state.channels_required()])
+	# Their hands come off the brake, and the lift comes back for them.
+	var free := 0
+	while bool(session.sim.state.brake().get("held", false)) and free < 400:
+		session.tick(1)
+		free += 1
+	var back := 0
+	while str(session.sim.state.actor("under")["lift"]) != "available" and back < 400:
+		session.tick(1)
+		back += 1
+	_walk(session, trace, out, "under", "st.east")
+	_walk(session, trace, out, "under", "st.stair")
+	var arrival := 0
+	while str(session.sim.state.actor("under")["lift"]) != "arrived" and arrival < 200:
+		session.tick(1)
+		arrival += 1
+	trace.append("the second lift carried them up after %d ticks" % arrival)
+
+	# 6. Both at the landing: the reveal, and the lantern for whoever comes next.
+	var reveal := 0
+	while not bool(session.sim.state.at_reveal_landing()) and reveal < 120:
+		session.tick(1)
+		reveal += 1
+	trace.append("channels held: %d of %d, reveal: %s" % [session.sim.state.channels_held(), session.sim.state.channels_required(), str(session.sim.state.at_reveal_landing())])
 	_walk(session, trace, out, "surface", "10,1")
 	_step(session, trace, out, "surface", {"verb": "place_lantern", "node": "landing.east"})
 

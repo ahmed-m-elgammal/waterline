@@ -148,6 +148,14 @@ func _new_sim(reg, town = null, profile = null) -> WorldSim:
 
 ## The under player holds the brake with their hands, which means standing at it. Every brake test
 ## walks there first: a brake held from across the room is a teleport with extra steps.
+## With the crossing running, the brake refuses until the bridge is deep enough. That is the beat a
+## pair learns, so tests wait for it rather than assuming it.
+func _wait_for_lift(sim, limit: int = 400) -> void:
+	var guard := 0
+	while str(sim.state.actor("under").get("lift", "waiting")) == "waiting" and guard < limit:
+		sim.step(1)
+		guard += 1
+
 func _stand_at_brake(sim) -> bool:
 	var room := str(sim.state.data["room"])
 	var station := str((sim.reg.get_def(room).get("crossing", {}) as Dictionary).get("under_brake_station", ""))
@@ -947,6 +955,7 @@ func _t_brake_is_free() -> void:
 		"charges": JSON.stringify(sim.state.data["tool_charges"], "", true)
 	}
 	_stand_at_brake(sim)
+	_wait_for_lift(sim)
 	var brake_window := CrossingWindow.window_ticks(reg.get_def("room.shaft_nine"), reg.rules())
 	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": brake_window + 2})
 	check(bool(held["ok"]), "the under player can hold the brake")

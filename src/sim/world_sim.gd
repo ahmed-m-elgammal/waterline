@@ -594,8 +594,15 @@ func _advance_lift() -> void:
 		state.set_actor("under", {"lift": "available", "lift_due": state.tick() + window})
 		state.push_event("lift.ready", "the lift is at the foot of the stairs", ["under"])
 	elif str(you["lift"]) == "available" and state.tick() >= int(you["lift_due"]):
-		state.set_actor("under", {"lift": "missed", "lift_missed": true})
+		state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick()})
 		state.push_event("lift.missed", "the lift goes up empty", ["under"])
+	elif str(you["lift"]) == "missed" and not bool(state.brake().get("held", false)):
+		# The lift comes back. Without this the canon's own beat is fatal: the under player holds the
+		# brake so the other can cross, misses their lift, and the room can never be finished. Missing a
+		# lift costs a window, not the run.
+		var window2 := CrossingWindow.window_ticks(_room_def(), rules)
+		if state.tick() >= int(you.get("lift_missed_tick", 0)) + window2:
+			state.set_actor("under", {"lift": "waiting", "lift_missed": false})
 
 func _do_drop_plumb(actor: String, shaft_id: String) -> Dictionary:
 	if not state.fittings("shafts").has(shaft_id):
