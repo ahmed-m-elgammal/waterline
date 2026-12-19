@@ -1,0 +1,15 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "service_tab",
+      "type": "currency",
+      "display_name": "Service tab",
+      "symbol": "st",
+      "scope": "pair",
+      "max": 99,
+      "role_private": true,
+      "doc": "Room content's first money. Role-private: each role holds its own balance inside the pair wallet, so one grant of 2 pays each role 2. Paid once per room, from that room's first checkpoint repair."
+    }
+  ]
+}

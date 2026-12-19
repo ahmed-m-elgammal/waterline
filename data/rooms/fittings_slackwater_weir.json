@@ -1,0 +1,100 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "gate.slackwater_weir.main",
+      "type": "gate",
+      "room": "room.slackwater_weir",
+      "channel": 1,
+      "surface_cell": [5, 0],
+      "under_station": "st.weir",
+      "drain_rate": 1.1,
+      "max_open": 1.0,
+      "open_ticks": 10,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "shaft.slackwater_weir.main",
+      "type": "shaft",
+      "room": "room.slackwater_weir",
+      "surface_cell": [2, 1],
+      "under_station": "st.weir",
+      "channel": 1,
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.slackwater_weir.main",
+      "type": "clutch",
+      "room": "room.slackwater_weir",
+      "under_station": "st.weir",
+      "channel": 1,
+      "grip_ticks": 300,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.slackwater_weir.main",
+      "type": "drive",
+      "room": "room.slackwater_weir",
+      "under_station": "st.weir",
+      "torque_per_turn": 0.3,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.slackwater_weir.sill",
+      "type": "repair",
+      "room": "room.slackwater_weir",
+      "requires": {"water_at_most": 0.25},
+      "by": ["surface", "under"],
+      "grants": [
+        {"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
+        {"op": "repair.commit", "repair": "repair.slackwater_weir.sill"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the weir sill is dry"}
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "doc": "First checkpoint of the room, and the pair's first money: two service tabs into a role-private balance, one per role."
+    },
+    {
+      "id": "fixture.slackwater_weir.brass_lamp",
+      "type": "fixture",
+      "room": "room.slackwater_weir",
+      "layer": "surface",
+      "cell": [8, 2],
+      "label": "Brass lamp (survey)",
+      "tool": "tool.brass_lamp",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.slackwater_weir.lane_glass",
+      "type": "fixture",
+      "room": "room.slackwater_weir",
+      "layer": "surface",
+      "cell": [9, 4],
+      "label": "Lane glass (rack)",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.slackwater_weir.echo_fork",
+      "type": "fixture",
+      "room": "room.slackwater_weir",
+      "layer": "under",
+      "cell": [2, 4],
+      "label": "Echo fork (rack)",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.slackwater_weir.drag_hook",
+      "type": "fixture",
+      "room": "room.slackwater_weir",
+      "layer": "under",
+      "cell": [8, 1],
+      "label": "Drag hook (survey)",
+      "tool": "tool.drag_hook",
+      "art_ref": "art.fixture_rack"
+    }
+  ]
+}

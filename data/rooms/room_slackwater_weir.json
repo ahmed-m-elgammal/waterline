@@ -1,0 +1,47 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "room.slackwater_weir",
+      "type": "room",
+      "title": "Slackwater Weir",
+      "tier": 1,
+      "layers": {
+        "surface": {
+          "grid": [11, 7],
+          "blocked": [[0,0],[10,0],[0,6],[10,6],[4,2],[4,3],[4,4],[6,4],[6,5]]
+        },
+        "under": {
+          "grid": [11, 7],
+          "blocked": [[0,0],[10,0],[0,6],[10,6],[3,1],[3,2],[7,4],[7,5]],
+          "stations": [
+            {
+              "id": "st.weir",
+              "cell": [5, 4],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.slackwater_weir.echo_fork",
+              "cell": [2, 4],
+              "kind": "tool_bay"
+            },
+            {
+              "id": "st.slackwater_weir.drag_hook",
+              "cell": [8, 1],
+              "kind": "tool_bay"
+            }
+          ]
+        }
+      },
+      "doors": {
+        "surface_entry": [1, 1],
+        "under_entry": [1, 5],
+        "landing": [9, 1]
+      },
+      "repairs": ["repair.slackwater_weir.sill"],
+      "art_ref": "art.slackwater_weir.tiles",
+      "fixture_clearance": 2,
+      "notes": "One channel, one bay. The weir sill is the first thing a pair ever fixes: it is the room that teaches the chain and it pays the first service tab."
+    }
+  ]
+}
