@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_queue_test()
 	_authority_test()
 	_disconnect_test()
+	_ending_reaches_the_client()
 	_idle_test()
 	_pacer_test()
 	_motion_test()
@@ -174,6 +175,35 @@ class FakeClock extends RefCounted:
 
 	func read_msec() -> int:
 		return now_msec
+
+## THE ENDING REACHES A CLIENT. Ending.record was written, tested and watched firing in a lane, and no
+## session carried it: the crossing was dropped the instant it closed, so frame_for returned nothing from
+## that moment and a pair who finished were told nothing about what they had done. This is the end-to-end
+## proof: a real host, a real pair, a real close, and the ending on the frame the client asks for after.
+func _ending_reaches_the_client() -> void:
+	var reg := _registry(3, 120)
+	reg.rules()["tick_hz"] = 3
+	var clock := FakeClock.new()
+	var host := MatchHost.new(reg, null, ROOM, clock.read_msec)
+	for peer in ["held", "rode"]:
+		host.connected(peer)
+		host.receive(peer, {"kind": "join"})
+	clock.now_msec = 3000
+	host.service_lobby()
+	_check(host.status_for("held").get("state") == "crossing", "the pair are in a crossing")
+	var live_view = host.frame_for("held").get("view", {})
+	_check(typeof(live_view) == TYPE_DICTIONARY and live_view.get("ending", null) == {}, "no ending is on the wire while the run is live")
+	host.disconnected("held")
+	var final := host.frame_for("rode")
+	_check(not final.is_empty(), "the closed crossing still serves the frame that carries the ending")
+	var ending = final.get("view", {}).get("ending", null)
+	_check(typeof(ending) == TYPE_DICTIONARY and not (ending as Dictionary).is_empty(), "and that frame carries the ending, end to end")
+	if typeof(ending) == TYPE_DICTIONARY:
+		var rec: Dictionary = ending
+		_check(str(rec.get("ending", "")) != "", "with the ending's own name on it: " + str(rec.get("ending", "")))
+		_check(rec.get("account", null) != null, "and the account of what the pair did")
+	host.service_lobby()
+	_check(host.frame_for("rode").is_empty(), "and the crossing is gone on the next service tick, with no ghost simulation")
 
 func _idle_test() -> void:
 	var reg := _registry(3, 120)
