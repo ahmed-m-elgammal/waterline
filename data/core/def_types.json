@@ -6,181 +6,544 @@
     "room": {
       "doc": "One physical place in the town, two layers. Gates, shafts, clutches, drives and repairs live in their own defs and point back at the room id.",
       "fields": {
-        "title": {"kind": "string", "required": true},
-        "tier": {"kind": "int", "min": 0},
+        "title": {
+          "kind": "string",
+          "required": true
+        },
+        "tier": {
+          "kind": "int",
+          "min": 0
+        },
         "layers": {
-          "kind": "dict", "required": true,
+          "kind": "dict",
+          "required": true,
           "fields": {
-            "surface": {"kind": "dict", "required": true, "fields": {
-              "grid": {"kind": "cell", "required": true},
-              "blocked": {"kind": "point_list"}
-            }},
-            "under": {"kind": "dict", "required": true, "fields": {
-              "grid": {"kind": "cell", "required": true},
-              "blocked": {"kind": "point_list"},
-              "stations": {"kind": "list", "required": true}
-            }}
+            "surface": {
+              "kind": "dict",
+              "required": true,
+              "fields": {
+                "grid": {
+                  "kind": "cell",
+                  "required": true
+                },
+                "blocked": {
+                  "kind": "point_list"
+                }
+              }
+            },
+            "under": {
+              "kind": "dict",
+              "required": true,
+              "fields": {
+                "grid": {
+                  "kind": "cell",
+                  "required": true
+                },
+                "blocked": {
+                  "kind": "point_list"
+                },
+                "stations": {
+                  "kind": "list",
+                  "required": true
+                }
+              }
+            }
           }
         },
         "doors": {
-          "kind": "dict", "required": true,
+          "kind": "dict",
+          "required": true,
           "fields": {
-            "surface_entry": {"kind": "cell", "required": true},
-            "under_entry": {"kind": "cell", "required": true},
-            "landing": {"kind": "cell", "required": true}
+            "surface_entry": {
+              "kind": "cell",
+              "required": true
+            },
+            "under_entry": {
+              "kind": "cell",
+              "required": true
+            },
+            "landing": {
+              "kind": "cell",
+              "required": true
+            }
           }
         },
-        "repairs": {"kind": "id_list", "of": "repair"},
-        "art_ref": {"kind": "id_ref", "of": "art_ref", "required": true},
-        "notes": {"kind": "string"}
+        "repairs": {
+          "kind": "id_list",
+          "of": "repair"
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref",
+          "required": true
+        },
+        "notes": {
+          "kind": "string"
+        }
       }
     },
     "gate": {
       "doc": "A sluice driven by exactly one channel. It is the only thing that drains water.",
       "fields": {
-        "room": {"kind": "id_ref", "of": "room", "required": true},
-        "channel": {"kind": "int", "required": true, "min": 0},
-        "surface_cell": {"kind": "cell", "required": true},
-        "under_station": {"kind": "string", "required": true},
-        "drain_rate": {"kind": "float", "required": true, "min": 0.0},
-        "max_open": {"kind": "float", "min": 0.0, "max": 1.0},
-        "open_ticks": {"kind": "int", "min": 1},
-        "art_ref": {"kind": "id_ref", "of": "art_ref"}
+        "room": {
+          "kind": "id_ref",
+          "of": "room",
+          "required": true
+        },
+        "channel": {
+          "kind": "int",
+          "required": true,
+          "min": 0
+        },
+        "surface_cell": {
+          "kind": "cell",
+          "required": true
+        },
+        "under_station": {
+          "kind": "string",
+          "required": true
+        },
+        "drain_rate": {
+          "kind": "float",
+          "required": true,
+          "min": 0.0
+        },
+        "max_open": {
+          "kind": "float",
+          "min": 0.0,
+          "max": 1.0
+        },
+        "open_ticks": {
+          "kind": "int",
+          "min": 1
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
+        }
       }
     },
     "shaft": {
       "doc": "Surface-side selection. Dropping the keyed plumb weight here selects a channel; the surface player cannot move anything else.",
       "fields": {
-        "room": {"kind": "id_ref", "of": "room", "required": true},
-        "surface_cell": {"kind": "cell", "required": true},
-        "under_station": {"kind": "string", "required": true},
-        "channel": {"kind": "int", "required": true, "min": 0},
-        "travel_ticks": {"kind": "int", "min": 1},
-        "art_ref": {"kind": "id_ref", "of": "art_ref"}
+        "room": {
+          "kind": "id_ref",
+          "of": "room",
+          "required": true
+        },
+        "surface_cell": {
+          "kind": "cell",
+          "required": true
+        },
+        "under_station": {
+          "kind": "string",
+          "required": true
+        },
+        "channel": {
+          "kind": "int",
+          "required": true,
+          "min": 0
+        },
+        "travel_ticks": {
+          "kind": "int",
+          "min": 1
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
+        }
       }
     },
     "clutch": {
       "doc": "Under-side coupling. Catches on its own when its channel is selected; the under player can only feel that it caught.",
       "fields": {
-        "room": {"kind": "id_ref", "of": "room", "required": true},
-        "under_station": {"kind": "string", "required": true},
-        "channel": {"kind": "int", "required": true, "min": 0},
-        "grip_ticks": {"kind": "int", "min": 1},
-        "art_ref": {"kind": "id_ref", "of": "art_ref"}
+        "room": {
+          "kind": "id_ref",
+          "of": "room",
+          "required": true
+        },
+        "under_station": {
+          "kind": "string",
+          "required": true
+        },
+        "channel": {
+          "kind": "int",
+          "required": true,
+          "min": 0
+        },
+        "grip_ticks": {
+          "kind": "int",
+          "min": 1
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
+        }
       }
     },
     "drive": {
       "doc": "The under-side wheel. Turning it transmits torque to whatever clutch has caught at its station.",
       "fields": {
-        "room": {"kind": "id_ref", "of": "room", "required": true},
-        "under_station": {"kind": "string", "required": true},
-        "torque_per_turn": {"kind": "float", "required": true, "min": 0.0},
-        "torque_decay": {"kind": "float", "min": 0.0},
-        "max_torque": {"kind": "float", "min": 0.0},
-        "art_ref": {"kind": "id_ref", "of": "art_ref"}
+        "room": {
+          "kind": "id_ref",
+          "of": "room",
+          "required": true
+        },
+        "under_station": {
+          "kind": "string",
+          "required": true
+        },
+        "torque_per_turn": {
+          "kind": "float",
+          "required": true,
+          "min": 0.0
+        },
+        "torque_decay": {
+          "kind": "float",
+          "min": 0.0
+        },
+        "max_torque": {
+          "kind": "float",
+          "min": 0.0
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
+        }
       }
     },
     "repair": {
       "doc": "A permanent fix. Once committed it lives in the town state and every later pair inherits it.",
       "fields": {
-        "room": {"kind": "id_ref", "of": "room", "required": true},
+        "room": {
+          "kind": "id_ref",
+          "of": "room",
+          "required": true
+        },
         "requires": {
-          "kind": "dict", "required": true,
+          "kind": "dict",
+          "required": true,
           "fields": {
-            "water_at_most": {"kind": "float", "required": true, "min": 0.0, "max": 1.0},
-            "water_at_least": {"kind": "float", "min": 0.0, "max": 1.0}
+            "water_at_most": {
+              "kind": "float",
+              "required": true,
+              "min": 0.0,
+              "max": 1.0
+            },
+            "water_at_least": {
+              "kind": "float",
+              "min": 0.0,
+              "max": 1.0
+            }
           }
         },
-        "by": {"kind": "list", "required": true, "of_enum": ["surface", "under"]},
-        "grants": {"kind": "effect_list", "required": true},
-        "permanent": {"kind": "bool"},
-        "art_ref": {"kind": "id_ref", "of": "art_ref"}
+        "by": {
+          "kind": "list",
+          "required": true,
+          "of_enum": [
+            "surface",
+            "under"
+          ]
+        },
+        "grants": {
+          "kind": "effect_list",
+          "required": true
+        },
+        "permanent": {
+          "kind": "bool"
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
+        }
       }
     },
     "tool": {
       "doc": "Anything a player can carry and use. Costs and effects are data.",
       "fields": {
-        "title": {"kind": "string", "required": true},
-        "slot": {"kind": "enum", "required": true, "values": ["hand", "lamp", "rig", "key"]},
-        "usable_by": {"kind": "list", "required": true, "of_enum": ["surface", "under"]},
-        "costs": {"kind": "cost_list", "required": true},
-        "use_costs": {"kind": "cost_list"},
-        "charges": {"kind": "int", "min": -1},
-        "effects": {"kind": "effect_list", "required": true},
-        "art_ref": {"kind": "id_ref", "of": "art_ref"}
+        "title": {
+          "kind": "string",
+          "required": true
+        },
+        "slot": {
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "hand",
+            "lamp",
+            "rig",
+            "key"
+          ]
+        },
+        "usable_by": {
+          "kind": "list",
+          "required": true,
+          "of_enum": [
+            "surface",
+            "under"
+          ]
+        },
+        "costs": {
+          "kind": "cost_list",
+          "required": true
+        },
+        "use_costs": {
+          "kind": "cost_list"
+        },
+        "charges": {
+          "kind": "int",
+          "min": -1
+        },
+        "effects": {
+          "kind": "effect_list",
+          "required": true
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
+        },
+        "loadout_default": {
+          "kind": "bool",
+          "doc": "Carried into a session by default when the player owns it."
+        },
+        "read_ticks": {
+          "kind": "int",
+          "min": 0,
+          "doc": "Ticks of reading/holding before the effect fires."
+        },
+        "pin_ticks": {
+          "kind": "int",
+          "min": 0,
+          "doc": "Ticks the tool pins a piece of machinery in place."
+        }
       }
     },
     "currency": {
       "fields": {
-        "display_name": {"kind": "string", "required": true},
-        "symbol": {"kind": "string", "required": true},
-        "scope": {"kind": "enum", "required": true, "values": ["pair", "town", "profile"]},
-        "max": {"kind": "int", "min": 0}
+        "display_name": {
+          "kind": "string",
+          "required": true
+        },
+        "symbol": {
+          "kind": "string",
+          "required": true
+        },
+        "scope": {
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "pair",
+            "town",
+            "profile"
+          ]
+        },
+        "max": {
+          "kind": "int",
+          "min": 0
+        },
+        "role_private": {
+          "kind": "bool",
+          "doc": "Balance is namespaced per role inside WorldState; scope stays 'pair'."
+        }
       }
     },
     "unlock": {
       "doc": "A thing you can buy once. Costs are charged, grants are applied.",
       "fields": {
-        "title": {"kind": "string", "required": true},
-        "description": {"kind": "string"},
-        "costs": {"kind": "cost_list", "required": true},
-        "grants": {"kind": "effect_list", "required": true},
-        "art_ref": {"kind": "id_ref", "of": "art_ref"}
+        "title": {
+          "kind": "string",
+          "required": true
+        },
+        "description": {
+          "kind": "string"
+        },
+        "costs": {
+          "kind": "cost_list",
+          "required": true
+        },
+        "grants": {
+          "kind": "effect_list",
+          "required": true
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
+        }
       }
     },
     "meta": {
       "doc": "A node in the meta progression tree. requires is a list of meta ids.",
       "fields": {
-        "title": {"kind": "string", "required": true},
-        "tier": {"kind": "int", "required": true, "min": 0},
-        "requires": {"kind": "id_list", "of": "meta"},
-        "costs": {"kind": "cost_list", "required": true},
-        "grants": {"kind": "effect_list", "required": true},
-        "art_ref": {"kind": "id_ref", "of": "art_ref"}
+        "title": {
+          "kind": "string",
+          "required": true
+        },
+        "tier": {
+          "kind": "int",
+          "required": true,
+          "min": 0
+        },
+        "requires": {
+          "kind": "id_list",
+          "of": "meta"
+        },
+        "costs": {
+          "kind": "cost_list",
+          "required": true
+        },
+        "grants": {
+          "kind": "effect_list",
+          "required": true
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
+        }
       }
     },
     "art_ref": {
       "doc": "A pointer to art, never art itself. Rooms and objects name one.",
       "fields": {
-        "kind": {"kind": "enum", "required": true, "values": ["tileset", "sprite", "palette", "audio"]},
-        "source": {"kind": "string"},
-        "palette": {"kind": "dict"},
-        "notes": {"kind": "string"}
+        "kind": {
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "tileset",
+            "sprite",
+            "palette",
+            "audio"
+          ]
+        },
+        "source": {
+          "kind": "string"
+        },
+        "palette": {
+          "kind": "dict"
+        },
+        "notes": {
+          "kind": "string"
+        }
       }
     },
     "session_rule": {
       "doc": "The ruleset. Exactly one def of this type must exist; the sim reads every number here.",
       "fields": {
-        "tick_hz": {"kind": "int", "required": true, "min": 1},
-        "pair_size": {"kind": "int", "required": true, "min": 2, "max": 2},
-        "water": {"kind": "dict", "required": true, "fields": {
-          "initial": {"kind": "float", "required": true, "min": 0.0, "max": 1.0},
-          "drain_scale": {"kind": "float", "required": true, "min": 0.0},
-          "repair_threshold": {"kind": "float", "required": true, "min": 0.0, "max": 1.0}
-        }},
-        "shaft": {"kind": "dict", "fields": {
-          "default_travel_ticks": {"kind": "int", "min": 1}
-        }},
-        "clutch": {"kind": "dict", "fields": {
-          "default_grip_ticks": {"kind": "int", "min": 1}
-        }},
-        "drive": {"kind": "dict", "fields": {
-          "default_torque_per_turn": {"kind": "float", "min": 0.0}
-        }},
-        "brake": {"kind": "dict", "fields": {
-          "hold_ticks": {"kind": "int", "min": 1},
-          "lift_window_ticks": {"kind": "int", "min": 1},
-          "missed_lift_penalty": {"kind": "int", "min": 0}
-        }},
-        "lantern": {"kind": "dict", "fields": {
-          "max_per_landing": {"kind": "int", "min": 1}
-        }},
-        "pairing": {"kind": "dict", "fields": {
-          "mode": {"kind": "enum", "values": ["solo_queue", "pair_queue"]},
-          "min_wait_ticks": {"kind": "int", "min": 0}
-        }},
-        "phases": {"kind": "list", "of_enum": ["descend", "work", "crossing", "meeting", "lantern"]},
-        "auto_commit_repairs": {"kind": "bool"}
+        "tick_hz": {
+          "kind": "int",
+          "required": true,
+          "min": 1
+        },
+        "pair_size": {
+          "kind": "int",
+          "required": true,
+          "min": 2,
+          "max": 2
+        },
+        "water": {
+          "kind": "dict",
+          "required": true,
+          "fields": {
+            "initial": {
+              "kind": "float",
+              "required": true,
+              "min": 0.0,
+              "max": 1.0
+            },
+            "drain_scale": {
+              "kind": "float",
+              "required": true,
+              "min": 0.0
+            },
+            "repair_threshold": {
+              "kind": "float",
+              "required": true,
+              "min": 0.0,
+              "max": 1.0
+            }
+          }
+        },
+        "shaft": {
+          "kind": "dict",
+          "fields": {
+            "default_travel_ticks": {
+              "kind": "int",
+              "min": 1
+            }
+          }
+        },
+        "clutch": {
+          "kind": "dict",
+          "fields": {
+            "default_grip_ticks": {
+              "kind": "int",
+              "min": 1
+            }
+          }
+        },
+        "drive": {
+          "kind": "dict",
+          "fields": {
+            "default_torque_per_turn": {
+              "kind": "float",
+              "min": 0.0
+            }
+          }
+        },
+        "brake": {
+          "kind": "dict",
+          "fields": {
+            "hold_ticks": {
+              "kind": "int",
+              "min": 1
+            },
+            "lift_window_ticks": {
+              "kind": "int",
+              "min": 1
+            },
+            "missed_lift_penalty": {
+              "kind": "int",
+              "min": 0
+            }
+          }
+        },
+        "lantern": {
+          "kind": "dict",
+          "fields": {
+            "max_per_landing": {
+              "kind": "int",
+              "min": 1
+            }
+          }
+        },
+        "pairing": {
+          "kind": "dict",
+          "fields": {
+            "mode": {
+              "kind": "enum",
+              "values": [
+                "solo_queue",
+                "pair_queue"
+              ]
+            },
+            "min_wait_ticks": {
+              "kind": "int",
+              "min": 0
+            }
+          }
+        },
+        "phases": {
+          "kind": "list",
+          "of_enum": [
+            "descend",
+            "work",
+            "crossing",
+            "meeting",
+            "lantern"
+          ]
+        },
+        "auto_commit_repairs": {
+          "kind": "bool"
+        }
       }
     }
   }

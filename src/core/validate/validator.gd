@@ -217,6 +217,25 @@ func _check_semantics() -> void:
 			if str(rep.get("room", "")) != rid:
 				_add("error", "repair_room_mismatch", "room/%s" % rid, "repair '%s' belongs to room '%s'" % [str(rep_id), str(rep.get("room", ""))])
 
+	# No carried thing may finish a room by itself. Ops that move the world are flagged
+	# room_completing in effect_ops.json, and a tool may not use one: the premise is that neither
+	# layer can complete a room alone, and a tool that opens a gate breaks it for one layer.
+	# The rule is on any def that carries an `effects` list, not on the tool type by name, so a
+	# future equip or consumable type inherits it without anyone remembering to ask.
+	for did in reg.defs.keys():
+		var d: Dictionary = reg.defs[did]
+		if typeof(d.get("effects", null)) != TYPE_ARRAY:
+			continue
+		for e in d["effects"]:
+			var op := str((e as Dictionary).get("op", ""))
+			if bool(reg.effect_ops.get(op, {}).get("room_completing", false)):
+				_add("error", "tool_completes_room", "%s/%s" % [str(d.get("type", "")), str(did)], "effect '%s' can finish a room by itself; a carried thing may support a player, never replace the other one" % op)
+
+	# Role-private currency must stay in the pair scope; WorldState namespaces the balance.
+	for cur in reg.of_type("currency"):
+		if bool(cur.get("role_private", false)) and str(cur.get("scope", "")) != "pair":
+			_add("error", "role_private_scope", "currency/%s" % str(cur.get("id", "")), "role_private currencies must use scope 'pair', got '%s'" % str(cur.get("scope", "")))
+
 	# Meta tree must be acyclic and refer only to meta nodes.
 	for node in reg.of_type("meta"):
 		_check_meta(node, [])

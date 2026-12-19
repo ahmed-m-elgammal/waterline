@@ -34,6 +34,7 @@ func _initialize() -> void:
 	_t_meta_tree()
 	_t_determinism()
 	_t_new_channel_is_data_only()
+	_t_no_tool_can_finish_a_room()
 	print("")
 	print("---- %d passed, %d failed ----" % [passed, failed])
 	for f in failures:
@@ -308,6 +309,34 @@ func _t_new_channel_is_data_only() -> void:
 	sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 5})
 	sim.step(20)
 	check(float(sim.state.data["gates"]["gate.shaft_nine.third"].get("open", 0.0)) > 0.0, "the new gate opened")
+
+func _t_no_tool_can_finish_a_room() -> void:
+	print("[no carried thing finishes a room]")
+	var reg := _reg()
+	var banned: Array = []
+	for op in reg.effect_ops.keys():
+		if bool(reg.effect_ops[op].get("room_completing", false)):
+			banned.append(op)
+	check(banned.has("gate.open"), "the vocabulary marks gate.open as room-completing")
+	check(banned.has("water.set"), "the vocabulary marks water.set as room-completing")
+	check(banned.has("repair.commit"), "the vocabulary marks repair.commit as room-completing")
+	var clean := true
+	for tool in reg.of_type("tool"):
+		for e in tool.get("effects", []):
+			if banned.has(str((e as Dictionary).get("op", ""))):
+				clean = false
+	check(clean, "no shipped tool carries a room-completing effect")
+	var root := _copy_data("case_tool_completes")
+	_mutate(root, "tools/tools.json", func(d):
+		(d["defs"][1] as Dictionary)["effects"] = [{"op": "gate.open", "gate": "gate.shaft_nine.west", "amount": 0.5}])
+	var issues := _validate(root)
+	check(_codes(issues).has("tool_completes_room"), "a tool with a gate.open effect fails the build", str(_codes(issues)))
+	var root2 := _copy_data("case_role_private")
+	_mutate(root2, "economy/currencies.json", func(d):
+		(d["defs"][0] as Dictionary)["role_private"] = true
+		(d["defs"][0] as Dictionary)["scope"] = "town")
+	var issues2 := _validate(root2)
+	check(_codes(issues2).has("role_private_scope"), "a role-private currency outside pair scope fails the build", str(_codes(issues2)))
 
 # --- helpers -----------------------------------------------------------------
 func _copy_data(case_name: String) -> String:

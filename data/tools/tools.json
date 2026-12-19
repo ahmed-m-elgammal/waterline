@@ -1,27 +1,88 @@
 {
   "schema": "waterline.defs/1",
   "defs": [
-    {"id": "tool.brass_lamp", "type": "tool", "title": "Brass lamp", "slot": "lamp",
-     "usable_by": ["surface", "under"],
-     "costs": [{"currency": "salvage", "amount": 20}],
-     "use_costs": [],
-     "charges": 3,
-     "effects": [{"op": "event.emit", "event": "lamp.raised", "note": "one landing lit"}],
-     "art_ref": "art.lantern"},
-    {"id": "tool.drag_hook", "type": "tool", "title": "Drag hook", "slot": "rig",
-     "usable_by": ["under"],
-     "costs": [{"currency": "chit", "amount": 40}],
-     "use_costs": [{"currency": "salvage", "amount": 5}],
-     "charges": 2,
-     "effects": [{"op": "gate.open", "gate": "gate.shaft_nine.west", "amount": 0.05}],
-     "art_ref": "art.drive_wheel",
-     "doc": "Nudges the west sluice open by a hand's width. Never enough alone: it needs a caught clutch like any other torque."},
-    {"id": "tool.tally_book", "type": "tool", "title": "Tally book", "slot": "hand",
-     "usable_by": ["surface"],
-     "costs": [{"currency": "chit", "amount": 10}],
-     "use_costs": [],
-     "charges": 4,
-     "effects": [{"op": "wallet.grant", "wallet": "pair", "currency": "salvage", "amount": 5}],
-     "art_ref": "art.plumb"}
+    {
+      "id": "tool.brass_lamp",
+      "type": "tool",
+      "title": "Brass lamp",
+      "slot": "lamp",
+      "usable_by": [
+        "surface",
+        "under"
+      ],
+      "costs": [
+        {
+          "currency": "salvage",
+          "amount": 20
+        }
+      ],
+      "use_costs": [],
+      "charges": 3,
+      "effects": [
+        {
+          "op": "event.emit",
+          "event": "lamp.raised",
+          "note": "one landing lit"
+        }
+      ],
+      "art_ref": "art.lantern"
+    },
+    {
+      "id": "tool.drag_hook",
+      "type": "tool",
+      "title": "Drag hook",
+      "slot": "rig",
+      "usable_by": [
+        "under"
+      ],
+      "costs": [
+        {
+          "currency": "chit",
+          "amount": 40
+        }
+      ],
+      "use_costs": [
+        {
+          "currency": "salvage",
+          "amount": 5
+        }
+      ],
+      "charges": 2,
+      "effects": [
+        {
+          "op": "event.emit",
+          "event": "hook.set",
+          "note": "the hook bites on the frame and holds"
+        }
+      ],
+      "art_ref": "art.drive_wheel",
+      "doc": "A reach aid. It holds a frame steady so the under player can work; it moves no machinery, by design and by test."
+    },
+    {
+      "id": "tool.tally_book",
+      "type": "tool",
+      "title": "Tally book",
+      "slot": "hand",
+      "usable_by": [
+        "surface"
+      ],
+      "costs": [
+        {
+          "currency": "chit",
+          "amount": 10
+        }
+      ],
+      "use_costs": [],
+      "charges": 4,
+      "effects": [
+        {
+          "op": "wallet.grant",
+          "wallet": "pair",
+          "currency": "salvage",
+          "amount": 5
+        }
+      ],
+      "art_ref": "art.plumb"
+    }
   ]
 }
