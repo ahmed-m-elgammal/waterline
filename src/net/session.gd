@@ -1,58 +1,132 @@
 extends RefCounted
-## The seam the networking lane implements. Nothing else in the codebase knows what a peer is.
-## Loopback runs both layers in one process, which is what the greybox and CI use.
-## Contract: an intent is {verb, ...params}; the session stamps the actor from the connection,
-## never from the payload, so a client cannot claim to be the other layer.
+## Trusted session boundary. Only the simulation owns and mutates the WorldState.
 
 const WorldSim := preload("res://src/sim/world_sim.gd")
 const Views := preload("res://src/view/projection.gd")
 
-class Loopback extends RefCounted:
-	var sim
-	var reg
+class Authority extends RefCounted:
+	var _sim
+	var _reg
 	var started := false
 
 	func _init(registry, town = null, profile = null) -> void:
-		reg = registry
-		sim = WorldSim.new(registry, town, profile)
+		_reg = registry
+		_sim = WorldSim.new(registry, town, profile)
 
 	func start(room: String, pair_id: String, session_id: String) -> void:
-		sim.start_session(room, pair_id, session_id)
-		started = true
+		started = _reg.def_type(room) == "room"
+		if started:
+			_sim.start_session(room, pair_id, session_id)
 
+	# layer is supplied by the trusted host or the trusted Loopback fixture, never by the wire.
 	func submit(layer: String, intent: Dictionary) -> Dictionary:
-		var stamped := intent.duplicate(true)
-		stamped["actor"] = layer
-		return sim.submit(stamped)
+		if not started or layer not in ["surface", "under"]:
+			return {"ok": false, "reason": "no live connection for that layer"}
+		var verb: Variant = intent.get("verb")
+		if typeof(verb) != TYPE_STRING:
+			return {"ok": false, "reason": "verb must be a string"}
+		var params: Dictionary = _reg.intents.get(verb, {}).get("params", {})
+		var stamped := {"verb": verb, "actor": layer}
+		for key in intent:
+			# An actor claim has no meaning and is never forwarded, even if it agrees with the host.
+			if key == "actor" or key == "verb":
+				continue
+			if not params.has(key):
+				return {"ok": false, "reason": "unexpected intent parameter"}
+			var value: Variant = intent[key]
+			match str(params[key].get("kind", "")):
+				"string", "id_ref":
+					if typeof(value) != TYPE_STRING:
+						return {"ok": false, "reason": "expected a string"}
+				"bool":
+					if typeof(value) != TYPE_BOOL:
+						return {"ok": false, "reason": "expected a bool"}
+				"int":
+					# Godot JSON parses numbers as floats. Accept exact integers only;
+					# the sim still checks all schema bounds and gameplay constraints.
+					if typeof(value) == TYPE_FLOAT:
+						if not is_finite(value) or value != floor(value) or absf(value) > 9007199254740991.0:
+							return {"ok": false, "reason": "expected an integer"}
+						value = int(value)
+					elif typeof(value) != TYPE_INT:
+						return {"ok": false, "reason": "expected an integer"}
+				_:
+					return {"ok": false, "reason": "unsupported intent parameter type"}
+			stamped[key] = value
+		return _sim.submit(stamped)
 
 	func tick(n: int = 1) -> void:
-		sim.step(n)
+		if started and n > 0:
+			_sim.step(n)
 
 	func view(layer: String) -> Dictionary:
-		return Views.for_layer(sim.state, reg, layer)
+		if not started:
+			return {}
+		match layer:
+			"surface":
+				return Views.surface(_sim.state, _reg).duplicate(true)
+			"under":
+				return Views.under(_sim.state, _reg).duplicate(true)
+		return {}
+
+class Loopback extends Authority:
+	## Local two-seat test/greybox fixture, never used as the remote client.
+	var sim:
+		get:
+			return _sim
+
+	func _init(registry, town = null, profile = null) -> void:
+		super(registry, town, profile)
 
 	func state_hash() -> String:
-		return sim.state.hash()
+		return _sim.state.hash() if started else ""
 
 class PairQueue extends RefCounted:
-	## Stub. Deterministic pairing so tests and the greybox are reproducible.
-	## The networking lane replaces this behind the same methods.
-	var waiting: Array = []
+	## FIFO. Both seats must have queued for the minimum wait, in server ticks.
+	## A cancel and rejoin goes to the back and starts the wait over.
+	var _order: Array[String] = []
+	var _since: Dictionary = {}
+	var _tick := 0
+	var _serial := 0
 
 	func request(peer_id: String) -> Dictionary:
-		if waiting.has(peer_id):
+		if peer_id.is_empty():
+			return {"ok": false, "reason": "invalid peer"}
+		if _since.has(peer_id):
 			return {"ok": false, "reason": "already waiting"}
-		waiting.append(peer_id)
-		return {"ok": true, "position": waiting.size()}
+		_since[peer_id] = _tick
+		_order.append(peer_id)
+		return {"ok": true, "position": _order.size()}
+
+	func cancel(peer_id: String) -> bool:
+		if not _since.erase(peer_id):
+			return false
+		_order.erase(peer_id)
+		return true
+
+	func position(peer_id: String) -> int:
+		return _order.find(peer_id) + 1
+
+	func tick(n: int = 1) -> void:
+		_tick += maxi(n, 0)
 
 	func try_pair(rules: Dictionary) -> Dictionary:
-		if waiting.size() < 2:
+		var pairing: Dictionary = rules.get("pairing", {})
+		if pairing.get("mode", "pair_queue") != "pair_queue" or int(rules.get("pair_size", 2)) != 2:
 			return {}
-		var a: String = waiting.pop_front()
-		var b: String = waiting.pop_front()
+		if _order.size() < 2:
+			return {}
+		var min_wait := int(pairing.get("min_wait_ticks", 0))
+		if _tick - int(_since[_order[1]]) < min_wait:
+			return {}
+		var surface: String = _order.pop_front()
+		var under: String = _order.pop_front()
+		_since.erase(surface)
+		_since.erase(under)
+		_serial += 1
 		return {
-			"pair_id": "pair.%s.%s" % [a, b],
-			"surface_peer": a,
-			"under_peer": b,
-			"min_wait_ticks": int(rules.get("pairing", {}).get("min_wait_ticks", 0))
+			"pair_id": "pair.%d" % _serial,
+			"surface_peer": surface,
+			"under_peer": under,
+			"min_wait_ticks": min_wait,
 		}
