@@ -21,5 +21,5 @@
   "tide_weir": "10/10",
   "weir_walk": "10/10"
  },
- "note": "main at a5f4a00, played from the screen only, no node hint (the projection carries the lantern node, so the hint has nothing left to tell us). Every stop is long_weir, the room the architect and the rooms lane own."
+ "note": "main at a5f4a00. The surface heads for the landing whenever a way to it exists, does not wait on a shaft once its work is done, and hangs the lamp the moment it stands on the landing. long_weir 0/10: in these runs the landing is enclosed by blocked cells on the surface screen even while the bridge is held."
 }
