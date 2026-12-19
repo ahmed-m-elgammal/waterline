@@ -1,0 +1,13 @@
+{
+  "doc": "The game as it now ships: every room in session_rule.room_rotation, uniform room choice among those with work left, random role assignment, and the tide, which is still harness-side because the sim has no per-session water variation yet.",
+  "rooms": "rules",
+  "roles": "random",
+  "tide": {
+    "enabled": true,
+    "amplitude": 0.16,
+    "period_sessions": 7,
+    "jitter": 0.05
+  },
+  "max_ticks": 900,
+  "stall_ticks": 240
+}
