@@ -672,6 +672,12 @@ class Under extends RefCounted:
 			if cage == "swaying":
 				# Not here yet. Stand ready rather than walk into a door that is still closed.
 				return true
+			# A fixture that means to CLIMB has to wait for the cage to be away before it goes up,
+			# or the cage it happened to find standing carries it and the run becomes a rider's run
+			# without anyone choosing it. So a holder never boards: while a cage is standing or
+			# coming it waits, and it climbs on the tick there is nothing to ride.
+			if bool(p.get("never_board", false)) and (cage == "open" or cage == "swaying" or cage == "rising"):
+				return true
 			if cage != "open" and bool(p.get("wait_for_cage", false)):
 				# The rider's whole bet: wait at the brake for a cage rather than climb the stairs.
 				# A pair who climb have given up on the ride; a pair who wait are betting the other
