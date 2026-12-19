@@ -19,7 +19,7 @@ const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 const ALL_ROOMS := ["room.slackwater_weir", "room.low_market", "room.tide_weir", "room.weir_walk",
 	"room.bindery", "room.shaft_nine", "room.lantern_stair", "room.pump_hall", "room.choke"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 122
+const CHECKS := 123
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -327,7 +327,12 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 		var last: Array = (reg.for_room("repair", rid)[reg.for_room("repair", rid).size() - 1] as Dictionary).get("by", [])
 		if last.size() == 1:
 			single.append(rid)
-	h.check(single.size() <= 1, "the finish belongs to both layers, except where a room says why", str(single))
+	# THIS ASSERTION MOVED WITH THE RULE: it allowed one single-layer finish and now allows two.
+	# Two rooms now: weir_walk ends on the diver at the far bay, which is the room's subject, and the
+	# choke ends on the surface because its last checkpoint is on the far side of the room's only door
+	# and a diver who can take it from below can leave the surface stranded. Both say why in their own
+	# files, and the point of the rule is that a single-layer finish is a decision and not an accident.
+	h.check(single.size() <= 2, "the finish belongs to both layers, except where a room says why", str(single))
 	# The Choke asks how far you open it, and the question is only real if the gate that must stand
 	# wide to be walked through is also the gate that costs the most water.
 	var throat: Dictionary = reg.get_def("gate.choke.throat")
@@ -339,7 +344,14 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 	h.check(float(throat.get("close_rate", 0.0)) > 0.0, "and it falls shut unless the diver keeps turning it")
 	var choke: Dictionary = reg.get_def("repair.choke.choke")
 	var req: Dictionary = choke.get("requires", {})
-	h.check(req.has("water_at_least") and req.has("water_at_most"), "the far checkpoint has a window at both ends", str(req))
+	# THIS ASSERTION USED TO ASSERT THE TRAP. It read "the far checkpoint has a window at both ends".
+	# It had a window at both ends and the floor was a trap: the water only falls, so a pair still
+	# walking when it passed the floor lost the checkpoint for the rest of the run, silently, and the
+	# room kept taking their actions. The checkpoint is one-sided now and it is the surface's, because a
+	# checkpoint the diver can take from below lets the room read finished while the surface is still on
+	# the near side of the throat, and the diver's way up is one-way.
+	h.check(not req.has("water_at_least") and req.has("water_at_most"), "the far checkpoint is set in low water and never out of reach for a slow pair", str(req))
+	h.check(choke.get("by", []) == ["surface"], "and only the surface can set it, so the room cannot read finished with the surface still on the near side of the throat", str(choke.get("by")))
 	var sim2 := Session.Loopback.new(reg, null, null)
 	sim2.start("room.choke", "pair.choke", "sess.choke")
 	sim2.sim.state.set_water("room.choke", 0.52)
@@ -359,7 +371,7 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 	sim3.sim.state.add_gate_open("gate.choke.throat", 0.8)
 	sim3.tick(1)
 	sim3.sim.state.set_actor("surface", {"cell": [9, 5], "stable_cell": [9, 5]})
-	h.check(not bool(sim3.submit("surface", {"verb": "commit_repair", "repair": "repair.choke.choke"}).get("ok", false)), "and it cannot be set once the water has gone under the mark")
+	h.check(bool(sim3.submit("surface", {"verb": "commit_repair", "repair": "repair.choke.choke"}).get("ok", false)), "and it can still be set once the water has gone under the old mark, which is the trap this room used to have")
 	# --- the choke, played at both settings ----------------------------------------------------
 	# The question is what a setting costs over the walk. Both branches run the room's own drain from
 	# the same water, with the throat held at a different opening, for as long as the walk from the
@@ -372,7 +384,7 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 	for i in range(13):
 		wide.tick(1)
 	var wide_water := float(wide.sim.state.water("room.choke"))
-	h.check(wide_water < 0.45, "opened wide, thirteen ticks of drain take the water under the window", "water %.3f" % wide_water)
+	h.check(wide_water < 0.45, "opened wide, thirteen ticks of drain take the water under the old window's floor", "water %.3f" % wide_water)
 	var held2 := Session.Loopback.new(reg, null, null)
 	held2.start("room.choke", "pair.held", "sess.held")
 	held2.sim.state.set_water("room.choke", 0.55)
@@ -380,7 +392,7 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 	for i in range(13):
 		held2.tick(1)
 	var held_water := float(held2.sim.state.water("room.choke"))
-	h.check(held_water > 0.45 and held_water < 0.55, "held part up, the same thirteen ticks leave the window open", "water %.3f" % held_water)
+	h.check(held_water > 0.45 and held_water < 0.55, "held part up, the same thirteen ticks cost a third less water, so the setting is a price in water and time rather than in a run", "water %.3f" % held_water)
 	# --- the threshold, played start to finish ------------------------------------------------
 	# The first room, walked rather than checked. A pair who have never met must be able to finish it
 	# without being told anything, so the test is a pair who are told nothing: the diver tries first and

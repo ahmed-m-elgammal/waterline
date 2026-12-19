@@ -123,11 +123,10 @@
       "room": "room.choke",
       "permanent": true,
       "art_ref": "art.sluice",
-      "by": ["surface", "under"],
+      "by": ["surface"],
       "surface_cell": [9, 5],
-      "under_station": "st.far",
-      "requires": {"water_at_most": 0.55, "water_at_least": 0.45},
-      "doc": "Last checkpoint: the choke on the far side, and the only repair in the town with a window at both ends. It can only be set between 0.55 and 0.45, and the water only falls, so the surface has to cross the throat inside a window ten hundredths wide. At full open the throat eats thirteen hundredths in the time it takes to walk from the gate to the choke, which is the window gone. Held part up it eats eight, which is the window kept. That is the whole question, and it is answered by a number the pair can watch. It pays the reclaimed fitting.",
+      "requires": {"water_at_most": 0.55},
+      "doc": "Last checkpoint: the choke on the far side of the throat, and the only checkpoint in the town on the far side of a gate that falls shut. The surface takes it, from [9,5], and it wants the water at or below 0.55. It used to want a band at both ends, 0.55 to 0.45, which read as a window ten hundredths wide and was really a trap: the water only falls, so a pair still walking when it passed 0.45 lost this checkpoint for the rest of the run with nothing said and the room kept accepting their actions. The floor is gone. What is left is the question the drain rate and the walk already ask: the throat must stand well open to be walked, it falls shut when the diver stops turning, and the far checkpoint is on the other side of it. Surface only, because a checkpoint the diver can take from below lets the room read finished while the surface is still on the near side of the door, and the diver's way up is one-way. It pays the reclaimed fitting.",
       "grants": [
         {"op": "repair.commit", "repair": "repair.choke.choke"},
         {"op": "event.emit", "event": "repair.committed", "note": "the choke is set"}
