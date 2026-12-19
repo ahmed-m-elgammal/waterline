@@ -6,9 +6,12 @@ signal status_changed(status: Dictionary)
 signal view_changed(view: Dictionary)
 signal command_reply(ok: bool)
 
+const ConfirmedCellMotion := preload("res://src/net/confirmed_cell_motion.gd")
+
 var _peer := ENetMultiplayerPeer.new()
 var _status: Dictionary = {"state": "offline"}
 var _view: Dictionary = {}
+var _surface_motion := ConfirmedCellMotion.new()
 var _online := false
 
 func connect_to_host(address: String, port: int) -> Error:
@@ -44,6 +47,11 @@ func status() -> Dictionary:
 func view() -> Dictionary:
 	return _view.duplicate(true)
 
+## Optional draw-only position; read view() for all interaction and passability.
+## The current under projection does not expose a confirmed per-tile position.
+func surface_cell_for_draw(duration_seconds: float) -> Variant:
+	return _surface_motion.draw_cell(duration_seconds, Time.get_ticks_usec())
+
 func find_partner() -> Error:
 	return _send({"kind": "join"})
 
@@ -75,6 +83,10 @@ func _receive(msg: Dictionary) -> void:
 				and typeof(candidate) == TYPE_DICTIONARY and candidate.get("layer") == _status.get("layer")
 			):
 				_view = candidate
+				if _status.get("layer") == "surface":
+					var cell: Array = _view.get("you", {}).get("cell", [])
+					if cell.size() == 2:
+						_surface_motion.observe(Vector2i(int(cell[0]), int(cell[1])), Time.get_ticks_usec())
 				view_changed.emit(view())
 		"reply":
 			command_reply.emit(bool(msg.get("ok", false)))
@@ -84,6 +96,7 @@ func _set_status(next: Dictionary) -> void:
 		return
 	if _status.get("session") != next.get("session") and not _view.is_empty():
 		_view = {}
+		_surface_motion.clear()
 		view_changed.emit({})
 	_status = next
 	status_changed.emit(status())

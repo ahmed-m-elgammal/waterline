@@ -41,13 +41,19 @@ func poll() -> void:
 		var receipt := _host.receive(str(from), packet)
 		if not receipt.is_empty():
 			_send(from, receipt, MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+	# Process cancellations before admitting a new pair. receive checks idle deadlines
+	# before accepting any late command on an existing crossing.
+	_host.service_lobby()
 	_publish_status()
 
 func tick(n: int = 1) -> void:
 	if _host == null or n <= 0:
 		return
 	_host.tick(n)
-	_publish_status()
+
+func publish_views() -> void:
+	if _host == null:
+		return
 	for peer_id: int in _sent_status:
 		var frame := _host.frame_for(str(peer_id))
 		if not frame.is_empty():

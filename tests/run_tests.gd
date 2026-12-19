@@ -968,13 +968,11 @@ func _t_seconds_are_seconds() -> void:
 	# The queue actually uses it: with no tick field in the rules, the wait is seconds long whatever
 	# the clock is doing.
 	var queue := Session.PairQueue.new()
-	queue.request("peer.a")
-	queue.request("peer.b")
+	queue.request("peer.a", 0)
+	queue.request("peer.b", 0)
 	var slow := {"tick_hz": 3, "pair_size": 2, "pairing": {"mode": "pair_queue", "min_wait_seconds": 3}}
-	queue.tick(8)
-	check(queue.try_pair(slow).is_empty(), "at 3 Hz the queue does not match before three seconds")
-	queue.tick(1)
-	check(not queue.try_pair(slow).is_empty(), "at 3 Hz the queue matches after three seconds")
+	check(queue.try_pair(slow, 2999).is_empty(), "at 3 Hz the queue does not match before three seconds")
+	check(not queue.try_pair(slow, 3000).is_empty(), "at 3 Hz the queue matches after three seconds")
 	# And while both numbers exist they must agree, or retiring the tick field changes the deadline.
 	var root := _copy_data("case_pairing_seconds")
 	_mutate(root, "rules/session_rules.json", func(d):

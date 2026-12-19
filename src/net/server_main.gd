@@ -6,13 +6,13 @@ const Registry := preload("res://src/core/defs/def_registry.gd")
 const Validator := preload("res://src/core/validate/validator.gd")
 const TownStore := preload("res://src/meta/town_store.gd")
 const ENetHost := preload("res://src/net/enet_host.gd")
+const ServerPacer := preload("res://src/net/server_pacer.gd")
 const DEFAULT_BIND := "127.0.0.1"
 const DEFAULT_PORT := 7000
-const MAX_STEPS_PER_FRAME := 8
 
 var _transport: ENetHost
-var _tick_seconds := 0.0
-var _elapsed := 0.0
+var _pacer: ServerPacer
+var _last_frame_usec := 0
 
 func _initialize() -> void:
 	var bind := DEFAULT_BIND
@@ -58,18 +58,17 @@ func _initialize() -> void:
 		_fail("cannot start host: %s (check room, pairing rules, and bind address)" % error_string(error))
 		return
 	_transport = transport
-	_tick_seconds = 1.0 / float(reg.rules()["tick_hz"])
+	_pacer = ServerPacer.new(reg.rules())
+	_last_frame_usec = Time.get_ticks_usec()
 	print("WATERLINE host listening on %s:%d, room %s" % [bind, _transport.port(), room])
 
-func _process(delta: float) -> bool:
+func _process(_delta: float) -> bool:
 	if _transport == null:
 		return false
 	_transport.poll()
-	_elapsed += delta
-	var steps := mini(int(_elapsed / _tick_seconds), MAX_STEPS_PER_FRAME)
-	if steps > 0:
-		_elapsed -= steps * _tick_seconds
-		_transport.tick(steps)
+	var now := Time.get_ticks_usec()
+	_pacer.advance(now - _last_frame_usec, _transport)
+	_last_frame_usec = now
 	return false
 
 func _finalize() -> void:

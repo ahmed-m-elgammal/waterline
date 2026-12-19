@@ -2,7 +2,6 @@ extends RefCounted
 ## Trusted session boundary. Only the simulation owns and mutates the WorldState.
 
 const WorldSim := preload("res://src/sim/world_sim.gd")
-const ClockRules := preload("res://src/core/clock_rules.gd")
 const Views := preload("res://src/view/projection.gd")
 
 class Authority extends RefCounted:
@@ -91,19 +90,18 @@ class Loopback extends Authority:
 		return _sim.state.hash() if started else ""
 
 class PairQueue extends RefCounted:
-	## FIFO. Both seats must have queued for the minimum wait, in server ticks.
+	## FIFO. Both seats must have queued for the minimum wait, measured in monotonic milliseconds.
 	## A cancel and rejoin goes to the back and starts the wait over.
 	var _order: Array[String] = []
 	var _since: Dictionary = {}
-	var _tick := 0
 	var _serial := 0
 
-	func request(peer_id: String) -> Dictionary:
+	func request(peer_id: String, now_msec: int = Time.get_ticks_msec()) -> Dictionary:
 		if peer_id.is_empty():
 			return {"ok": false, "reason": "invalid peer"}
 		if _since.has(peer_id):
 			return {"ok": false, "reason": "already waiting"}
-		_since[peer_id] = _tick
+		_since[peer_id] = now_msec
 		_order.append(peer_id)
 		return {"ok": true, "position": _order.size()}
 
@@ -116,21 +114,14 @@ class PairQueue extends RefCounted:
 	func position(peer_id: String) -> int:
 		return _order.find(peer_id) + 1
 
-	func tick(n: int = 1) -> void:
-		_tick += maxi(n, 0)
-
-	func try_pair(rules: Dictionary) -> Dictionary:
+	func try_pair(rules: Dictionary, now_msec: int = Time.get_ticks_msec()) -> Dictionary:
 		var pairing: Dictionary = rules.get("pairing", {})
 		if pairing.get("mode", "pair_queue") != "pair_queue" or int(rules.get("pair_size", 2)) != 2:
 			return {}
 		if _order.size() < 2:
 			return {}
-		# Seconds, not ticks, unless an older rules file still only has the tick field. The queue wait
-		# is a thing a player sits through, so it must not get longer because the simulation got slower.
-		var min_wait := int(pairing.get("min_wait_ticks", -1))
-		if min_wait < 0:
-			min_wait = ClockRules.ticks_for_seconds(int(pairing.get("min_wait_seconds", 3)), int(rules.get("tick_hz", 10)))
-		if _tick - int(_since[_order[1]]) < min_wait:
+		var min_wait := int(pairing.get("min_wait_seconds", 0))
+		if now_msec - int(_since[_order[1]]) < min_wait * 1000:
 			return {}
 		var surface: String = _order.pop_front()
 		var under: String = _order.pop_front()
@@ -141,5 +132,5 @@ class PairQueue extends RefCounted:
 			"pair_id": "pair.%d" % _serial,
 			"surface_peer": surface,
 			"under_peer": under,
-			"min_wait_ticks": min_wait,
+			"min_wait_seconds": min_wait,
 		}
