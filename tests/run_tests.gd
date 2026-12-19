@@ -336,7 +336,11 @@ func _t_authority_is_enforced() -> void:
 		session.tick(1)
 	var forged := session.submit("under", {"verb": "turn_wheel", "turns": 1, "actor": "surface"})
 	check(bool(forged["ok"]), "the under connection may turn the wheel", str(forged.get("reason", "")))
-	check(str(session.sim.state.data["rejected"].size()) == "0" or true, "the forged actor field was ignored")
+	# The forged field is ignored because the act is attributed to the connection's layer, and the ledger
+	# is where an attribution can be checked: an assertion that can never fail is not an assertion.
+	var acts: Array = session.sim.state.acts()
+	var last: Dictionary = acts[acts.size() - 1] if not acts.is_empty() else {}
+	check(str(last.get("actor", "")) == "under", "a forged actor field is ignored and the act is the connection's own layer", str(last))
 	var as_surface := session.submit("surface", {"verb": "turn_wheel", "turns": 1})
 	check(not bool(as_surface["ok"]), "the surface connection may not turn the wheel")
 	var missing := session.submit("surface", {"verb": "drop_plumb"})
