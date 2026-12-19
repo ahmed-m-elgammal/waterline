@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 330
+const EXPECTED_CHECKS := 332
 
 var passed := 0
 var failed := 0
@@ -87,6 +87,7 @@ func _initialize() -> void:
 	_t_the_threshold_opens_full()
 	_t_a_dead_catch_does_not_keep_a_load()
 	_t_the_record_knows_whether_they_rode()
+	_t_the_gate_approach_fits_the_grip()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -1114,6 +1115,21 @@ func _t_the_record_knows_whether_they_rode() -> void:
 	var facts_rode: Dictionary = Facts.of(rode.state)
 	var facts_climbed: Dictionary = Facts.of(climbed.state)
 	check(bool(facts_rode["the_diver_rode_the_lift"]) != bool(facts_climbed["the_diver_rode_the_lift"]), "so the two pairs leave with different records")
+
+## The approach fits the grip: a gate that closes on its own has to be worked before it shuts, and the
+## only clock on that is the clutch's grip. A cell is a tick, so a walk longer than the grip is a room
+## asking a player to be somewhere they cannot reach in time.
+func _t_the_gate_approach_fits_the_grip() -> void:
+	print("[the gate approach fits the grip]")
+	var root := _copy_data("case_gate_approach")
+	_mutate(root, "rooms/fittings_choke.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("type", "")) == "clutch":
+				x["grip_ticks"] = 3)
+	var issues := _validate(root)
+	check(_codes(issues).has("gate_approach_outlasts_the_grip"), "an approach longer than the catch fails the build", str(_codes(issues)))
+	# And the shipped rooms pass it.
+	check(not _codes(_validate("res://data")).has("gate_approach_outlasts_the_grip"), "every shipped room's approach fits its grip")
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")
