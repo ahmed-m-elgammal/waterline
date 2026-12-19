@@ -15,6 +15,14 @@ echo "== data validation =="
 echo "== tests (lane-owned test files are discovered automatically) =="
 "$GODOT" --headless --path . --script res://tests/run_tests.gd
 
+echo "== lane-owned standalone suites (src/**/test_*.gd, SceneTree scripts) =="
+shopt -s nullglob globstar
+for f in src/**/test_*.gd; do
+  echo "-- $f"
+  "$GODOT" --headless --path . --script "res://$f"
+done
+shopt -u nullglob globstar
+
 echo "== greybox boots and runs the proof =="
 "$GODOT" --headless --path . res://scenes/greybox.tscn --quit-after 400 -- --ci --fresh
 

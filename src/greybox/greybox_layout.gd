@@ -53,6 +53,11 @@ static func panel(view: Dictionary, origin: Vector2, cell: float) -> Array:
 		var landing: Array = doors.get("landing", [])
 		if landing.size() == 2:
 			out.append({"rect": Rect2(origin + Vector2(float(landing[0]) * cell, float(landing[1]) * cell), Vector2(cell - 1.0, cell - 1.0)), "color": lamp.darkened(0.15), "kind": "landing"})
+		# The stair patch: a committed repair shows through the existing repairs[] projection only.
+		# No repair name, no explanation, no attribution.
+		for r in view.get("repairs", []):
+			if bool(r.get("committed", false)) and landing.size() == 2:
+				out.append({"rect": Rect2(origin + Vector2(float(landing[0]) * cell + cell * 0.55, float(landing[1]) * cell + cell * 0.55), Vector2(cell * 0.35, cell * 0.35)), "color": Color(0.78, 0.76, 0.70), "kind": "stair_patch"})
 	else:
 		for st in view.get("stations", []):
 			var stc: Array = st.get("cell", [0, 0])

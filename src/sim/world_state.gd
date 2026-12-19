@@ -129,8 +129,9 @@ func repair(id: String) -> Dictionary:
 		data["repairs"][id] = {"available": false, "committed": false, "inherited": false}
 	return data["repairs"][id]
 
+## One shape everywhere: {room, node}. The town store writes and reads the same two keys.
 func add_lantern(room: String, node: String) -> void:
-	data["lanterns"].append({"room": room, "node": node, "tick": int(data["tick"])})
+	data["lanterns"].append({"room": room, "node": node})
 
 func push_event(name: String, note: String = "", visible_to: Array = ["surface", "under"]) -> void:
 	data["events"].append({"tick": int(data["tick"]), "name": name, "note": note, "visible_to": visible_to})
