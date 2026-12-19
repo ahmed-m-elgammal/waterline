@@ -45,6 +45,11 @@ static func plan(ci, r: Rect2, town, rooms: Array, light: Dictionary, zoom: floa
 	Paint.fill_rect(ci, r, "mottle", 520.0, Color(0.022, 0.030, 0.036), 1.0)
 	Paint.air(ci, r, Color(0.055, 0.072, 0.086, 0.85), Color(0.0, 0.0, 0.0, 0.0), 22)
 	Paint.air(ci, Rect2(r.position.x, r.position.y, r.size.x, r.size.y * 0.26), Color(0.075, 0.092, 0.104, 0.55), Color(0.075, 0.092, 0.104, 0.0), 16)
+	# the sky the town is under, as one cold source high and to the right: it is what gives the roofs a
+	# direction and the river something to hold, and a town lit evenly from nowhere is a map
+	var moon := Vector2(r.position.x + r.size.x * 0.74, r.position.y + r.size.y * 0.06)
+	Sketch.glow(ci, moon, r.size.x * 1.15, Color(0.62, 0.72, 0.78, 0.16), 26)
+	Sketch.glow(ci, moon, r.size.x * 0.42, Color(0.78, 0.86, 0.90, 0.10), 20)
 
 	# The streets: a grid the eye can follow, wet, and lit only by the sky.
 	var g := 0.105
@@ -85,6 +90,7 @@ static func plan(ci, r: Rect2, town, rooms: Array, light: Dictionary, zoom: floa
 		ci.draw_rect(Rect2(band.position.x, y, band.size.x, band.size.y * 0.055), Color(0.0, 0.0, 0.0, 0.05 + 0.05 * Sketch.h(seed + 2, k)))
 	ci.draw_rect(Rect2(band.position.x, band.position.y, band.size.x, band.size.y * 0.10), Color(0.0, 0.0, 0.0, 0.20))
 	ci.draw_rect(Rect2(band.position.x, band.position.y + band.size.y * 0.02, band.size.x, band.size.y * 0.05), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.10))
+	Paint.reflection(ci, moon.x, band.position.y, band.position.y + band.size.y * 0.95, Color(0.72, 0.80, 0.84, 0.16), band.size.x * 0.16, 5)
 	ci.draw_rect(Rect2(band.position.x, band.position.y + band.size.y * 0.86, band.size.x, band.size.y * 0.14), Color(0.0, 0.0, 0.0, 0.35))
 	Sketch.ripples(ci, band, Color(pal["water_glint"].r, pal["water_glint"].g, pal["water_glint"].b, 0.14), seed, 54, 0.8)
 	# the bank line, cold and thin: the only hard edge at night
