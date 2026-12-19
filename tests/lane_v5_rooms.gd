@@ -297,7 +297,12 @@ func _t_long_weir(h, reg) -> void:
 	# surface's reading carries no heldness, no diver's read and no choice.
 	var surface_after: Dictionary = s.view("surface")
 	h.check(str(surface_after.get("cage", "")) != "", "the surface perceives the cage, because the sacrifice has to have an audience", str(surface_after.get("cage", "")))
-	h.check(not JSON.stringify(s.view("surface")).to_lower().contains("brake"), "and never learns the brake was held at all")
+	# The ending is the one block that may name the brake, and only after the run is over: it is the account
+	# of what the pair did, and it is the same to both of them. Everything the surface reads WHILE PLAYING
+	# still carries no heldness, which is the firewall.
+	var live_view: Dictionary = surface_after.duplicate(true)
+	live_view.erase("ending")
+	h.check(not JSON.stringify(live_view).to_lower().contains("brake"), "and never learns the brake was held at all, until the run is over and the account is theirs")
 
 	# The natural thing: take the cage when it comes. The span shuts under the other player.
 	var w := Session.Loopback.new(reg, null, null)

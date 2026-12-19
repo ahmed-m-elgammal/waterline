@@ -136,7 +136,14 @@ func _disconnect_test() -> void:
 	host.disconnected("b")
 	var end := host.status_for("a")
 	_check(end.get("state") == "ended" and end.get("reason") == "partner_gone" and end.get("actions") == ["join", "exit"], "remaining player immediately has requeue and exit without knowing the other role's state")
-	_check(host.status_for("b").is_empty() and host.frame_for("a").is_empty(), "disconnect revokes both seats and stops old projections")
+	# Both seats are revoked at once. The survivor is owed one frame and it is the ending: the fourth
+	# ending exists for exactly this, a seat going away, and it was unreachable because the crossing was
+	# dropped before anyone could read it.
+	var closing_frame: Dictionary = host.frame_for("a")
+	var closing_view: Dictionary = closing_frame.get("view", {})
+	var closing_ending: Dictionary = closing_view.get("ending", {})
+	_check(host.status_for("b").is_empty() and not closing_ending.is_empty(), "disconnect revokes both seats and the survivor's last frame carries the ending " + str(closing_ending))
+	_check(host.frame_for("a").is_empty(), "and no old projection is served after it")
 	_check(not _send(host, "a", {"verb": "walk", "to": "1,1"}, old), "no abandoned crossing can take another input")
 	# The next willing players get the town; the survivor can freely rejoin the line.
 	host.service_lobby()
@@ -192,7 +199,13 @@ func _idle_test() -> void:
 	clock.now_msec = 123000
 	_check(not _send(host, "idle", {"verb": "walk", "to": "3,1"}), "a command at the deadline cannot revive the idle seat")
 	_check(host.status_for("idle").get("reason") == "idle" and host.status_for("active").get("reason") == "partner_gone", "idle expiry closes both seats at two wall-clock minutes without another sim tick")
-	_check(host.frame_for("idle").is_empty() and host.frame_for("active").is_empty(), "an expired crossing has no ghost simulation or projection")
+	# An idle pair are still a pair who did something, and the fourth ending exists precisely for a seat
+	# going away. So the frame after the close carries the ending, and the crossing is gone on the next
+	# service tick: one frame, no ghost simulation.
+	var closing_frame: Dictionary = host.frame_for("active")
+	_check(not (closing_frame.get("view", {}) as Dictionary).get("ending", {}).is_empty(), "an expired crossing serves the frame that carries its ending " + str(closing_frame.get("view", {}).get("ending", {})))
+	host.service_lobby()
+	_check(host.frame_for("idle").is_empty() and host.frame_for("active").is_empty(), "and it is gone on the next service tick, with no ghost simulation or projection")
 
 class PacerProbe extends RefCounted:
 	var sim_tick := 0
