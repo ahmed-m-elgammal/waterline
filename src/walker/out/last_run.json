@@ -1,5 +1,5 @@
 {
- "commit": "a5f4a00",
+ "commit": "6a11333",
  "runs": 140,
  "finished": 130,
  "paces": "3,4,5,6,7",
@@ -21,5 +21,5 @@
   "tide_weir": "10/10",
   "weir_walk": "10/10"
  },
- "note": "main at a5f4a00. The surface heads for the landing whenever a way to it exists, does not wait on a shaft once its work is done, and hangs the lamp the moment it stands on the landing. long_weir 0/10: in these runs the landing is enclosed by blocked cells on the surface screen even while the bridge is held."
+ "note": "main at 6a11333, lane player 48b2c33. Thirteen rooms clean. long_weir 0/10: the diver is told the cage will not rise while the other side is out and does not turn to the brake."
 }
