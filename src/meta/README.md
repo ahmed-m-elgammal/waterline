@@ -1,0 +1,11 @@
+# The town is the progression
+
+A returning player gets a changed place. On the surface, the next pair should see dry, patched stone before they see a status label. Underneath, they should feel lower pressure, not learn what changed on the street. A lantern left at the landing is an unsigned hello. The world can keep the work without keeping its author. There is no name, thank-you point, repair tally, currency payout, or stronger starting kit for the people who repaired it.
+
+Ship no new personal carry-over. A memento slot would give players something else to check after the moment when they should be looking back at the town. If playtests point to a need, try one private, optional, replaceable cosmetic memory of the landing: no list, count, rarity, price, unlock, gameplay use, or share. It must be freely discardable. The profile store still migrates old records for compatibility; keeping them readable is not a reason to offer the prototype power upgrades in the game again.
+
+`TownStore` is the authoritative save for a town. All sessions on one town should use one instance, and a deployment should point that instance at a durable volume. A v0 town save (no version) upgrades to v1: preserve repair IDs and their rooms, lantern positions, the shared wallet, and the pair counter; drop repair and lantern tick metadata. Town reads return only the inputs needed for a room. Before a repair is reported as committed, its effect must check the Boolean from `TownStore.commit`. A retry in the original room succeeds without changing the first record; moving the repair to another room is rejected. `lanterns_in_room` returns anonymous room and node pairs for the sim to load when it creates the next session.
+
+`ProfileStore` stamps a version on legacy saves and fills missing legacy containers without replacing existing balances or unlocks. An unreadable, malformed, or future-version save is left untouched instead of being reset. Writes stage a complete JSON file beside the previous save and replace it only after verification. This is not a distributed database or a guarantee against power loss.
+
+Run `godot --headless --path . --script res://src/meta/test_persistence.gd` for the lane tests, plus `bash tools/ci.sh` for the integrated suite.
