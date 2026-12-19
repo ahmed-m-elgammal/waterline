@@ -18,6 +18,12 @@ The server gets the sender from ENet, assigns that connection one seat, and stam
 
 This build defaults to loopback. ENet by itself does not encrypt traffic or authenticate a player account; use a trusted network for remote play. Do not expose this prototype directly to the public internet. It pairs different connections, not verified human identities. Persistent profiles remain local to the greybox until the server has authenticated per-player identity and profile ownership.
 
+## Bounded frames
+
+A frame carries current state only. Its collections are bounded by the room and economy definitions, not by how long this or previous pairs played. Both roles omit the event log. Surface carries at most one current marker for its canonical lantern location. Local diagnostics, ending records and the saved town retain their history. If a later UI needs a separate event stream, filter it by role on the server before encoding anything.
+
+For repeated sends the transport reuses already encoded bytes for that recipient. A sim step, an intent dispatched to the sim, or a crossing change invalidates the bytes. The cache never selects a role or changes the snapshot schedule.
+
 ## If the partner disappears
 
 Queue wait and idle use a monotonic clock, independent of the simulation and snapshot rates. The queue applies `pairing.min_wait_seconds` to both seats.

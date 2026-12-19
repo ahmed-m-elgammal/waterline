@@ -68,13 +68,27 @@ class Authority extends RefCounted:
 		return bool(_sim.end_session(reason))
 
 	func view(layer: String) -> Dictionary:
+		# Local callers may inspect and mutate their detached diagnostic copy.
+		return _project(layer, false).duplicate(true)
+
+	func network_view(layer: String) -> Dictionary:
+		# Called only with the server-assigned connection role. Live-only controls
+		# the amount of history, never which role's information the caller may see.
+		# The transport encodes this ephemeral projection directly; no deep copy.
+		var live := _project(layer, true)
+		# The local projection may preserve an empty events key for API shape. The
+		# network contract carries no event field and gives history no wire path.
+		live.erase("events")
+		return live
+
+	func _project(layer: String, live_only: bool) -> Dictionary:
 		if not started:
 			return {}
 		match layer:
 			"surface":
-				return Views.surface(_sim.state, _reg).duplicate(true)
+				return Views.surface(_sim.state, _reg, live_only)
 			"under":
-				return Views.under(_sim.state, _reg).duplicate(true)
+				return Views.under(_sim.state, _reg, live_only)
 		return {}
 
 class Loopback extends Authority:
