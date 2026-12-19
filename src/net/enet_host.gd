@@ -1,0 +1,85 @@
+extends RefCounted
+## Low-level ENet adapter. No remote scene tree, RPC methods, object decoding, or client state.
+## poll() and tick() run on the server thread. A projection goes only to its ENet owner.
+
+const MatchHost := preload("res://src/net/match_host.gd")
+const MAX_COMMAND_BYTES := 4096 # Wire format limit, not a gameplay setting.
+
+var _peer := ENetMultiplayerPeer.new()
+var _host: MatchHost
+var _sent_status: Dictionary = {}
+
+func listen(registry, town, room: String, port: int, bind_ip: String = "127.0.0.1") -> Error:
+	if _host != null:
+		return ERR_ALREADY_IN_USE
+	var host := MatchHost.new(registry, town, room)
+	if not host.is_configured():
+		return ERR_INVALID_DATA
+	_peer.set_bind_ip(bind_ip)
+	var error := _peer.create_server(port)
+	if error == OK:
+		_host = host
+		_peer.peer_connected.connect(_on_connected)
+		_peer.peer_disconnected.connect(_on_disconnected)
+	return error
+
+func port() -> int:
+	return _peer.get_host().get_local_port() if _host != null else 0
+
+func poll() -> void:
+	if _host == null:
+		return
+	_peer.poll()
+	while _peer.get_available_packet_count() > 0:
+		var from := _peer.get_packet_peer()
+		var bytes := _peer.get_packet()
+		if not _sent_status.has(from) or bytes.is_empty() or bytes.size() > MAX_COMMAND_BYTES:
+			continue
+		var packet: Variant = JSON.parse_string(bytes.get_string_from_utf8())
+		if typeof(packet) != TYPE_DICTIONARY:
+			continue
+		var receipt := _host.receive(str(from), packet)
+		if not receipt.is_empty():
+			_send(from, receipt, MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+	_publish_status()
+
+func tick(n: int = 1) -> void:
+	if _host == null or n <= 0:
+		return
+	_host.tick(n)
+	_publish_status()
+	for peer_id: int in _sent_status:
+		var frame := _host.frame_for(str(peer_id))
+		if not frame.is_empty():
+			_send(peer_id, frame, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED)
+
+func close() -> void:
+	if _host == null:
+		return
+	_peer.peer_connected.disconnect(_on_connected)
+	_peer.peer_disconnected.disconnect(_on_disconnected)
+	_peer.close()
+	_sent_status.clear()
+	_host = null
+
+func _on_connected(peer_id: int) -> void:
+	_host.connected(str(peer_id))
+	_sent_status[peer_id] = {}
+
+func _on_disconnected(peer_id: int) -> void:
+	_host.disconnected(str(peer_id))
+	_sent_status.erase(peer_id)
+
+func _publish_status() -> void:
+	for peer_id: int in _sent_status:
+		var status := _host.status_for(str(peer_id))
+		if status != _sent_status[peer_id] and _send(peer_id, status, MultiplayerPeer.TRANSFER_MODE_RELIABLE) == OK:
+			_sent_status[peer_id] = status
+
+func _send(peer_id: int, packet: Dictionary, mode: MultiplayerPeer.TransferMode) -> Error:
+	# There is no broadcast path, including for receipts and lobby state.
+	if peer_id <= 1 or packet.is_empty():
+		return ERR_INVALID_PARAMETER
+	_peer.set_target_peer(peer_id)
+	_peer.transfer_mode = mode
+	return _peer.put_packet(JSON.stringify(packet).to_utf8_buffer())
