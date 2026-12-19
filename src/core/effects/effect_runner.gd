@@ -59,7 +59,11 @@ static func apply(state, effect: Dictionary, ctx: Dictionary = {}) -> Dictionary
 			state.add_gate_open(str(effect["gate"]), float(effect["amount"]))
 			out["detail"] = "gate %s +%.3f" % [str(effect["gate"]), float(effect["amount"])]
 		"event.emit":
-			state.push_event(str(effect["event"]), str(effect.get("note", "")))
+						# A data-authored event goes to both layers unless its own def says otherwise. This is the
+			# one place a broadcast is still the answer, and it is written down here rather than
+			# defaulted in the signature, so it can be read and argued with.
+			var audience: Array = effect.get("visible_to", ["surface", "under"])
+			state.push_event(str(effect["event"]), str(effect.get("note", "")), audience)
 			out["detail"] = "event %s" % str(effect["event"])
 		"lantern.place":
 			var room := str(effect["room"])

@@ -216,7 +216,10 @@ func repair(id: String) -> Dictionary:
 func add_lantern(room: String, node: String) -> void:
 	data["lanterns"].append({"room": room, "node": node})
 
-func push_event(name: String, note: String = "", visible_to: Array = ["surface", "under"]) -> void:
+## Who may perceive an event is required, not defaulted. The default used to be both layers, which is
+## the leaky value: an event broadcast unless its author remembered not to. Naming the side at every call
+## site makes a forgotten audience a parse error instead of a lane's missing line.
+func push_event(name: String, note: String, visible_to: Array) -> void:
 	data["events"].append({"tick": int(data["tick"]), "name": name, "note": note, "visible_to": visible_to})
 	if data["events"].size() > 200:
 		data["events"] = data["events"].slice(data["events"].size() - 200)

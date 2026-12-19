@@ -138,7 +138,7 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 		if ctx["town"].has_method("met"):
 			state.set_landing_met(bool(ctx["town"].met(room)))
 		ctx["town"].bump_pairs()
-	state.push_event("session.started", "the room opens")
+	state.push_event("session.started", "the room opens", ["surface", "under"])
 
 # --- tick --------------------------------------------------------------------
 func step(ticks: int = 1) -> void:
@@ -978,5 +978,5 @@ func end_session(reason: String) -> bool:
 		return false
 	if not state.close_session(reason):
 		return false
-	state.push_event("session.ended", "the session closes")
+	state.push_event("session.ended", "the session closes", ["surface", "under"])
 	return true

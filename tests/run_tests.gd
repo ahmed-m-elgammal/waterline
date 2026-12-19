@@ -20,6 +20,7 @@ const Debug := preload("res://src/core/debug.gd")
 const Fitting := preload("res://src/econ/fitting.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const ClockRules := preload("res://src/core/clock_rules.gd")
+const ProjectionLint := preload("res://src/view/projection_lint.gd")
 
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
@@ -751,6 +752,20 @@ func _t_surface_accessor_is_one_way() -> void:
 	sim.state.add_gate_open("gate.shaft_nine.west", 0.6)
 	check(not _blocked_has(Views.surface(sim.state, reg), gate_cell), "an open enough gate cell is walkable")
 
+## One layer's event text against the other layer's forbidden words, from the firewall's own file.
+func _event_leaks(state, ids: Array, forbidden: Dictionary) -> Array:
+	var out: Array = []
+	for layer in ["surface", "under"]:
+		var banned: Array = forbidden.get(layer, [])
+		for e in state.events_for(layer):
+			var text := (str(e.get("name", "")) + " " + str(e.get("note", ""))).to_lower()
+			for id in ids:
+				text = text.replace(str(id).to_lower(), "<id>")
+			for word in banned:
+				if text.contains(str(word)):
+					out.append("%s sees '%s' in '%s'" % [layer, str(word), str(e.get("note", ""))])
+	return out
+
 func _t_event_text_does_not_leak_a_role() -> void:
 	print("[event text is a read surface too]")
 	var reg := _reg()
@@ -761,19 +776,18 @@ func _t_event_text_does_not_leak_a_role() -> void:
 	Scenario.run(session, [])
 	var ids: Array = reg.defs.keys()
 	ids.sort()
-	var surface_banned := ["under", "clutch", "wheel", "brake", "lift", "torque", "station", "below"]
-	var under_banned := ["surface", "channel", "shaft", "plumb", "gate", "street", "cell", "above", "landing", "doors"]
-	var leaks: Array = []
-	for layer in ["surface", "under"]:
-		var banned: Array = surface_banned if layer == "surface" else under_banned
-		for e in session.sim.state.events_for(layer):
-			var text := (str(e.get("name", "")) + " " + str(e.get("note", ""))).to_lower()
-			for id in ids:
-				text = text.replace(str(id).to_lower(), "<id>")
-			for word in banned:
-				if text.contains(word):
-					leaks.append("%s sees '%s' in '%s'" % [layer, word, str(e.get("note", ""))])
-	check(leaks.is_empty(), "no event visible to one layer describes the other", str(leaks))
+	# The words come from the same file the lint reads, so "clutch is an under word" is written once
+	# rather than twice, and a word added to the firewall is a word the event text is checked against.
+	var forbidden: Dictionary = ProjectionLint.rules().get("forbidden_keys", {})
+	var leaks: Array = _event_leaks(session.sim.state, ids, forbidden)
+	# And every room, not just this one: event text comes from five code paths and from data-authored
+	# effects, and a room nobody drives is a room whose notes were never read by this check.
+	for room in reg.of_type("room"):
+		var other := Session.Loopback.new(reg, town, null)
+		other.start(str(room.get("id", "")), "pair.events.%s" % str(room.get("id", "")), "sess.events.%s" % str(room.get("id", "")))
+		other.tick(90)
+		leaks.append_array(_event_leaks(other.sim.state, ids, forbidden))
+	check(leaks.is_empty(), "no event visible to one layer describes the other, in any room", str(leaks))
 	var root := _copy_data("case_event_role")
 	_mutate(root, "progression/meta.json", func(d):
 		for n in d["defs"]:
