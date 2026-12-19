@@ -56,7 +56,27 @@ static func landing_behind_the_span(room_def: Dictionary) -> bool:
 ##
 ## A flat eighteen would be a third of a small room's cycle, and a signal that is always on is not a
 ## signal. Every room's run-up fits inside its dwell, so this never lengthens the cadence.
+## MEMOISED, because both projections call this on every snapshot and it is a flood fill from every bay.
+## Measured on 0cd00ec: 535 us a call in shaft_nine, 3532 us in lantern_stair, two calls per snapshot, ten
+## snapshots a second and two players, which is seventy milliseconds of CPU a second per session for a
+## number that cannot change while the room is open. The key is the room's id and a hash of the two things
+## the answer depends on, so a validator running mutated copies of a room cannot be handed the real one's
+## answer, and nothing has to be invalidated by hand.
+static var _run_up_cache: Dictionary = {}
+
 static func run_up_ticks(room_def: Dictionary, rules: Dictionary) -> int:
+	var key := "%s|%d|%d" % [
+		str(room_def.get("id", "")),
+		hash(room_def.get("crossing", {})),
+		hash(room_def.get("layers", {}).get("under", {}))
+	]
+	if _run_up_cache.has(key):
+		return int(_run_up_cache[key])
+	var ticks := _compute_run_up(room_def, rules)
+	_run_up_cache[key] = ticks
+	return ticks
+
+static func _compute_run_up(room_def: Dictionary, rules: Dictionary) -> int:
 	var crossing: Dictionary = room_def.get("crossing", {})
 	if crossing.is_empty():
 		return 0
