@@ -2,6 +2,9 @@ extends RefCounted
 ## The information firewall. Two functions, one state.
 ## The surface projection may not contain clutches, torque, brakes, or the under player.
 ## The under projection may not contain cells, shafts, channels, gates, or doors.
+## The diver leaves for the lift when a repair comes available and every bay it has a wheel on has
+## been worked. Available is the room saying it can be mended, and the bays are the diver's own
+## responsibility; neither is a channel count, and a channel count is what this firewall keeps out.
 ## If a lane needs a new field on a screen, it goes here, and it has to pick a side.
 
 ## A lantern node is a place in this room, not free text. Anything that is not a canonical door of
