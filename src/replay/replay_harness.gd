@@ -258,6 +258,16 @@ func run(cfg: Dictionary) -> Dictionary:
 	}
 
 func _rooms_for(cfg: Dictionary, reg, town) -> Array:
+	# An explicit list pins an experiment to named rooms, so the baseline stays the baseline even
+	# after a lane moves its rooms into data/rooms/ and they start counting as shipped content.
+	var pinned: Array = cfg.get("room_ids", [])
+	if not pinned.is_empty():
+		var out: Array = []
+		for rid in pinned:
+			if reg.has_def(str(rid)):
+				out.append(str(rid))
+		out.sort()
+		return out
 	match str(cfg.get("rooms", "shipped")):
 		"all":
 			return all_rooms(reg)
