@@ -42,7 +42,11 @@ and what a screen has to obey:
 Drawn from a projection and nothing else: the deck and the walls (the view's `blocked`), the plank
 (the crossing cell that is *not* in `blocked`), gate opening, shaft loading, water level, the surface
 player's cell, the landing and a committed repair, hung lanterns, the nook, the under player's
-station, the brake, taut/slack and torque at each station, and the cage's word.
+station, the brake, taut/slack and torque at each station, and the cage's word. Since this was written
+the projection grew three fields that a dressed screen has to draw: `channels` (`held` of `required`,
+surface only), `span` (shut, open, weighted, cleared, on both sides because it is one bridge), and
+`read` (the diver's own private read, under only). The greybox draws all three; a dressed screen that
+draws none of them is drawing a game a player cannot act in.
 
 Art, declared as art: skyline, haze, grain, ripple lines, pilings, pots and plants, crates, pipes, the
 greenhouse's structure, the figure's silhouette, the lantern's flicker, the stair treads, and the
@@ -53,10 +57,10 @@ sway's amplitude. The greenhouse's warm base light is art; how much warmer it ge
 
 1. **`src/feel/cage.gd` cannot run against main's projection.** It takes `lift_window` and `lift_due`
    off the under actor and expects the sim's own words (`available`), while main's projection maps
-   those words to the body's (`open`, `swaying`, `gone`) and carries neither number. The feel lane
-   asked the architect for a `sway` field on the under side and `projection_rules.json` already has
-   the entry on that branch; it is not on main. Until it is, a renderer can only draw the cage from
-   the projected word, and the sway's narrowing is an art choice rather than the window.
+   those words to the body's (`open`, `swaying`, `gone`) and carries neither number. Half of this is
+   fixed: `sway` is on main now, on the under side, and the greybox draws it, so the cage's motion is
+   a projected number rather than an art choice. What is still missing is the two sim numbers, and a
+   renderer still draws the cage from the projected word plus `sway` and not from the window itself.
 2. **`lane/feel/movement` (b9b76a0) is 25 commits behind main**, merge-base `e068390`. Its sim change
    adds `lift_window` to the lift that main has since replaced with a tide: on main the cage arrives on
    its own cadence, stands for a dwell, and `lift_due` means something else. The merge is small (2
