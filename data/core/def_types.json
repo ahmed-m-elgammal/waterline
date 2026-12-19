@@ -105,11 +105,17 @@
             },
             "lift_window_ticks": {
               "kind": "int",
-              "min": 1
+              "min": 1,
+              "required": false,
+              "doc": "Override for the derived lift window. Absent means the window follows the room: one and a half times the walk from the brake to the exit at the slowest acceptable pace. An override carries lift_window_reason."
             },
             "physical": {
               "kind": "bool",
               "doc": "True when the crossing is a real traverse with a brake and a lift. Explicit so a room is not classified by accident of geometry. Legacy rooms leave it unset."
+            },
+            "lift_window_reason": {
+              "kind": "string",
+              "doc": "Why this room's window is not the derived one. Required when lift_window_ticks is authored."
             }
           }
         },
@@ -126,6 +132,10 @@
         "under_start_station": {
           "kind": "string",
           "doc": "Where the under player starts. Authored, never stations[0]: array order must not decide whether a player can move, and it may not be the lift exit, because the way back is closed."
+        },
+        "validator_exceptions": {
+          "kind": "list",
+          "doc": "Warnings this room is allowed to keep, each {code, reason}. A reason is required and a warning that is meant to be there must say why, because a warning nobody reads is worse than no warning. An exception whose code never fires is itself reported."
         }
       }
     },
@@ -650,6 +660,11 @@
           "kind": "list",
           "required": true,
           "doc": "The inflow table, one row per number of repairs already committed in a room: {repairs, start_water, channels_needed}. Ascending repairs; the last row clamps. A repair never comes undone, so this is what inheritance buys."
+        },
+        "pace": {
+          "kind": "dict",
+          "required": true,
+          "doc": "The slowest pace we still call a deliberate player, in ticks per action. The lift window is derived from it: one and a half times the walk from the brake to the exit at this pace, so only a wrong guess at the timing costs a run."
         }
       }
     },

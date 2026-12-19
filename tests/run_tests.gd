@@ -18,6 +18,7 @@ const LaneHarness := preload("res://tests/harness.gd")
 const Lint := preload("res://src/view/projection_lint.gd")
 const Debug := preload("res://src/core/debug.gd")
 const Fitting := preload("res://src/econ/fitting.gd")
+const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
@@ -89,17 +90,35 @@ func check(cond: bool, name: String, detail: String = "") -> void:
 		failures.append(name + ("" if detail == "" else " (" + detail + ")"))
 		print("  FAIL " + name + ("" if detail == "" else " (" + detail + ")"))
 
+## Remove the whole run tree, case copies included. Godot's user:// is shared by every checkout on a
+## machine, keyed by project name, so a harness that leaves case_* directories behind can carry a file
+## the tree no longer has into a later run and make a good tree look broken. That costs more than the
+## bugs it catches, because it teaches people to distrust the gate.
 func _clean_tmp() -> void:
-	var d := DirAccess.open(TMP)
+	_remove_tree(TMP)
+
+func _remove_tree(path: String) -> void:
+	var d := DirAccess.open(path)
 	if d == null:
 		return
 	d.list_dir_begin()
 	var n := d.get_next()
 	while n != "":
-		if not d.current_is_dir():
-			d.remove(n)
+		var child := path + "/" + n
+		if d.current_is_dir():
+			d.list_dir_end()
+			_remove_tree(child)
+			DirAccess.remove_absolute(child)
+			d = DirAccess.open(path)
+			if d == null:
+				return
+			d.list_dir_begin()
+			n = d.get_next()
+			continue
+		d.remove(n)
 		n = d.get_next()
 	d.list_dir_end()
+	DirAccess.remove_absolute(path)
 
 func _reg() -> DefRegistry:
 	var reg := DefRegistry.new()
@@ -583,10 +602,12 @@ func _t_brake_without_a_gate() -> void:
 	var reg := _reg()
 	var sim := _new_sim(reg)
 	_stand_at_brake(sim)
-	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 30})
+	# The window follows the room now, so hold past this room's own window rather than a constant.
+	var window := CrossingWindow.window_ticks(reg.get_def("room.shaft_nine"), reg.rules())
+	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": window + 2})
 	check(bool(held["ok"]), "hold_brake needs no gate id", str(held.get("reason", "")))
 	check(str(sim.state.data["brake"]["gate"]) == "gate.shaft_nine.east", "it resolved the room's crossing brake station")
-	sim.step(32)
+	sim.step(window + 4)
 	check(bool(sim.state.data["actors"]["under"].get("lift_missed", false)), "and it still costs the lift")
 
 func _t_under_intent_cannot_require_a_surface_id() -> void:
@@ -883,9 +904,10 @@ func _t_brake_is_free() -> void:
 		"charges": JSON.stringify(sim.state.data["tool_charges"], "", true)
 	}
 	_stand_at_brake(sim)
-	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 30})
+	var brake_window := CrossingWindow.window_ticks(reg.get_def("room.shaft_nine"), reg.rules())
+	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": brake_window + 2})
 	check(bool(held["ok"]), "the under player can hold the brake")
-	sim.step(32)
+	sim.step(brake_window + 4)
 	check(bool(sim.state.data["actors"]["under"].get("lift_missed", false)), "holding it costs the lift")
 	check(sim.state.balance("pair", "salvage") == int(before["pair"]), "no salvage moved")
 	check(sim.state.balance("town", "chit") == int(before["town"]), "no chit moved")

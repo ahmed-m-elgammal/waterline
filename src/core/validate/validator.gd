@@ -6,22 +6,33 @@ extends RefCounted
 
 const Fitting := preload("res://src/econ/fitting.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
+const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const Economy := preload("res://src/econ/economy.gd")
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Lint := preload("res://src/view/projection_lint.gd")
 
 var reg
 var issues: Array = []
+var _exceptions: Dictionary = {}
+var _used_exceptions: Dictionary = {}
 
 func validate(registry) -> Array:
 	reg = registry
 	issues = []
+	_exceptions = {}
+	_used_exceptions = {}
+	_load_exceptions(reg)
 	for e in reg.errors:
 		issues.append(e)
 	_check_schema_docs()
 	for id in reg.defs.keys():
 		_check_def(reg.defs[id], str(reg.sources.get(id, "")))
 	_check_semantics()
+	# An exception whose warning never fires is dead justification, so it is reported too.
+	for key in _exceptions.keys():
+		if not _used_exceptions.has(key):
+			var parts := str(key).split("|")
+			_add("warning", "stale_exception", "room/%s" % str(parts[0]), "the exception for '%s' is no longer needed" % str(parts[1]))
 	return issues
 
 func error_count() -> int:
@@ -303,14 +314,18 @@ func _check_semantics() -> void:
 		for b in under.get("blocked", []):
 			blocked_cells[str(b)] = true
 		var dist := _cell_distance(station_cells[brake_station], station_cells[exit_station2], under.get("grid", [0, 0]), blocked_cells)
-		var window := int(crossing2.get("lift_window_ticks", 30))
-		var needed := int(ceil(float(window) / 3.0))
+		# Time against time, never cells against ticks: the window must cover the walk at the slowest
+		# pace we still call deliberate, with a half again on top.
+		var pace := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
+		var window := CrossingWindow.window_ticks(room, reg.rules())
+		var needed := int(ceil(float(dist * maxi(1, pace)) * 1.5))
 		if dist < 0:
 			_add("error", "brake_to_exit_unreachable", "room/%s" % str(room.get("id", "")), "there is no under route from the brake station to the lift exit")
-		elif dist < needed:
-			# A warning rather than an error: the geometry is a lane's to lengthen, and this names the
-			# risk with numbers rather than blocking a build on a room that already shipped.
-			_add("warning", "brake_to_exit_short", "room/%s" % str(room.get("id", "")), "the walk from the brake to the exit is %d cells against a %d-tick window; the bet needs at least %d" % [dist, window, needed])
+		elif window < needed:
+			_room_warning("brake_to_exit_short", str(room.get("id", "")), "the walk from the brake to the exit is %d cells, %d ticks at the slowest pace, so the window needs %d and this room gives %d" % [dist, dist * maxi(1, pace), needed, window])
+		var override := int(crossing2.get("lift_window_ticks", 0))
+		if override > 0 and str(crossing2.get("lift_window_reason", "")).is_empty():
+			_add("error", "window_override_without_reason", "room/%s" % str(room.get("id", "")), "a room that overrides the derived lift window must say why")
 
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
@@ -332,7 +347,7 @@ func _check_semantics() -> void:
 		for g in reg.for_room("gate", str(room.get("id", ""))):
 			channels[int(g.get("channel", 0))] = true
 		if channels.size() < wanted:
-			_add("warning", "room_fewer_channels_than_inflow", "room/%s" % str(room.get("id", "")), "the inflow table asks up to %d channels; this room has %d, so it is capped by its geometry" % [wanted, channels.size()])
+			_room_warning("room_fewer_channels_than_inflow", str(room.get("id", "")), "the inflow table asks up to %d channels; this room has %d, so it is capped by its geometry" % [wanted, channels.size()])
 
 	for repair in reg.of_type("repair"):
 		if repair.has("reclaimed_fitting") and (not bool(repair.get("permanent", false)) or not Fitting.valid_config(repair["reclaimed_fitting"], reg)):
@@ -641,6 +656,26 @@ func _positioned_nodes(reg, room: Dictionary, layer_name: String, station_cells:
 
 ## Every key the rules declare, nested groups included: a dead setting hides just as well inside a block.
 ## Cells from a to b across a layer grid, avoiding blocked cells. -1 when there is no route.
+## A warning a room is allowed to keep, with a reason. An exception with no reason is an error, and an
+## exception whose warning never fires is reported, so the list cannot fill with dead justifications.
+func _room_warning(code: String, room_id: String, message: String) -> void:
+	var key := "%s|%s" % [room_id, code]
+	_used_exceptions[key] = true
+	if _exceptions.has(key):
+		if str(_exceptions[key]).is_empty():
+			_add("error", "exception_without_reason", "room/%s" % room_id, "the exception for '%s' carries no reason" % code)
+		return
+	_add("warning", code, "room/%s" % room_id, message)
+
+func _load_exceptions(reg) -> void:
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		for e in room.get("validator_exceptions", []):
+			var code := str((e as Dictionary).get("code", ""))
+			if code.is_empty():
+				continue
+			_exceptions["%s|%s" % [rid, code]] = str((e as Dictionary).get("reason", ""))
+
 func _cell_distance(a: Array, b: Array, grid: Array, blocked: Dictionary) -> int:
 	if a.size() != 2 or b.size() != 2:
 		return -1

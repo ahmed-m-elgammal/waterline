@@ -65,7 +65,10 @@
           "channels_needed": 1
         }
       ],
-      "doc": " inflow_rows is the inflow table: a repair never comes undone, and what changes is how much a fixed room still asks of the next pair. Read it as a curve, not a formula."
+      "doc": " inflow_rows is the inflow table: a repair never comes undone, and what changes is how much a fixed room still asks of the next pair. Read it as a curve, not a formula.",
+      "pace": {
+        "slowest_ticks_per_action": 4
+      }
     }
   ]
 }
