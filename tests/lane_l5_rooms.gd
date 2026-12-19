@@ -19,7 +19,7 @@ const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 const ALL_ROOMS := ["room.slackwater_weir", "room.low_market", "room.tide_weir", "room.weir_walk",
 	"room.bindery", "room.shaft_nine", "room.lantern_stair", "room.pump_hall"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 99
+const CHECKS := 103
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -121,6 +121,15 @@ func _play(h, reg, rid, town) -> Dictionary:
 				# A checkpoint belongs to the layer that may take it. The surface cannot bank the
 				# diver's checkpoint, and that is the whole point of the ladder.
 				var who: String = "surface" if (r.get("by", []) as Array).has("surface") else "under"
+				# A checkpoint is fixed at a place, and the walk to it is the point of the room: the
+				# surface stands on the cell and the diver stands at the station.
+				if who == "under" and r.has("under_station"):
+					session.submit("under", {"verb": "walk", "to": str(r["under_station"])})
+					_arrive(session, "under")
+				if who == "surface" and r.has("surface_cell"):
+					var c: Array = r["surface_cell"]
+					session.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(c[0]), int(c[1])]})
+					_arrive(session, "surface")
 				session.submit(who, {"verb": "commit_repair", "repair": str(r["id"])})
 		var done := true
 		for r in reg.for_room("repair", rid):
@@ -241,8 +250,7 @@ func _t_one_room_carries_a_fitting(h, reg) -> void:
 			doubled.append(rid)
 	h.check(doubled.is_empty(), "no room pays the fitting twice", str(per_room))
 	var missing: Array = []
-	for r in reg.of_type("room"):
-		var rid := str(r.get("id", ""))
+	for rid in ALL_ROOMS:
 		var reps: Array = reg.for_room("repair", rid)
 		if reps.is_empty():
 			continue
@@ -323,7 +331,7 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 	sim.tick(1)
 	var refused := sim.submit("surface", {"verb": "commit_repair", "repair": "repair.lantern_stair.fork"})
 	h.check(not bool(refused.get("ok", false)), "a layer that may not take a checkpoint is refused")
-	h.check(str(refused.get("reason", "")).contains("layer"), "and the refusal names a layer rather than going quiet", str(refused.get("reason", "")))
+	h.check(str(refused.get("reason", "")).contains("other side"), "and the refusal says whose it is rather than going quiet", str(refused.get("reason", "")))
 
 ## Ruling of 19 Dec: a repair may pay the pair and the town, never the profile, and never hand over
 ## a tool or an unlock. Fixing a room must not hand the pair that fixed it power.

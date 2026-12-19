@@ -148,14 +148,17 @@ func _arrive(sim, layer: String) -> void:
 		sim.step(1)
 		guard += 1
 
-## A repair that authors its cell is committed from that cell, so a fixture that commits one walks
+## A repair that authors its place is committed from that place, so a fixture that commits one walks
 ## there first: the walk is the point of the room, and a test that teleports past it tests nothing.
-func _stand_at_repair(sim, repair_id: String) -> void:
+## The surface stands on the cell; the diver stands at the station.
+func _stand_at_repair(sim, repair_id: String, layer: String = "surface") -> void:
 	var r: Dictionary = sim.reg.get_def(repair_id)
-	if not r.has("surface_cell"):
-		return
-	sim.submit({"verb": "walk", "actor": "surface", "to": "%d,%d" % [int(r["surface_cell"][0]), int(r["surface_cell"][1])]})
-	_arrive(sim, "surface")
+	if layer == "surface" and r.has("surface_cell"):
+		sim.submit({"verb": "walk", "actor": "surface", "to": "%d,%d" % [int(r["surface_cell"][0]), int(r["surface_cell"][1])]})
+		_arrive(sim, "surface")
+	if layer == "under" and r.has("under_station"):
+		sim.submit({"verb": "walk", "actor": "under", "to": str(r["under_station"])})
+		_arrive(sim, "under")
 
 func _new_sim(reg, town = null, profile = null) -> WorldSim:
 	var sim := WorldSim.new(reg, town, profile)
@@ -512,8 +515,11 @@ func _t_nook_chain_end_to_end() -> void:
 	sim.state.set_water(room, 0.0)
 	session.tick(1)
 	for rep in reg.for_room("repair", room):
-		if bool(sim.state.repair(str(rep["id"])).get("available", false)):
-			session.submit("surface", {"verb": "commit_repair", "repair": str(rep["id"])})
+		if not bool(sim.state.repair(str(rep["id"])).get("available", false)):
+			continue
+		var who := "surface" if (rep.get("by", []) as Array).has("surface") else "under"
+		_stand_at_repair(sim, str(rep["id"]), who)
+		session.submit(who, {"verb": "commit_repair", "repair": str(rep["id"])})
 	check(bool(sim.state.reclaimed_fitting_get().get("available", false)), "the permanent repair leaves one reclaimed fitting with the pair")
 	check(not bool(session.submit("surface", {"verb": "buy", "def": "quiet_gutter"})["ok"]), "a fitting cannot be spent before the reveal")
 	var doors: Dictionary = reg.get_def(room).get("doors", {})
@@ -898,6 +904,7 @@ func _t_lantern_node_is_a_place() -> void:
 	# the layer that may take it, so the staging walks the ladder instead of asserting it.
 	for rep in reg.for_room("repair", "room.shaft_nine"):
 		var who := "surface" if (rep.get("by", []) as Array).has("surface") else "under"
+		_stand_at_repair(sim, str(rep["id"]), who)
 		sim.submit({"verb": "commit_repair", "actor": who, "repair": str(rep["id"])})
 	sim.state.set_reveal_landing(true)
 	var ok := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "landing.east"})

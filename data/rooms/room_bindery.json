@@ -39,6 +39,11 @@
               "id": "st.stair",
               "cell": [2, 4],
               "kind": "lift_exit"
+            },
+            {
+              "id": "st.mouth",
+              "cell": [1, 7],
+              "kind": "entry"
             }
           ]
         }
@@ -59,7 +64,7 @@
         "under_lift_detour_stations": ["st.bind", "st.stair"],
         "physical": true
       },
-      "under_start_station": "st.bind",
+      "under_start_station": "st.mouth",
       "channels_demanded": 2
     }
   ]

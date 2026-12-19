@@ -330,6 +330,14 @@
                 3
               ],
               "kind": "lift_exit"
+            },
+            {
+              "id": "st.mouth",
+              "cell": [
+              1,
+              13
+            ],
+              "kind": "entry"
             }
           ]
         }
@@ -367,7 +375,7 @@
         ],
         "physical": true
       },
-      "under_start_station": "st.mid",
+      "under_start_station": "st.mouth",
       "channels_demanded": 3
     }
   ]
