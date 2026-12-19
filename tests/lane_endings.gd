@@ -458,6 +458,9 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 			_wait(sim, func() -> bool: return sim.state.tick() >= int(out["hold_tick"]) + int(opts["release_after"]))
 			_step(sim, "under", {"verb": "release_brake"})
 	if bool(opts.get("finish", false)):
+		var rep_cell: Array = reg.get_def(REPAIR).get("surface_cell", [])
+		if rep_cell.size() == 2:
+			_walk(sim, "surface", "%d,%d" % [int(rep_cell[0]), int(rep_cell[1])])
 		_step(sim, "surface", {"verb": "commit_repair", "repair": REPAIR})
 		_wait(sim, func() -> bool: return not bool(sim.state.brake().get("held", false)))
 		# The room is a ladder now and the lantern wants every checkpoint banked, so the staging walks
