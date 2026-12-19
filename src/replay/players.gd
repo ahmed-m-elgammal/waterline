@@ -316,7 +316,11 @@ class Surface extends RefCounted:
 				if _work_a_shaft(loop, v, me, -1):
 					return
 			landing_wait += int(p.get("act_every_ticks", 4))
-			if hold_retries >= int(p.get("hold_retries", 40)) or landing_wait >= int(p.get("give_up_ticks", 600)):
+			# The landing refuses until the other side is standing where it has to be, and this player
+			# cannot see whether that is about to happen. Giving up after forty refusals is how a pair
+			# ends a session with one of them holding the door and the other already upstairs. Patience
+			# here is not optimism: the session clock is what ends a run that never meets.
+			if hold_retries >= int(p.get("hold_retries", 400)) or landing_wait >= int(p.get("give_up_ticks", 6000)):
 				finished = true
 				return
 			_work_a_shaft(loop, v, me, -1, true)
@@ -351,7 +355,7 @@ class Surface extends RefCounted:
 		if _work_a_shaft(loop, v, me, _wanted_channel(v, me)):
 			return
 		landing_wait += int(p.get("act_every_ticks", 4))
-		if landing_wait >= int(p.get("give_up_ticks", 400)):
+		if landing_wait >= int(p.get("give_up_ticks", 6000)):
 			gave_up = true
 			finished = true
 
