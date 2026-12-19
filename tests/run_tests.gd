@@ -24,7 +24,7 @@ const ClockRules := preload("res://src/core/clock_rules.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 249
+const EXPECTED_CHECKS := 252
 
 var passed := 0
 var failed := 0
@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_t_new_channel_is_data_only()
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
+	_t_the_carriage_and_the_override()
 	_t_catch_belongs_to_the_bay()
 	_t_a_body_is_a_position()
 	_t_seconds_are_seconds()
@@ -993,6 +994,26 @@ func _t_live_only_is_a_performance_mode() -> void:
 	check((live["lanterns"] as Array).size() <= 1, "live mode carries at most the one current marker")
 	var under_live := Views.under(sim.state, reg, true)
 	check((under_live["events"] as Array).is_empty(), "live mode drops the under side's events too")
+
+## The carriage and the override are different things and both have to work: taking the brake while the
+## cage is standing commits you to its departure, and release_brake gets you out on any tick anyway.
+func _t_the_carriage_and_the_override() -> void:
+	print("[the carriage is a promise, the release is a choice]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	_walk_to(sim, "under", "st.east")
+	var guard := 0
+	while str(sim.state.actor("under").get("lift", "")) != "available" and guard < 300:
+		sim.step(1)
+		guard += 1
+	check(str(sim.state.actor("under").get("lift", "")) == "available", "the cage is at the landing")
+	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 5})
+	var row: Dictionary = held.get("hold", {})
+	check(int(row.get("release", 0)) > int(row.get("asked_until", 0)), "a hold taken with the cage here is carried past what was asked", str(row))
+	var out := sim.submit({"verb": "release_brake", "actor": "under"})
+	check(bool(out["ok"]) and not bool(sim.state.brake().get("held", false)), "and release_brake gets them out anyway, on this tick", str(out.get("reason", "")))
 
 func _t_catch_belongs_to_the_bay() -> void:
 	print("[a catch belongs to the bay]")

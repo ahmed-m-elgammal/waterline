@@ -751,9 +751,16 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 		if str(you["station"]) != str(crossing["under_brake_station"]):
 			return _reject("hold_brake", actor, "you are not at the bridge brake")
 		var release := state.tick() + ticks
+		# The carriage is the promise: take the brake while the cage is standing at the landing and you
+		# are held to its departure, whether or not you meant it. That is what makes a hold cost
+		# something. release_brake is the override for someone who means to break the promise, and it is
+		# recorded on the tick they did, so the record can tell a player who was carried from a player
+		# who asked for a long hold and let go.
+		if str(you["lift"]) == "available":
+			release = maxi(release, int(you.get("lift_due", release)))
 		state.set_brake({"held": true, "release_tick": release})
 		var held := _ok("hold_brake", actor, "you keep the bridge steady for %d ticks" % ticks)
-		held["hold"] = {"asked_until": release, "release": release}
+		held["hold"] = {"asked_until": state.tick() + ticks, "release": release}
 		return held
 	# No lift is simulated here, but the span brake is the same beat: it steadies the crossing cells and,
 	# when the room authors one, a single gate. Which gate is authored, never inferred.
