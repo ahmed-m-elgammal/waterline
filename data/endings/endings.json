@@ -82,6 +82,25 @@
       ]
     },
     {
+      "id": "ending.rode_up",
+      "type": "ending",
+      "title": "One of you came up in the lift",
+      "order": 21,
+      "when": [
+        "record_complete",
+        "finished",
+        "the_diver_rode_the_lift"
+      ],
+      "lines": [
+        "You both came out at the same landing. One of you came up in the lift.",
+        "The lift carries one. The other one came the rest of the way on foot, and the account below says when.",
+        "Nothing here is a fault. The ride was there to take, and taking it is what the room asked for."
+      ],
+      "town_lines": [
+        "The stair stays dry. Whoever comes next inherits the work and not the pair."
+      ]
+    },
+    {
       "id": "ending.plain_crossing",
       "type": "ending",
       "title": "Neither of you reached for more",

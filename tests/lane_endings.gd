@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 92
+const CHECKS := 96
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -49,6 +49,7 @@ func run(h) -> void:
 	_t_the_span_closed_under_somebody(h, reg)
 	_t_a_hold_the_cage_carried(h, reg)
 	_t_breaking_the_promise(h, reg)
+	_t_the_rider_gets_their_own_ending(h, reg)
 	_t_the_set_is_a_set(h, reg)
 
 # --- the vocabulary -----------------------------------------------------------
@@ -362,8 +363,8 @@ func _t_the_set_is_a_set(h, reg) -> void:
 		ids.append(str(d.get("id", "")))
 	ids.sort()
 	var expected := ["ending.came_round", "ending.did_not_land", "ending.kept_holding", "ending.never_started",
-		"ending.plain_crossing", "ending.span_closed", "ending.stayed", "ending.the_last_repair", "ending.unrecorded"]
-	h.check(ids == expected, "the shipped set is exactly the nine this lane has watched fire", str(ids))
+		"ending.plain_crossing", "ending.rode_up", "ending.span_closed", "ending.stayed", "ending.the_last_repair", "ending.unrecorded"]
+	h.check(ids == expected, "the shipped set is exactly the ten this lane has watched fire", str(ids))
 
 	var overlaps: Array = []
 	# The endings are not mutually exclusive by construction, and pretending otherwise would be the
@@ -414,6 +415,21 @@ func _t_breaking_the_promise(h, reg) -> void:
 	h.check(int(row["held"].get("committed_until", 0)) > int(row["held"].get("ended_at", 0)), "and the commitment they broke is still in the record beside it", str(row.get("held", {})))
 	h.check(sim.state.span_forced(), "and the span shut under the surface, because that is what breaking it does")
 
+## The rider and the holder had different crossings, so they get different accounts. The rider waited
+## for the cage, took it, and left; the other one came the rest of the way on foot. The ending says
+## that and points at the account for the rest, because the record has the ticks and the ending does not
+## need to invent a number to make them mean something.
+func _t_the_rider_gets_their_own_ending(h, reg) -> void:
+	print("[the rider gets their own ending]")
+	var played := _play(reg, {"ride": true, "span": false, "finish": true})
+	var sim: Variant = played["sim"]
+	var rec := Ending.record(sim.state, reg)
+	h.check(bool(sim.state.rode_lift()), "the record knows the lift carried somebody", str(sim.state.rode_lift()))
+	h.check(str(rec.get("ending", "")) == "ending.rode_up", "the rider gets the rider's ending", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["finished"]) and bool(rec["facts"]["the_diver_rode_the_lift"]), "and the record backs both lines of it", str(rec["facts"]))
+	var holder := Ending.record(_play(reg, {"hold": 40, "span": true, "finish": true})["sim"].state, reg)
+	h.check(str(holder.get("ending", "")) != "ending.rode_up", "and a pair who climbed instead does not get it", str(holder.get("ending", "")))
+
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and
 ## the tick the brake was asked for, so a caller can measure the crossing rather than assume it.
@@ -447,11 +463,15 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 	_step(sim, "under", {"verb": "turn_wheel", "turns": 4})
 	sim.step(20)
 	var out := {"sim": sim, "hold_tick": -1}
+	if bool(opts.get("ride", false)):
+		# The rider's crossing: wait for the cage, take it, and let the other one come on foot. Nobody
+		# holds the span for them, so the surface walks the long way and the room still finishes.
+		_wait(sim, func() -> bool: return str(sim.state.actor("under")["lift"]) == "available")
+		_walk(sim, "under", "st.stair")
+		_walk(sim, "surface", "10,1")
 	if int(opts.get("hold", 0)) > 0:
 		out["hold_tick"] = sim.state.tick()
 		_step(sim, "under", {"verb": "hold_brake", "ticks": int(opts["hold"])})
-		# The span is the only way onto row 0, so a player who takes it has to be held for. The other
-		# route is one cell down and always open.
 		# The span is the only way onto row 0, so a player who takes it has to be held for. The other route
 		# is one cell down and always open.
 		var path: Array = opts.get("span_path", ["10,0"] if bool(opts.get("span", true)) else ["8,1"])
@@ -484,6 +504,11 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 		# The finish is shared, so both of them have to be at the landing for it.
 		var landing: Array = reg.get_def(ROOM).get("doors", {}).get("landing", [])
 		_walk(sim, "surface", "%d,%d" % [int(landing[0]), int(landing[1])])
+		# A climber has to climb. The cage cycles, so a diver who walks up while it is standing there
+		# rides and the pair becomes a rider pair by accident, which is the difference between the two
+		# halves of L6's table. Wait for it to be away first, unless this scenario is the ride.
+		if not bool(opts.get("ride", false)):
+			_wait(sim, func() -> bool: return str(sim.state.actor("under")["lift"]) != "available")
 		_walk(sim, "under", "st.stair")
 		_wait(sim, func() -> bool: return sim.state.at_reveal_landing())
 		if bool(opts.get("lamp", true)):
