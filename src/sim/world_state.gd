@@ -33,6 +33,8 @@ func _init() -> void:
 		"unlocked": [],
 		"meta": [],
 		"lanterns": [],
+		"landing_improvement": "",
+		"at_reveal_landing": false,
 		"events": [],
 		"rejected": []
 	}
@@ -232,3 +234,17 @@ func advance_route(layer: String, next_tick: int) -> void:
 		set_actor(layer, {"walk": {}})
 	else:
 		walk["next_tick"] = next_tick
+
+## This is presentation state, not a player or a record of how a nook changed.
+func landing_improvement() -> String:
+	return str(data["landing_improvement"])
+
+func set_landing_improvement(kind: Variant) -> void:
+	data["landing_improvement"] = kind if kind in ["sheltered_seats", "quiet_gutter"] else ""
+
+## Only WorldSim may set this. Consumers use the current authoritative result.
+func at_reveal_landing() -> bool:
+	return bool(data["at_reveal_landing"])
+
+func set_reveal_landing(reached: bool) -> void:
+	data["at_reveal_landing"] = reached
