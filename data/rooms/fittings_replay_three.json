@@ -446,34 +446,34 @@
       }
     },
     {
+      "id": "repair.tide_weir.north",
+      "type": "repair",
+      "room": "room.tide_weir",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.5},
+      "doc": "First checkpoint: the north chamber, worked from the station the diver starts on. Under work only, and it comes dry before anything the surface can reach, so in this room the diver moves first.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.tide_weir.north"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the weir steps are dry"}
+      ],
+      "under_station": "st.north"
+    },
+    {
       "id": "repair.tide_weir.sill",
       "type": "repair",
       "room": "room.tide_weir",
       "permanent": true,
       "art_ref": "art.sluice",
       "by": ["surface"],
-      "requires": {"water_at_most": 0.45},
-      "doc": "First checkpoint: the sill, above the north gate. Surface work.",
+      "requires": {"water_at_most": 0.32},
+      "doc": "Second checkpoint: the sill, above the north gate. Surface work, and it is still too wet when the diver has already banked theirs.",
       "grants": [
         {"op": "repair.commit", "repair": "repair.tide_weir.sill"},
         {"op": "event.emit", "event": "repair.committed", "note": "the weir steps are dry"}
       ],
       "surface_cell": [2, 5]
-    },
-    {
-      "id": "repair.tide_weir.sluice",
-      "type": "repair",
-      "room": "room.tide_weir",
-      "permanent": true,
-      "art_ref": "art.sluice",
-      "by": ["under"],
-      "requires": {"water_at_most": 0.28},
-      "doc": "Second checkpoint: the west chamber, under work only, and it opens once the tide is out.",
-      "grants": [
-        {"op": "repair.commit", "repair": "repair.tide_weir.sluice"},
-        {"op": "event.emit", "event": "repair.committed", "note": "the weir steps are dry"}
-      ],
-      "under_station": "st.west"
     },
     {
       "id": "repair.tide_weir.steps",
@@ -500,29 +500,30 @@
       "room": "room.weir_walk",
       "permanent": true,
       "art_ref": "art.sluice",
-      "by": ["surface"],
-      "requires": {"water_at_most": 0.3},
-      "doc": "First checkpoint: the board at the near end of the walk. Surface work, and the room is tight enough that this is most of the walk.",
+      "by": ["surface", "under"],
+      "requires": {"water_at_most": 0.45},
+      "doc": "First checkpoint: the near board, open to either layer. It is the first thing that comes dry and it is where both of them enter, so this room starts with the two of them walking to the same place. No other room does.",
       "grants": [
         {"op": "repair.commit", "repair": "repair.weir_walk.board"},
         {"op": "event.emit", "event": "repair.committed", "note": "the walk is sound again"}
       ],
-      "surface_cell": [2, 5]
+      "surface_cell": [2, 5],
+      "under_station": "st.near"
     },
     {
-      "id": "repair.weir_walk.near",
+      "id": "repair.weir_walk.reach",
       "type": "repair",
       "room": "room.weir_walk",
       "permanent": true,
       "art_ref": "art.sluice",
-      "by": ["under"],
-      "requires": {"water_at_most": 0.18},
-      "doc": "Second checkpoint: the near bay, under work only.",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.28},
+      "doc": "Second checkpoint: the reach by the board gate. Surface work, taken after the walk is steadied.",
       "grants": [
-        {"op": "repair.commit", "repair": "repair.weir_walk.near"},
+        {"op": "repair.commit", "repair": "repair.weir_walk.reach"},
         {"op": "event.emit", "event": "repair.committed", "note": "the walk is sound again"}
       ],
-      "under_station": "st.near"
+      "surface_cell": [3, 3]
     },
     {
       "id": "repair.weir_walk.sluice",
@@ -530,14 +531,13 @@
       "room": "room.weir_walk",
       "permanent": true,
       "art_ref": "art.sluice",
-      "by": ["surface", "under"],
-      "requires": {"water_at_most": 0.06},
-      "doc": "Last checkpoint: the sluice at the far end, worked from the far bay by either layer. It pays the pair the reclaimed fitting.",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.1},
+      "doc": "Last checkpoint: the sluice at the far end, under work only. The room has one way out and it is the diver who takes the last of it, with the surface holding the walk behind them. It pays the pair the reclaimed fitting.",
       "grants": [
         {"op": "repair.commit", "repair": "repair.weir_walk.sluice"},
         {"op": "event.emit", "event": "repair.committed", "note": "the walk is sound again"}
       ],
-      "surface_cell": [8, 5],
       "under_station": "st.far",
       "reclaimed_fitting": {
         "choices": ["sheltered_seats", "quiet_gutter"]

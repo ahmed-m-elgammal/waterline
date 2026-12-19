@@ -18,7 +18,7 @@ const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 const ALL_ROOMS := ["room.slackwater_weir", "room.low_market", "room.tide_weir", "room.weir_walk",
 	"room.bindery", "room.shaft_nine", "room.lantern_stair", "room.pump_hall"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 111
+const CHECKS := 99
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -260,7 +260,20 @@ func _t_one_room_carries_a_fitting(h, reg) -> void:
 ## The ladder. Every checkpoint in a room differs from the one before it by who may take it, not only
 ## by how low the water is: a checkpoint anyone can take is another tap, a checkpoint only one layer
 ## can take is a handoff. The water falls, so the order is the drain; the `by` list is the sequence.
+##
+## The default order is surface, then under, then shared, and most rooms use it. The rooms that do not
+## are the point: a room whose ladder is its own has character, and a room whose ladder is the default
+## has the room next door's.
+const DEFAULT_ORDER := ["surface", "under", "surface+under"]
+
+func _order_of(reg, rid) -> Array:
+	var out: Array = []
+	for r in reg.for_room("repair", rid):
+		out.append("+".join((r.get("by", []) as Array)))
+	return out
+
 func _t_checkpoints_are_a_ladder(h, reg) -> void:
+	var orders := {}
 	for rid in ALL_ROOMS:
 		var reps: Array = reg.for_room("repair", rid)
 		var rising := true
@@ -271,10 +284,6 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 				rising = false
 			prev = w
 		h.check(rising, "%s: the checkpoints open in order as the water falls" % rid, "%d checkpoints" % reps.size())
-		var first: Dictionary = reps[0]
-		h.check((first.get("by", []) as Array) == ["surface"], "%s: the first checkpoint is surface work" % rid, str(first.get("by", [])))
-		var last: Dictionary = reps[reps.size() - 1]
-		h.check((last.get("by", []) as Array).size() == 2, "%s: the last checkpoint is open to both layers" % rid, str(last.get("by", [])))
 		var unplaced: Array = []
 		for r in reps:
 			var by: Array = r.get("by", [])
@@ -283,6 +292,29 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 			if by.has("under") and not r.has("under_station"):
 				unplaced.append(str(r.get("id", "")))
 		h.check(unplaced.is_empty(), "%s: every layer that may take a checkpoint has a place to stand" % rid, str(unplaced))
+		orders[rid] = _order_of(reg, rid)
+	# The default has to stay the default, or "different" means nothing.
+	var default_rooms: Array = []
+	var own: Array = []
+	for rid in orders.keys():
+		if orders[rid] == DEFAULT_ORDER:
+			default_rooms.append(rid)
+		else:
+			own.append(rid)
+	h.check(default_rooms.size() >= 4, "most rooms use the default order", "%d of %d" % [default_rooms.size(), orders.size()])
+	h.check(own.size() >= 3, "at least three rooms order their ladder their own way", str(own))
+	var shapes := {}
+	for rid in own:
+		shapes[str(orders[rid])] = true
+	h.check(shapes.size() == own.size(), "and no two of them are the same shape", str(shapes.keys()))
+	# The finish belongs to both, with one room allowed to say why it does not: Weir Walk ends on the
+	# diver at the far bay, which is the room's whole subject.
+	var single := []
+	for rid in orders.keys():
+		var last: Array = (reg.for_room("repair", rid)[reg.for_room("repair", rid).size() - 1] as Dictionary).get("by", [])
+		if last.size() == 1:
+			single.append(rid)
+	h.check(single.size() <= 1, "the finish belongs to both layers, except where a room says why", str(single))
 	# The refusal is the only place a player learns who may take a checkpoint, so it has to be legible.
 	var sim := Session.Loopback.new(reg, null, null)
 	sim.start("room.lantern_stair", "pair.ladder", "sess.ladder")

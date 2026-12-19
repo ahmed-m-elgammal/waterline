@@ -53,12 +53,25 @@ differ by **who may take them**, not only by how low the water is. That is the d
 list and a sequence: a checkpoint anyone can take is another tap, and a checkpoint only one layer can
 take is a handoff.
 
+The default order, which five of the eight rooms use:
+
 | Position | `by` | Water | What it is |
 | --- | --- | --- | --- |
 | 1 | `["surface"]` | high | the surface's own errand, banked early |
 | 2 | `["under"]` | mid | the diver's alone: the surface holds the water and cannot watch |
 | 3 | `["under"]` | low | the long dive, in the four-checkpoint rooms only |
 | last | `["surface", "under"]` | lowest | the shared finish, and the one that pays the fitting |
+
+Three rooms order their ladder their own way, and the order is their character. A room that uses the
+default has the room next door's character:
+
+| Room | Order | Why it is that order | What a player notices without being told |
+| --- | --- | --- | --- |
+| `room.tide_weir` | under, surface, shared | the under player starts on `st.north`, and the north chamber is the only checkpoint dry enough to take before the gates open | their partner is already working while their own sill is still under water. Nobody has to refuse them |
+| `room.weir_walk` | shared, surface, under | the tight room has nowhere to go alone until the walk itself is steadied, and its one way out belongs to the diver | the room starts with both of them walking to the same place, which no other room does, and it ends with the surface holding the walk while the diver takes the last of it |
+| `room.lantern_stair` | surface, surface, under, shared | the stair is a climb: two surface checkpoints nineteen cells apart, then one dive at the bottom | the first half of the room is one player climbing, and the diver's turn comes at the bottom |
+
+If a room's order cannot be noticed except by being refused, it is decoration: use the default.
 
 Rules the validator and the lane test hold:
 
@@ -119,14 +132,14 @@ player to think the tool can do the job, so keep it away.
 
 | Room | Grid | Channels | Checkpoints | What it is for |
 | --- | --- | --- | --- | --- |
-| `room.slackwater_weir` | 11x7 | 1 | 3 | teaches the chain, then the handoff |
+| `room.slackwater_weir` | 11x7 | 1 | 3 | teaches the chain, then the handoff; the default ladder |
 | `room.low_market` | 10x6 | 1 | 3 | one station, so the diver works everything from it |
-| `room.tide_weir` | 12x9 | 3 | 3 | three chambers, one per channel |
-| `room.weir_walk` | 10x7 | 2 | 3 | two bays and one way out; deliberately tight |
+| `room.tide_weir` | 12x9 | 3 | 3 | the diver goes first |
+| `room.weir_walk` | 10x7 | 2 | 3 | the pair start together; two bays and one way out |
 | `room.bindery` | 15x9 | 2 | 3 | the sacrifice: the span at [7,4] |
 | `room.shaft_nine` | 12x8 | 2 | 3 | the proving room, and the one every suite walks |
-| `room.lantern_stair` | 25x15 | 3 | 4 | the long stair and the read fork |
-| `room.pump_hall` | 14x8 | 4 | 4 | four channels, four checkpoints |
+| `room.lantern_stair` | 25x15 | 3 | 4 | the surface climbs, the diver finishes |
+| `room.pump_hall` | 14x8 | 4 | 4 | four channels, four checkpoints, the default with a second dive |
 
 Twenty-six checkpoints across the eight rooms. Every one of them pays the town a drier room, and each
 room's last one pays the pair the fitting.
