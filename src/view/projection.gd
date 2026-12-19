@@ -292,6 +292,13 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		# the place and the surface side did not. A cell is the surface's language; this is the place it
 		# must stand, for a repair it may take, and it is room content rather than the other player's
 		# state.
+		#
+		# The principle this rests on, and it will be argued about again: a refusal that names the place
+		# is teaching, not a hint. Trying the verb where you stand is the natural act, and the answer
+		# comes back in the room's own language, so the player does not have to know to look for it.
+		# Withholding the place does not make the room a puzzle; it makes the player walk the room first,
+		# which is the failing-at-it-first shape this game spent a night removing. Withhold the other
+		# player's state and keep the room's own places named.
 		if (r.get("by", []) as Array).has("surface") and r.has("surface_cell"):
 			srow["surface_cell"] = (r["surface_cell"] as Array).duplicate()
 		out["repairs"].append(srow)
