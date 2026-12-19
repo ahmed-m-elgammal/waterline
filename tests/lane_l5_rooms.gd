@@ -19,7 +19,7 @@ const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 const ALL_ROOMS := ["room.slackwater_weir", "room.low_market", "room.tide_weir", "room.weir_walk",
 	"room.bindery", "room.shaft_nine", "room.lantern_stair", "room.pump_hall", "room.choke"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 113
+const CHECKS := 115
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -360,6 +360,27 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 	sim3.tick(1)
 	sim3.sim.state.set_actor("surface", {"cell": [9, 5], "stable_cell": [9, 5]})
 	h.check(not bool(sim3.submit("surface", {"verb": "commit_repair", "repair": "repair.choke.choke"}).get("ok", false)), "and it cannot be set once the water has gone under the mark")
+	# --- the choke, played at both settings ----------------------------------------------------
+	# The question is what a setting costs over the walk. Both branches run the room's own drain from
+	# the same water, with the throat held at a different opening, for as long as the walk from the
+	# throat to the choke takes. What is not scripted here is the hand on the wheel: the sim will not
+	# hold a gate for you, so the setting is staged and everything after it is real.
+	var wide := Session.Loopback.new(reg, null, null)
+	wide.start("room.choke", "pair.wide", "sess.wide")
+	wide.sim.state.set_water("room.choke", 0.55)
+	wide.sim.state.add_gate_open("gate.choke.throat", 1.0)
+	for i in range(13):
+		wide.tick(1)
+	var wide_water := float(wide.sim.state.water("room.choke"))
+	h.check(wide_water < 0.45, "opened wide, thirteen ticks of drain take the water under the window", "water %.3f" % wide_water)
+	var held2 := Session.Loopback.new(reg, null, null)
+	held2.start("room.choke", "pair.held", "sess.held")
+	held2.sim.state.set_water("room.choke", 0.55)
+	held2.sim.state.add_gate_open("gate.choke.throat", 0.62)
+	for i in range(13):
+		held2.tick(1)
+	var held_water := float(held2.sim.state.water("room.choke"))
+	h.check(held_water > 0.45 and held_water < 0.55, "held part up, the same thirteen ticks leave the window open", "water %.3f" % held_water)
 	# The refusal is the only place a player learns who may take a checkpoint, so it has to be legible.
 	var sim := Session.Loopback.new(reg, null, null)
 	sim.start("room.lantern_stair", "pair.ladder", "sess.ladder")
