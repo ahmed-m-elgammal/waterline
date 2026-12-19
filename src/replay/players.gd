@@ -526,6 +526,9 @@ class Under extends RefCounted:
 	## is the room saying the crossing has not happened yet, and the useful thing to do is go back and
 	## hold the brake again rather than stand at a door that will not open.
 	var exit_refused := 0
+	## Ticks the bridge has stood open with nobody on it. Not a fact about the other side, a fact
+	## about the bridge: open and empty is a bridge nobody is using.
+	var span_idle := 0
 	var exit_arrive_tick := -1
 	var _trace_n := 0
 	var verb_counts := {}
@@ -628,8 +631,31 @@ class Under extends RefCounted:
 		# crossing has happened. So a diver holds while the span is anything but cleared and lets go
 		# when it is cleared, which needs no knowledge of the other person at all.
 		var span := str(v.get("span", "no span"))
-		if span != "no span" and bool(p.get("reads_span", true)):
-			if span != "cleared":
+		if span != "no span" and bool(p.get("reads_span", false)):
+			# Hold while somebody is on the bridge, and hold to open it if it is shut. An OPEN bridge
+			# with nobody on it is one the other side is either walking towards or has already passed,
+			# and a diver who holds through that forever never leaves the brake: the span in arrival is
+			# never weighted at all, so "hold until cleared" deadlocks a room where the span is not on
+			# the surface's way. So an open and empty bridge is given a clock, and after it the diver
+			# takes its own way up.
+			var hold_span := false
+			match span:
+				"weighted":
+					# Somebody is on the bridge. Hold, and the clock starts again from here.
+					hold_span = true
+					span_idle = 0
+				"shut":
+					# Shut is a bridge nobody has opened yet: open it, and do not reset the clock,
+					# because a diver that lets go and takes it again every time it expires would
+					# reset its own patience and hold forever in a room where the span is not on the
+					# surface's way.
+					hold_span = true
+				"open":
+					span_idle += int(p.get("act_every_ticks", 4))
+					hold_span = span_idle < int(p.get("span_patience", 60))
+				_:
+					hold_span = false
+			if hold_span:
 				if me != brake_station:
 					_submit(loop, {"verb": "walk", "to": brake_station})
 					return true
@@ -792,6 +818,12 @@ class Under extends RefCounted:
 			if not bool((r9 as Dictionary).get("committed", false)):
 				work_left = true
 		var holds_left := int(p.get("max_brake_holds", 3)) - (0 if work_left else 1)
+		# A bridge already standing open with nobody on it is not waiting for a hand: holding it again
+		# only keeps this diver away from the way up, and in a room where the span is not on the
+		# surface's route that is a hold with no crossing at the end of it.
+		var span_now := str(v.get("span", "no span"))
+		if span_now == "open" and brake_holds > 0:
+			holds_left = 0
 		if brake_holds < holds_left and tick >= brake_ready and has_work and rng.randf() <= float(p.get("helpfulness", 0.0)):
 			if float(v.get("pressure", 1.0)) <= float(p.get("brake_trigger", 0.3)):
 				brake_ready = tick + int(p.get("brake_cooldown_ticks", 80))
