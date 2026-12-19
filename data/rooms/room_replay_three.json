@@ -99,10 +99,6 @@
               6
             ],
             [
-              12,
-              2
-            ],
-            [
               13,
               3
             ]
@@ -232,7 +228,7 @@
         ],
         "physical": true
       },
-      "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does. The brake shaft mouth at [12,7] is reached from the low bay along the bottom, so channel 4 can be selected with every gate shut. The landing is [12,3], inside the brake bay and off the span at [12,1], so it can only be reached while the brake is held. The landing is [13,2], a niche behind the span at [12,1] and walled off from the gate-3 side, so the only way in is across the span.",
+      "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does. The brake shaft mouth at [12,7] is reached from the low bay along the bottom, so channel 4 can be selected with every gate shut. The landing is [12,3], inside the brake bay and off the span at [12,1], so it can only be reached while the brake is held. The landing is [13,2], behind the span at [12,1] but not behind it alone: the high gate at [11,4] opens [12,3] and [12,2], so a surface who never held the brake can still walk out. The span is the short way in, not the only one, because a landing that can only be entered while the brake is held is a room the pair cannot both leave: the diver has to let go to ride.",
       "under_start_station": "st.mouth",
       "channels_demanded": 4
     },
@@ -448,10 +444,6 @@
             [
               5,
               6
-            ],
-            [
-              9,
-              2
             ]
           ]
         },
@@ -581,7 +573,7 @@
         ],
         "physical": true
       },
-      "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held. Deliberate: the brake station and the lift exit are also the only two bays, so the under player has nowhere to stand that is not a bay or the way out. That is the tightest version of the sacrifice in the game, and this is the room that teaches the cost fastest. The landing is [8,2], past the span at [7,1] and [8,1], and [6,1] is wall so the span is the only way east. The landing is [9,1], a niche at the east end behind the span at [7,1] and [8,1], so the only way in is across the span.",
+      "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held. Deliberate: the brake station and the lift exit are also the only two bays, so the under player has nowhere to stand that is not a bay or the way out. That is the tightest version of the sacrifice in the game, and this is the room that teaches the cost fastest. The landing is [8,2], past the span at [7,1] and [8,1], and [6,1] is wall so the span is the only way east. The landing is [9,1] at the east end. The span at [7,1] and [8,1] is the short way in, and [9,2] is open behind it so the far bay reaches the landing without the brake: a landing that can only be entered while the brake is held cannot be entered by a pair who both have to leave.",
       "under_start_station": "st.mouth",
       "channels_demanded": 2
     }
