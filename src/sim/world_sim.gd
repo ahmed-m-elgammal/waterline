@@ -626,7 +626,30 @@ func _walk_under(dest: String) -> Dictionary:
 	if here == dest:
 		return _ok("walk", "under", "you are already there")
 	if here == exit:
-		return _reject("walk", "under", "the way back is closed")
+		# THE WAY BACK IS OPEN. Riding up into a room that is not held is a mistake the game invites: the
+		# only signal a diver has that the work is done is that the repairs read done, and the room is
+		# held by channels, not by repairs. Refusing the ride would remove the judgement, and punishing
+		# the mistake with a dead end would punish it with a fault rather than with time. So they come
+		# back down the way they came up, at the cost of the climb and the lift cycle they spent, and they
+		# learn they were wrong from the room: the channels are still unheld when they get there.
+		if state.channels_held() >= state.channels_required():
+			return _reject("walk", "under", "the room is held and you are standing on its landing; there is nothing below you to go back for")
+		# Down the way they came up: the stairs, in reverse, to the brake, and then on to wherever they
+		# asked for. The exit is not a cell you can walk off in any direction, which is why the way back
+		# has to be the chain rather than a straight line.
+		var down: Array = (crossing.get("under_lift_detour_stations", []) as Array).duplicate()
+		down.reverse()
+		down.push_back(brake_station)
+		if dest != exit and not _station_cell(dest).is_empty() and not down.has(dest):
+			down.push_back(dest)
+		var down_steps: Array = []
+		var down_from: Array = you["cell"]
+		for stop_down in down:
+			if not _append_under_route(down_steps, down_from, str(stop_down)):
+				return _reject("walk", "under", "there's no way back down")
+			down_from = _station_cell(str(stop_down))
+		_begin_walk("under", down_steps)
+		return _ok("walk", "under", "you climb back down (%d stations)" % down.size())
 	if dest != exit:
 		var steps: Array = []
 		if not _append_under_route(steps, you["cell"], dest):

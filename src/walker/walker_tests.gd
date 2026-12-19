@@ -156,9 +156,13 @@ func _the_lift_cannot_be_boarded_from_the_exit(h, reg) -> void:
 		and str(st.actor("under").get("lift", "")) != "riding",
 		"standing at the way up, the only verb left says 'already there' and the cage leaves without them",
 		str(board))
+	# This asserted that the way back was closed, which was the fault: riding up into a room that is not
+	# held is a mistake the game invites, and a dead end punished it with a fault instead of with time.
 	var back := s.submit("under", {"verb": "walk", "to": other})
-	h.check(not bool(back.get("ok", false)) and str(back.get("reason", "")).find("way back is closed") >= 0,
-		"from the way up there is no way back down", str(back))
+	var back_ok := bool(back.get("ok", false))
+	var back_detail := str(back.get("detail", "")) + str(back.get("reason", ""))
+	h.check(back_ok and back_detail.find("climb back down") >= 0,
+		"a diver who rides up into an unheld room can climb back down", str(back))
 
 # --- 6. the same run twice is the same run ------------------------------------
 func _the_player_is_deterministic(h, reg) -> void:
