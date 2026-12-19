@@ -144,6 +144,24 @@ player to think the tool can do the job, so keep it away.
 Twenty-six checkpoints across the eight rooms. Every one of them pays the town a drier room, and each
 room's last one pays the pair the fitting.
 
+## Two authored things that can disagree
+
+Every fault this project found by walking rather than by reading has the same shape: one fact written
+twice, in two fields, with nothing that compares them. A room can be built, validated and tested with
+the two saying different things, because the code that reads one of them never reads the other. This
+is the list, so the next one is found by reading.
+
+| The two things | What goes wrong | Caught today? |
+| --- | --- | --- |
+| `repair.by` and `repair.surface_cell` / `under_station` | a checkpoint says a layer may take it but names no place on that layer, so it can be committed from anywhere in the room and the walk the room is built around does not exist | the under half, as `repair_without_under_station` (a warning, becoming an error). The surface half is not checked at all |
+| `doors.under_entry` and `under_start_station` | the diver is placed by the door cell in a room with a crossing and by the authored station in a room without one, so in nine rooms the authored station was dead config and the body began on no station at all | no. Every room now makes them the same place; nothing makes the next room do it |
+| `doors.landing` and `doors.landing_node` | the reveal checks a cell and the lantern hangs by a name. A room whose node name and cell disagree has a lantern that goes up somewhere the reveal never looked | no |
+| `crossing.under_lift_exit_station` and `under_lift_detour_stations` | the stair route is authored as a chain of stations. If a leg of the chain is not walkable the diver is refused at the top of the climb with "there's no way up the stairs", after the sacrifice has already been made | only that each station exists, not that the chain walks |
+| `room.repairs` and the `repair` defs themselves | two lists of what a room's checkpoints are. The sim and the lantern read the defs; the room's own list is documentation that can omit a repair and stay green | one direction only: a listed repair must belong to the room |
+| `channels_demanded` and `inflow_rows.channels_needed` | how many channels a room asks is written in the room and in the rules table, and the sim takes the room's number as an override rather than a ceiling | partly, as `room_fewer_channels_than_inflow` |
+| `station.kind` | `drive_bay` and `lift_exit` are strings that nothing validates. A station can be given any kind, or none, and the code that treats the exit specially will not notice | `bay_is_the_lift_exit` covers one collision |
+| the validator's pace and the sim's walk | the over-the-clock rule prices a walk at `pace.slowest_ticks_per_action` (4) and the sim charges one tick per cell. Two price lists for the same walk, four times apart, and the pessimistic one is what decides whether a room is over budget | no. This one is a rules disagreement rather than a room one, and it is the largest of them |
+
 ## What still needs code
 
 `walk` does not check adjacency or reachability: any cell that is not in `blocked` is one intent
