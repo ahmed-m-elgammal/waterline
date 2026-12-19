@@ -137,7 +137,7 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 				continue
 			# A cell is a place in the room, not a tile on a board: the stone is laid in courses
 			# across the whole quay below, and the cell only decides how much air is over it.
-			var tone: Color = pal["stone_wet"].darkened(0.34).lerp(pal["haze"], 0.40 * (1.0 - t))
+			var tone: Color = pal["stone_wet"].darkened(0.40).lerp(pal["haze"], 0.30 * (1.0 - t))
 			tone = tone.darkened(0.10 + 0.34 * t)
 			tone = tone.lightened(0.04 * _h(3, x * 31 + y))
 			Paint.fill(ci, q, "mottle", 300.0, tone, 1.0)
@@ -168,7 +168,7 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 
 	# the deck in light: cold sky washing the far half, the landing's warmth reaching out of it, and
 	# the near corner going to black because the eye is standing in its own shadow
-	Paint.air(ci, Rect2(r.position.x, deck_top, W, (deck_bottom - deck_top) * 0.34), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.16), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.0), 12)
+	Paint.air(ci, Rect2(r.position.x, deck_top, W, (deck_bottom - deck_top) * 0.34), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.10), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.0), 12)
 	Paint.air(ci, Rect2(r.position.x, deck_bottom - (deck_bottom - deck_top) * 0.42, W, (deck_bottom - deck_top) * 0.42), Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.34), 14)
 
 	# wet sheen: the deck holds the sky, and it holds it most where it meets the water
@@ -181,7 +181,11 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 		var sx := r.position.x + (W - sw) * _h(23, i * 3 + 3)
 		ci.draw_line(Vector2(sx, y), Vector2(sx + sw, y), Color(pal["stone_edge"].r, pal["stone_edge"].g, pal["stone_edge"].b, 0.10 * (1.0 - t) + 0.03), 1.4 + 1.6 * _h(23, i * 5), true)
 
-	# --- the walls, standing on the deck: a block with a lit top edge and a shadow it throws
+	# --- the walls, standing on the deck: three faces and no more. A top in the deck's own plane,
+	#     lifted; a front running straight down from that top to where the wall meets the stone; and one
+	#     side. Top catches the sky, front is mid, side is nearly black. The front is what makes a wall
+	#     stand up - without it the top just floats above the deck and the whole thing reads as a sheet
+	#     leaning back, whatever colour it is.
 	for y in h:
 		for x in w:
 			var key := "%d,%d" % [x, y]
@@ -193,31 +197,35 @@ static func surface(ci, view: Dictionary, room_def: Dictionary, r: Rect2, light:
 				continue
 			var cw := q[2].x - q[3].x
 			var t := (float(y) + 1.0) / float(h)
-			var mh := cw * (1.45 + 1.05 * t)
+			var mh := cw * (0.85 + 0.45 * t)
+			var haze_amt := 0.26 * (1.0 - t)
 			# the shadow it lays on the deck in front of it
 			var drop := (q[3].y - q[0].y) * 1.05
-			Sketch.poly(ci, PackedVector2Array([q[3], q[2], q[2] + Vector2(cw * 0.12, drop), q[3] + Vector2(cw * 0.12, drop)]), Color(0.01, 0.02, 0.025, 0.34))
-			var face: Color = pal["stone_shadow"].darkened(0.62).lerp(pal["stone_wet"], 0.10).lerp(pal["haze"], 0.14 * (1.0 - t))
-			Paint.fill_v(ci, Place.mass(cell, grid, r, mh), "mottle", 200.0, face.lightened(0.20), face.darkened(0.70), 1.0)
-			# a turned corner on the shadowed side, so a wall is a block and not a bar
-			Sketch.poly(ci, PackedVector2Array([
-				Vector2(q[1].x - cw * 0.22, q[1].y - mh), Vector2(q[1].x, q[1].y - mh),
-				q[2], Vector2(q[2].x - cw * 0.22, q[2].y)]), face.darkened(0.50))
-			# courses on the face
+			Sketch.poly(ci, PackedVector2Array([q[3], q[2], q[2] + Vector2(cw * 0.12, drop), q[3] + Vector2(cw * 0.12, drop)]), Color(0.01, 0.02, 0.025, 0.40))
+			# a quay wall at night is not pale: it is the deck's own value at its top face and darker
+			# below that, so the landing stays the only bright thing above the water
+			var top_col: Color = pal["stone_lit"].darkened(0.30).lerp(pal["haze"], haze_amt)
+			var front_col: Color = pal["stone_mid"].darkened(0.74).lerp(pal["haze"], haze_amt * 0.4)
+			var side_col: Color = pal["stone_mid"].darkened(0.78).lerp(pal["haze"], haze_amt * 0.5)
+			# the side, then the front, then the top over both of them
+			Paint.fill_v(ci, PackedVector2Array([
+				Vector2(q[1].x, q[1].y - mh), Vector2(q[2].x, q[2].y - mh),
+				q[2], q[1]]), "mottle", 190.0, side_col.lightened(0.06), side_col.darkened(0.45), 1.0)
+			Paint.fill_v(ci, PackedVector2Array([
+				Vector2(q[3].x, q[3].y - mh), Vector2(q[2].x, q[2].y - mh),
+				q[2], q[3]]), "mottle", 190.0, front_col.lightened(0.12), front_col.darkened(0.35), 1.0)
+			# courses across the front face, so it is built and not extruded
 			var rows := 4
 			for i in range(1, rows):
 				var ry := q[3].y - mh * float(i) / float(rows)
-				ci.draw_line(Vector2(q[3].x, ry), Vector2(q[2].x, ry), Color(0.02, 0.03, 0.03, 0.30), 1.4)
-			# the top of the block: the whole cell lifted, so the wall has a surface you could put a
-			# hand on rather than a bright line where its face stops
+				ci.draw_line(Vector2(q[3].x, ry), Vector2(q[2].x, ry), Color(0.0, 0.0, 0.0, 0.34), 1.4)
+			_drips(ci, Rect2(q[3].x, q[3].y - mh, cw, mh), Color(0.0, 0.0, 0.0, 0.22), 40 + x * 7 + y, 3)
 			var lid := PackedVector2Array([
 				Vector2(q[0].x, q[0].y - mh), Vector2(q[1].x, q[1].y - mh),
 				Vector2(q[2].x, q[2].y - mh), Vector2(q[3].x, q[3].y - mh)])
-			Paint.fill_v(ci, lid, "mottle", 180.0, pal["stone_mid"].darkened(0.10).lerp(pal["haze"], 0.26 * (1.0 - t)), pal["stone_mid"].darkened(0.42).lerp(pal["haze"], 0.22 * (1.0 - t)), 1.0)
-			ci.draw_line(lid[0], lid[1], Color(pal["stone_edge"].r, pal["stone_edge"].g, pal["stone_edge"].b, 0.34), maxf(1.6, cw * 0.02))
-			ci.draw_line(lid[1], lid[2], Color(0.0, 0.0, 0.0, 0.45), maxf(1.6, cw * 0.02))
-			# damp running down the face
-			_drips(ci, Rect2(q[3].x, q[3].y - mh, cw, mh), Color(0.0, 0.0, 0.0, 0.16), 40 + x * 7 + y, 3)
+			Paint.fill_v(ci, lid, "mottle", 180.0, top_col.lightened(0.05), top_col.darkened(0.18), 1.0)
+			ci.draw_line(lid[3], lid[2], Color(pal["stone_edge"].r, pal["stone_edge"].g, pal["stone_edge"].b, 0.22), maxf(1.8, cw * 0.022))
+			ci.draw_line(lid[2], lid[1], Color(0.0, 0.0, 0.0, 0.40), maxf(1.6, cw * 0.020))
 
 	# --- the plank: drawn because the cell is passable in this player's own last confirmed view
 	for y in h:
@@ -674,28 +682,34 @@ static func _cage(ci, base: Vector2, size: float, ceiling: float, state: String,
 		ci.draw_line(Vector2(base.x, ceiling), Vector2(base.x + size * 0.55, ceiling + size * 1.1), rope_col, maxf(2.0, size * 0.045))
 		return
 	var c := crown + Vector2(0.0, size * 0.62)
-	var frame: Color = pal["brass"].lerp(pal["ink_below"], 0.20)
+	var frame: Color = pal["brass"].lerp(pal["ink_below"], 0.55)
+	var lit_edge: Color = pal["lamp"].lerp(pal["brass"], 0.35)
 	var hw := size * 0.52
 	var hh := size * 0.62
-	# the body of the cage: a dark box you could stand in, then a frame around it
-	Sketch.rect(ci, Rect2(c.x - hw, c.y - hh, hw * 2.0, hh * 2.0), Color(0.0, 0.0, 0.0, 0.62))
-	Paint.fill_rect(ci, Rect2(c.x - hw, c.y - hh, hw * 2.0, hh * 2.0), "mottle", size * 0.6, Color(frame.r, frame.g, frame.b, 1.0), 0.55)
-	# slats, so it is a cage and not a box
-	for i in 3:
-		var sy := c.y - hh * 0.5 + hh * 0.5 * float(i)
-		ci.draw_line(Vector2(c.x - hw, sy), Vector2(c.x + hw, sy), Color(frame.r, frame.g, frame.b, 0.30), maxf(1.4, size * 0.020))
+	# the body of the cage is a dark box, and the bars are in front of it: what makes it iron rather
+	# than a wireframe is that you cannot see through it cleanly
+	Sketch.rect(ci, Rect2(c.x - hw, c.y - hh, hw * 2.0, hh * 2.0), Color(0.008, 0.012, 0.015, 0.92))
+	Paint.fill_rect(ci, Rect2(c.x - hw, c.y - hh, hw * 2.0, hh * 2.0), "mottle", size * 0.7, Color(frame.r, frame.g, frame.b, 1.0), 0.40)
+	# bars: five uprights, each with a lit edge on the lamp's side
+	var bars := 5
+	for i in bars:
+		var bx := c.x - hw + hw * 2.0 * (float(i) + 0.5) / float(bars)
+		ci.draw_line(Vector2(bx, c.y - hh), Vector2(bx, c.y + hh), Color(frame.r, frame.g, frame.b, 0.95), maxf(2.0, size * 0.030))
+		ci.draw_line(Vector2(bx + size * 0.012, c.y - hh), Vector2(bx + size * 0.012, c.y + hh), Color(lit_edge.r, lit_edge.g, lit_edge.b, 0.35), maxf(1.0, size * 0.012))
+	# the frame: four edges, and the floor and roof of it
 	ci.draw_line(Vector2(c.x - hw, c.y - hh), Vector2(c.x - hw, c.y + hh), frame, maxf(3.0, size * 0.055))
 	ci.draw_line(Vector2(c.x + hw, c.y - hh), Vector2(c.x + hw, c.y + hh), frame, maxf(3.0, size * 0.055))
 	ci.draw_line(Vector2(c.x - hw, c.y - hh), Vector2(c.x + hw, c.y - hh), frame, maxf(3.0, size * 0.055))
 	ci.draw_line(Vector2(c.x - hw, c.y + hh), Vector2(c.x + hw, c.y + hh), frame, maxf(3.0, size * 0.055))
-	# the lamp's own reflection on the iron, which is the only thing that makes it look like metal
-	ci.draw_line(Vector2(c.x + hw, c.y - hh * 0.85), Vector2(c.x + hw, c.y + hh * 0.85), Color(pal["lamp"].r, pal["lamp"].g, pal["lamp"].b, 0.30), maxf(1.4, size * 0.020))
+	# the roof and the floor plates, seen from below and from the side
+	Sketch.rect(ci, Rect2(c.x - hw * 1.04, c.y - hh - size * 0.05, hw * 2.08, size * 0.06), Color(frame.r, frame.g, frame.b, 0.95))
+	Sketch.rect(ci, Rect2(c.x - hw * 1.04, c.y + hh - size * 0.01, hw * 2.08, size * 0.06), Color(frame.r, frame.g, frame.b, 0.95))
+	# the lamp's own reflection down the iron on the side it faces
+	ci.draw_line(Vector2(c.x + hw, c.y - hh * 0.85), Vector2(c.x + hw, c.y + hh * 0.85), Color(lit_edge.r, lit_edge.g, lit_edge.b, 0.30), maxf(1.4, size * 0.020))
 	ci.draw_line(Vector2(c.x - hw * 0.6, c.y - hh - size * 0.06), Vector2(c.x + hw * 0.6, c.y - hh - size * 0.06), frame, maxf(2.0, size * 0.035))
 	ci.draw_circle(crown, size * 0.055, frame)
 	if not doors:
-		for i in 3:
-			var bx := c.x - hw * 0.5 + hw * 0.5 * float(i)
-			ci.draw_line(Vector2(bx, c.y - hh), Vector2(bx, c.y + hh), Color(frame.r, frame.g, frame.b, 0.85), maxf(2.0, size * 0.026))
+		pass
 	else:
 		Sketch.rect(ci, Rect2(c.x - hw * 0.62, c.y - hh * 0.92, hw * 1.24, hh * 1.84), Color(0.0, 0.0, 0.0, 0.72))
 		# the doors, swung out on their hinges
@@ -713,14 +727,12 @@ static func _warm_thing(ci, c: Vector2, w: float, pal: Dictionary, upright: bool
 	var core: Color = pal["lamp_core"]
 	var halo: Color = pal["lamp_halo"]
 	var brass: Color = pal["brass_lit"]
-	# the halo, then the glass, then the light inside it, then the frame: the order a lit thing reads in
 	Sketch.glow(ci, c, w * 3.1, Color(halo.r, halo.g, halo.b, 0.34), 22)
 	Sketch.glow(ci, c, w * 1.15, Color(core.r, core.g, core.b, 0.30), 14)
 	var body := PackedVector2Array([
 		c + Vector2(-w * 0.50, -h * 0.50), c + Vector2(w * 0.50, -h * 0.50),
 		c + Vector2(w * 0.44, h * 0.50), c + Vector2(-w * 0.44, h * 0.50)])
 	Paint.fill_v(ci, body, "cloud", w * 1.6, Color(core.r, core.g, core.b, 0.62), Color(halo.r, halo.g, halo.b, 0.44), 1.0)
-	# the frame: four uprights, a band top and bottom, a pitched cap, and the ring it is carried by
 	ci.draw_line(c + Vector2(-w * 0.50, -h * 0.50), c + Vector2(-w * 0.44, h * 0.50), brass, maxf(2.0, w * 0.055))
 	ci.draw_line(c + Vector2(w * 0.50, -h * 0.50), c + Vector2(w * 0.44, h * 0.50), brass, maxf(2.0, w * 0.055))
 	ci.draw_line(c + Vector2(-w * 0.50, -h * 0.50), c + Vector2(w * 0.50, -h * 0.50), brass, maxf(2.2, w * 0.065))
