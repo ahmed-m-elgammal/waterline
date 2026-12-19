@@ -38,6 +38,7 @@ src/sim/              WorldState (the one truth) and WorldSim (the tick)
 src/view/             projection.gd, the information firewall
 src/econ/             wallets, costs, purchases, tool use
 src/meta/             town store, profile store, meta tree
+src/ending/           the ending: the one thing both layers read the same, sealed until the run ends
 src/net/              session and pairing seams
 src/content/          room geometry helpers
 src/greybox/          the rectangle proof, and the scripted scenario CI runs

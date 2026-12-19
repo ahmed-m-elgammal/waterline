@@ -38,8 +38,10 @@ Anything else is an error. Ids are global and must be unique across every file.
 ## Types that ship
 
 `room`, `gate`, `shaft`, `clutch`, `drive`, `repair`, `tool`, `currency`, `unlock`, `meta`,
-`art_ref`, `session_rule`. The field lists are in `data/core/def_types.json`; that file is the
-reference, this one is the tour.
+`art_ref`, `session_rule`, `ending`. The field lists are in `data/core/def_types.json`; that file is
+the reference, this one is the tour. `ending` is the one type whose fields are a closed vocabulary
+rather than free values: a clause it cannot answer is refused at build time, because an ending that
+asks a question nothing recorded will guess at the answer.
 
 ## The linkage, exactly
 

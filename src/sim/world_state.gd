@@ -37,9 +37,18 @@ func _init() -> void:
 		"meta": [],
 		"lanterns": [],
 		"landing_improvement": "",
+		"landing_met": false,
 		"at_reveal_landing": false,
 		"events": [],
-		"rejected": []
+		"rejected": [],
+		"acts": [],
+		"acts_dropped": 0,
+		"span_cleared_tick": -1,
+		"crossing_complete": false,
+		"crossing_complete_tick": -1,
+		"session_closed": false,
+		"session_closed_at": -1,
+		"session_closed_reason": ""
 	}
 
 # --- water -------------------------------------------------------------------
@@ -279,6 +288,67 @@ func is_crossing_cell(cell: Array) -> bool:
 			return true
 	return false
 
+# --- the record ---------------------------------------------------------------
+## How many acts the ledger keeps before it starts dropping the oldest. When it does, the count is
+## kept: an ending that reads a partial record must be able to see that it is partial, because an
+## account that silently loses its beginning will happily claim the end was the whole story.
+const ACT_CAP := 512
+
+## Every intent, accepted or refused, in order, with its tick and the layer that sent it. This is not
+## a screen and no projection may carry it. The event log says what a layer could perceive; this says
+## who did what. They are different questions, and an ending that reads the first one is guessing.
+func note_act(act: Dictionary) -> void:
+	var acts: Array = data["acts"]
+	if acts.size() >= ACT_CAP:
+		acts.pop_front()
+		data["acts_dropped"] = int(data["acts_dropped"]) + 1
+	acts.append(act)
+
+func acts() -> Array:
+	return data["acts"]
+
+func acts_dropped() -> int:
+	return int(data["acts_dropped"])
+
+## The tick the surface player last stepped off the crossing span. -1 when nobody ever crossed it.
+func note_span_cleared(at: int) -> void:
+	data["span_cleared_tick"] = at
+
+func span_cleared_tick() -> int:
+	return int(data["span_cleared_tick"])
+
+## Latched, because the landing closes again the moment somebody walks away and the ending still
+## needs to know that it opened once. The tick is kept so the ending can show the moment it claims.
+func note_crossing_complete() -> void:
+	data["crossing_complete"] = true
+	data["crossing_complete_tick"] = tick()
+
+func crossing_complete() -> bool:
+	return bool(data["crossing_complete"])
+
+func crossing_complete_tick() -> int:
+	return int(data["crossing_complete_tick"])
+
+## Closing the session is what unseals the ending, so only the thing that owns the session's life may
+## call it: the landing beat when both have arrived, or the connection when a seat leaves or idles
+## out. The first close wins; a later one cannot rewrite why the run ended.
+func close_session(reason: String) -> bool:
+	if bool(data["session_closed"]):
+		return false
+	data["session_closed"] = true
+	data["session_closed_at"] = tick()
+	data["session_closed_reason"] = reason
+	return true
+
+func session_closed() -> bool:
+	return bool(data["session_closed"])
+
+func session_closed_at() -> int:
+	return int(data["session_closed_at"])
+
+func session_closed_reason() -> String:
+	return str(data["session_closed_reason"])
+
 func record_rejection(verb: String, actor_layer: String, reason: String) -> void:
 	data["rejected"].append({"tick": tick(), "verb": verb, "actor": actor_layer, "reason": reason})
 
@@ -302,6 +372,15 @@ func advance_route(layer: String, next_tick: int) -> void:
 ## This is presentation state, not a player or a record of how a nook changed.
 func landing_improvement() -> String:
 	return str(data["landing_improvement"])
+
+## Whether this room's landing has been stood on before by two strangers. It is the town's memory of
+## an arrival and nothing about this pair: no who, no when, no count. Seeded once per session from the
+## town and set only by a meeting this session actually recorded.
+func landing_met() -> bool:
+	return bool(data["landing_met"])
+
+func set_landing_met(value: bool) -> void:
+	data["landing_met"] = value
 
 func set_landing_improvement(kind: Variant) -> void:
 	data["landing_improvement"] = kind if kind in ["sheltered_seats", "quiet_gutter"] else ""

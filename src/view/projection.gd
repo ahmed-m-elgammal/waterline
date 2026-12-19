@@ -60,6 +60,14 @@ static func _landing_improvement(state) -> String:
 		return ""
 	return str(state.landing_improvement())
 
+## The landing has been stood on before. Same rule as the nook: the fact and nothing else, no
+## attribution, no history, no count of how many. Both sides read it because it is about the place and
+## not about either player, and a room that has been met is a different place to arrive in.
+static func _landing_met(state) -> bool:
+	if not state.has_method("landing_met"):
+		return false
+	return bool(state.landing_met())
+
 ## The lift is felt, not named. The under player should learn in two runs that a swaying cage means the
 ## way up is there, and should not be able to read the rule off the screen in one glance. The sim keeps
 ## its own state names; the screen gets what the body would know.
@@ -132,6 +140,7 @@ static func surface(state, reg) -> Dictionary:
 		"repairs": [],
 		"lanterns": _canonical_lanterns(state, room_def),
 		"nook": _landing_improvement(state),
+		"met": _landing_met(state),
 		"events": state.events_for("surface"),
 		"shop": Economy.shop(state, reg, "surface"),
 		"reading": Economy.reading(state, "surface"),
@@ -182,6 +191,7 @@ static func under(state, reg) -> Dictionary:
 			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
 		"nook": _landing_improvement(state),
+		"met": _landing_met(state),
 		"stations": [],
 		"repairs": [],
 		"events": state.events_for("under"),

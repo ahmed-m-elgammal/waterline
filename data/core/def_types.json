@@ -677,6 +677,50 @@
         }
       }
     },
+    "ending": {
+      "doc": "How a run ends, as data. An ending is an account of what the two players did, not a verdict on whether they won, so every clause it may ask is a question the record answers: record_complete, finished, anyone_acted, someone_stayed_past_the_crossing, someone_held_a_span_nobody_used, someone_held_after_the_other_stopped, and each one negated with a leading '!'. A clause naming anything else fails the build, because an ending that asks a question nothing recorded is an ending that will guess. Adding an ending is a file in data/endings; adding a question is a recorder in src/ending/facts.gd plus a line here. Exactly one ending carries an empty 'when': it is the fallback, and it is what a run gets when the record cannot support any claim about it.",
+      "fields": {
+        "title": {
+          "kind": "string",
+          "required": true
+        },
+        "order": {
+          "kind": "int",
+          "required": true,
+          "min": 0,
+          "doc": "Highest order wins. The first ending whose clauses all hold is the one a run gets."
+        },
+        "when": {
+          "kind": "list",
+          "required": true,
+          "of_enum": [
+            "record_complete",
+            "finished",
+            "anyone_acted",
+            "someone_stayed_past_the_crossing",
+            "someone_held_a_span_nobody_used",
+            "someone_held_after_the_other_stopped",
+            "!record_complete",
+            "!finished",
+            "!anyone_acted",
+            "!someone_stayed_past_the_crossing",
+            "!someone_held_a_span_nobody_used",
+            "!someone_held_after_the_other_stopped"
+          ],
+          "doc": "Every clause must hold. An empty list always holds, which is why only the fallback may be empty."
+        },
+        "lines": {
+          "kind": "string_list",
+          "required": true,
+          "doc": "The account, in the ending's own words. No numbers: the numbers come from the record, so prose cannot flatter anyone."
+        },
+        "town_lines": {
+          "kind": "string_list",
+          "required": true,
+          "doc": "What this ending leaves the next pair. It may not claim a lamp is hung or a stair is dry; the record's town block carries those facts."
+        }
+      }
+    },
     "fixture": {
       "doc": "A place in a room where a tool rack or station sits. Content only: it moves nothing and finishes nothing. Placed in the room's fittings file.",
       "fields": {

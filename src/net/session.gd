@@ -59,6 +59,14 @@ class Authority extends RefCounted:
 		if started and n > 0:
 			_sim.step(n)
 
+	## Ends the run and unseals the ending. The trusted host calls this when a seat leaves or idles
+	## out; the sim calls it itself when the landing ritual completes. Nothing else may publish an
+	## ending, because a session that ended while the pair was still playing would leak the record.
+	func end_session(reason: String) -> bool:
+		if not started:
+			return false
+		return bool(_sim.end_session(reason))
+
 	func view(layer: String) -> Dictionary:
 		if not started:
 			return {}
