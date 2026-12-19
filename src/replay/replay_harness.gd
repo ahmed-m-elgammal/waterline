@@ -241,6 +241,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"rejected_tail": (st.data["rejected"] as Array).slice(maxi(0, (st.data["rejected"] as Array).size() - 6)),
 		"tide": tide,
 		"window_ticks": window_ticks,
+		"events": (st.data["events"] as Array).duplicate(true),
 		"timeline": timeline
 	}
 

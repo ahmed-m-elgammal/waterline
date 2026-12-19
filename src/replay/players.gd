@@ -188,13 +188,33 @@ class Surface extends RefCounted:
 				return int(gate_channel[key])
 		return -1
 
+	## A gate that has begun to open is a way through: the room's own refusal is the authority on
+	## whether you may stand on it, so the planner treats a started sluice as passable and lets the
+	## walk be refused if it is wrong. Without this the surface can be boxed in by a wall whose only
+	## crossings are gate cells, and it will stand still while the other side waits for it.
+	func _passable(v: Dictionary) -> Array:
+		var started := {}
+		for g in v.get("gates", []):
+			if float((g as Dictionary).get("open", 0.0)) > 0.0:
+				var c: Array = (g as Dictionary).get("cell", [])
+				if c.size() == 2:
+					started["%d,%d" % [int(c[0]), int(c[1])]] = true
+		var out: Array = []
+		for b in v.get("blocked", []):
+			if typeof(b) != TYPE_ARRAY or (b as Array).size() != 2:
+				continue
+			if started.has("%d,%d" % [int(b[0]), int(b[1])]):
+				continue
+			out.append(b)
+		return out
+
 	func _work_a_shaft(loop, v: Dictionary, me: Array, hint: int, force_new: bool = false) -> bool:
 		var shaft := _pick_shaft(v, me, hint, force_new)
 		if shaft.is_empty():
 			return false
 		var cell: Array = shaft.get("cell", [])
 		if int(me[0]) != int(cell[0]) or int(me[1]) != int(cell[1]):
-			var nxt := Nav.step(me, cell, v.get("grid", [0, 0]), v.get("blocked", []))
+			var nxt := Nav.step(me, cell, v.get("grid", [0, 0]), _passable(v))
 			if nxt.is_empty():
 				return false
 			_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(nxt[0]), int(nxt[1])]})
@@ -208,6 +228,9 @@ class Surface extends RefCounted:
 			if force_new:
 				# Stay with the new channel until it is actually held. Bouncing back to the landing
 				# between every attempt is how a pair ends up with one channel and sixty-six refusals.
+				# This is set when the plumb is dropped, not when the shaft is chosen: setting it on
+				# the choice makes the player walk one step towards a shaft and then wait, forever, for
+				# a gate that cannot move until that plumb is down.
 				await_channel = int(shaft.get("channel", -1))
 		return true
 

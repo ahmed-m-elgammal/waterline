@@ -62,8 +62,11 @@ func _run_one(h, args: Dictionary) -> void:
 	var roster := preload("res://src/replay/players.gd").load_roster()
 	var sp := preload("res://src/replay/players.gd").by_id(roster, str(args.get("surface", "helper")))
 	var up := preload("res://src/replay/players.gd").by_id(roster, str(args.get("under", "helper")))
+	if args.has("pace"):
+		sp["act_every_ticks"] = int(args.get("pace"))
+		up["act_every_ticks"] = int(args.get("pace"))
 	var town := Harness.fresh_town_with([])
-	var rec: Dictionary = h.run_session(reg, town, str(args.get("room", "room.shaft_nine")), sp, up, int(args.get("seed", 11)), {"max_ticks": int(args.get("max_ticks", 900)), "stall_ticks": 240, "tide": float(args.get("tide", 0.0)), "debug": bool(args.get("debug", false))})
+	var rec: Dictionary = h.run_session(reg, town, str(args.get("room", "room.shaft_nine")), sp, up, int(args.get("seed", 11)), {"max_ticks": int(args.get("max_ticks", 900)), "stall_ticks": 240, "tide": float(args.get("tide", 0.0)), "debug": bool(args.get("debug", false)), "timeline": true})
 	print(JSON.stringify(rec, "  ", true))
 
 func load_config(profile: String) -> Dictionary:
@@ -110,7 +113,7 @@ func _run_timing(h, args: Dictionary) -> void:
 		var reg := preload("res://src/core/defs/def_registry.gd").new()
 		reg.load_all("res://data")
 		var town := Harness.fresh_town_with([])
-		var rec: Dictionary = h.run_session(reg, town, room, sp, up, int(args.get("seed", 5150)), {"max_ticks": 900, "stall_ticks": 240, "timeline": true})
+		var rec: Dictionary = h.run_session(reg, town, room, sp, up, int(args.get("seed", 5150)), {"max_ticks": 900, "stall_ticks": 240, "timeline": true, "debug": bool(args.get("debug", false))})
 		var tl: Dictionary = rec["timeline"]
 		var gates: Array = []
 		var commits: Array = []
