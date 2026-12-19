@@ -322,6 +322,14 @@
                 3
               ],
               "kind": "tool_bay"
+            },
+            {
+              "id": "st.stair",
+              "cell": [
+                3,
+                3
+              ],
+              "kind": "lift_exit"
             }
           ]
         }
@@ -355,10 +363,10 @@
           ]
         ],
         "under_brake_station": "st.mid",
-        "under_lift_exit_station": "st.north",
+        "under_lift_exit_station": "st.stair",
         "under_lift_detour_stations": [
           "st.mid",
-          "st.north"
+          "st.stair"
         ],
         "physical": true
       },

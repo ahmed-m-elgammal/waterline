@@ -8,210 +8,55 @@
       "tier": 2,
       "layers": {
         "surface": {
-          "grid": [
-            15,
-            9
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              14,
-              0
-            ],
-            [
-              0,
-              8
-            ],
-            [
-              14,
-              8
-            ],
-            [
-              7,
-              0
-            ],
-            [
-              7,
-              1
-            ],
-            [
-              7,
-              2
-            ],
-            [
-              7,
-              3
-            ],
-            [
-              7,
-              5
-            ],
-            [
-              7,
-              6
-            ],
-            [
-              7,
-              7
-            ],
-            [
-              3,
-              3
-            ],
-            [
-              3,
-              4
-            ],
-            [
-              11,
-              2
-            ],
-            [
-              11,
-              3
-            ]
-          ]
+          "grid": [15, 9],
+          "blocked": [[0,0],[14,0],[0,8],[14,8],[7,0],[7,1],[7,2],[7,3],[7,5],[7,6],[7,7],[3,3],[3,4],[11,2],[11,3]]
         },
         "under": {
-          "grid": [
-            15,
-            9
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              14,
-              0
-            ],
-            [
-              0,
-              8
-            ],
-            [
-              14,
-              8
-            ],
-            [
-              7,
-              1
-            ],
-            [
-              7,
-              2
-            ],
-            [
-              7,
-              3
-            ],
-            [
-              7,
-              5
-            ],
-            [
-              7,
-              6
-            ],
-            [
-              7,
-              7
-            ],
-            [
-              3,
-              6
-            ],
-            [
-              4,
-              6
-            ],
-            [
-              10,
-              6
-            ],
-            [
-              11,
-              6
-            ],
-            [
-              7,
-              4
-            ]
-          ],
+          "grid": [15, 9],
+          "blocked": [[0,0],[14,0],[0,8],[14,8],[7,1],[7,2],[7,3],[7,5],[7,6],[7,7],[3,6],[4,6],[10,6],[11,6],[7,4]],
           "stations": [
             {
               "id": "st.west",
-              "cell": [
-                3,
-                4
-              ],
+              "cell": [3, 4],
               "kind": "drive_bay"
             },
             {
               "id": "st.bind",
-              "cell": [
-                11,
-                4
-              ],
+              "cell": [11, 4],
               "kind": "drive_bay"
             },
             {
               "id": "st.bindery.drain_reed",
-              "cell": [
-                2,
-                1
-              ],
+              "cell": [2, 1],
               "kind": "tool_bay"
             },
             {
               "id": "st.bindery.drag_hook",
-              "cell": [
-                12,
-                7
-              ],
+              "cell": [12, 7],
               "kind": "tool_bay"
+            },
+            {
+              "id": "st.stair",
+              "cell": [2, 4],
+              "kind": "lift_exit"
             }
           ]
         }
       },
       "doors": {
-        "surface_entry": [
-          1,
-          1
-        ],
-        "under_entry": [
-          1,
-          7
-        ],
-        "landing": [
-          13,
-          1
-        ]
+        "surface_entry": [1, 1],
+        "under_entry": [1, 7],
+        "landing": [13, 1]
       },
-      "repairs": [
-        "repair.bindery.ledger",
-        "repair.bindery.floor"
-      ],
+      "repairs": ["repair.bindery.ledger", "repair.bindery.floor"],
       "art_ref": "art.bindery.tiles",
       "fixture_clearance": 2,
       "notes": "The sacrifice room. The bindery floor is split by a wall with one span across it at [7,4]; the span only carries the surface player while the brake is held, and the brake sits at the same station as the east gate, so holding it stops that gate draining. The long way round is the bottom row through [7,8] and it is always open. Underneath, the corridor is broken where the wall stands: [7,4] is solid, so the walk from the brake at st.bind to the lift at st.west is sixteen cells round the flooded ring, not eight across the middle.",
       "crossing": {
-        "surface_cells": [
-          [
-            7,
-            4
-          ]
-        ],
+        "surface_cells": [[7,4]],
         "under_brake_station": "st.bind",
-        "under_lift_exit_station": "st.west",
-        "under_lift_detour_stations": [
-          "st.bind",
-          "st.west"
-        ],
+        "under_lift_exit_station": "st.stair",
+        "under_lift_detour_stations": ["st.bind", "st.stair"],
         "physical": true
       },
       "under_start_station": "st.bind",
