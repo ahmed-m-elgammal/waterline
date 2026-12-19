@@ -158,6 +158,14 @@
                 1
               ],
               "kind": "drive_bay"
+            },
+            {
+              "id": "st.mouth",
+              "cell": [
+              1,
+              6
+            ],
+              "kind": "entry"
             }
           ]
         }
@@ -197,7 +205,7 @@
         ],
         "physical": true
       },
-      "under_start_station": "st.north",
+      "under_start_station": "st.mouth",
       "channels_demanded": 2,
       "channels_demanded_reason": "the third channel is the spillway, and opening it is the one act that loses this room: the pair hold two channels to fix the sill and leave the wide one shut. It is held in the geometry rather than demanded because a room that demanded it would be asking the pair to destroy the thing they came for."
     }

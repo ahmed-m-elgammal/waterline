@@ -126,6 +126,14 @@
                 0
               ],
               "kind": "drive_bay"
+            },
+            {
+              "id": "st.mouth",
+              "cell": [
+              1,
+              7
+            ],
+              "kind": "entry"
             }
           ]
         }
@@ -169,7 +177,7 @@
         ],
         "physical": true
       },
-      "under_start_station": "st.near",
+      "under_start_station": "st.mouth",
       "channels_demanded": 1,
       "channels_demanded_reason": "one bay brings the water to the mark, and that is the point: the pair have to agree on which one, so the room asks for one held channel and holds two bays to argue over."
     }

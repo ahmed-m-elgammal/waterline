@@ -44,20 +44,6 @@
       "art_ref": "art.drive_wheel"
     },
     {
-      "id": "repair.slackwater_weir.sill",
-      "type": "repair",
-      "room": "room.slackwater_weir",
-      "requires": {"water_at_most": 0.25},
-      "by": ["surface", "under"],
-      "grants": [
-        {"op": "repair.commit", "repair": "repair.slackwater_weir.sill"},
-        {"op": "event.emit", "event": "repair.committed", "note": "the weir sill is dry"}
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice",
-      "doc": "First checkpoint of the room. It pays nothing but the fix: the town's memory of it is the whole reward."
-    },
-    {
       "id": "fixture.slackwater_weir.brass_lamp",
       "type": "fixture",
       "room": "room.slackwater_weir",
@@ -94,6 +80,55 @@
       "label": "Drag hook (survey)",
       "tool": "tool.drag_hook",
       "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "repair.slackwater_weir.sill",
+      "type": "repair",
+      "room": "room.slackwater_weir",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.25},
+      "doc": "First checkpoint: the weir sill, above the gate. Surface work, and it is the first repair in the game, so it opens before the pair has had to trust each other for anything.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.slackwater_weir.sill"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the drag hook is dry"}
+      ],
+      "surface_cell": [2, 4]
+    },
+    {
+      "id": "repair.slackwater_weir.reed",
+      "type": "repair",
+      "room": "room.slackwater_weir",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.15},
+      "doc": "Second checkpoint: the weir station, under the sill. Under work only. This is where the first room stops being a solo errand: the surface player has to hold the water down while the diver takes it.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.slackwater_weir.reed"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the drag hook is dry"}
+      ],
+      "under_station": "st.weir"
+    },
+    {
+      "id": "repair.slackwater_weir.hook",
+      "type": "repair",
+      "room": "room.slackwater_weir",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface", "under"],
+      "requires": {"water_at_most": 0.05},
+      "doc": "Last checkpoint: the weir floor, open to either layer. Whoever takes it spends the last of the water, and it pays the pair the reclaimed fitting.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.slackwater_weir.hook"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the drag hook is dry"}
+      ],
+      "surface_cell": [5, 5],
+      "under_station": "st.weir",
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
     }
   ]
 }

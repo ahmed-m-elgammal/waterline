@@ -6,10 +6,7 @@
       "type": "gate",
       "room": "room.low_market",
       "channel": 1,
-      "surface_cell": [
-        5,
-        0
-      ],
+      "surface_cell": [5, 0],
       "under_station": "st.market",
       "drain_rate": 1.2,
       "max_open": 1.0,
@@ -21,10 +18,7 @@
       "id": "shaft.low_market.main",
       "type": "shaft",
       "room": "room.low_market",
-      "surface_cell": [
-        2,
-        1
-      ],
+      "surface_cell": [2, 1],
       "under_station": "st.market",
       "channel": 1,
       "travel_ticks": 6,
@@ -50,25 +44,53 @@
       "art_ref": "art.drive_wheel"
     },
     {
+      "id": "repair.low_market.awnings",
+      "type": "repair",
+      "room": "room.low_market",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.45},
+      "doc": "First checkpoint: the awnings over the market floor. Surface work, and the surface can take it alone.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.low_market.awnings"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the market floor is dry"}
+      ],
+      "surface_cell": [2, 4]
+    },
+    {
+      "id": "repair.low_market.cellar",
+      "type": "repair",
+      "room": "room.low_market",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.25},
+      "doc": "Second checkpoint: the cellar, under work only. The room has one station, so the diver works every checkpoint from the same place; what changes is only what the water allows.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.low_market.cellar"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the market floor is dry"}
+      ],
+      "under_station": "st.market"
+    },
+    {
       "id": "repair.low_market.floor",
       "type": "repair",
       "room": "room.low_market",
-      "requires": {
-        "water_at_most": 0.1
-      },
-      "by": [
-        "surface",
-        "under"
-      ],
-      "grants": [
-        {
-          "op": "repair.commit",
-          "repair": "repair.low_market.floor"
-        }
-      ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "A repair may pay the pair and the town. It may never pay the profile and may never grant a tool or an unlock: nothing follows the player, so a repair never becomes a transaction for them."
+      "by": ["surface", "under"],
+      "requires": {"water_at_most": 0.1},
+      "doc": "Last checkpoint: the market floor itself, open to either layer. It pays the pair the reclaimed fitting.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.low_market.floor"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the market floor is dry"}
+      ],
+      "surface_cell": [7, 4],
+      "under_station": "st.market",
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
     }
   ]
 }

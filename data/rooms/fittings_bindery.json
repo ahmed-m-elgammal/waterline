@@ -86,38 +86,6 @@
       "art_ref": "art.drive_wheel"
     },
     {
-      "id": "repair.bindery.ledger",
-      "type": "repair",
-      "room": "room.bindery",
-      "requires": {"water_at_most": 0.45},
-      "by": ["surface", "under"],
-      "grants": [
-        {"op": "repair.commit", "repair": "repair.bindery.ledger"},
-        {
-          "op": "event.emit",
-          "event": "repair.committed",
-          "note": "the bindery ledger room is dry"
-        }
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice",
-      "doc": "First checkpoint: it opens before the floor is dry, so the pair can bank it early and lose it to a mistimed brake hold."
-    },
-    {
-      "id": "repair.bindery.floor",
-      "type": "repair",
-      "room": "room.bindery",
-      "requires": {"water_at_most": 0.1},
-      "by": ["surface", "under"],
-      "grants": [
-        {"op": "repair.commit", "repair": "repair.bindery.floor"},
-        {"op": "event.emit", "event": "repair.committed", "note": "the bindery floor is dry"}
-      ],
-      "permanent": true,
-      "art_ref": "art.sluice",
-      "doc": "Second checkpoint. No payout: one room pays once, from its first checkpoint."
-    },
-    {
       "id": "fixture.bindery.tally_book",
       "type": "fixture",
       "room": "room.bindery",
@@ -154,6 +122,55 @@
       "label": "Drag hook (survey)",
       "tool": "tool.drag_hook",
       "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "repair.bindery.ledger",
+      "type": "repair",
+      "room": "room.bindery",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface"],
+      "requires": {"water_at_most": 0.45},
+      "doc": "First checkpoint: the ledger table, on the dry side of the west gate. The surface can take it alone and does, which is the last time in this room that is true.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.bindery.ledger"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the bindery floor is dry"}
+      ],
+      "surface_cell": [2, 4]
+    },
+    {
+      "id": "repair.bindery.hook",
+      "type": "repair",
+      "room": "room.bindery",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["under"],
+      "requires": {"water_at_most": 0.28},
+      "doc": "Second checkpoint: the west sluice, under the floor. Only the under layer can work it, and it only opens once the water is low enough to reach it at all.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.bindery.hook"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the bindery floor is dry"}
+      ],
+      "under_station": "st.west"
+    },
+    {
+      "id": "repair.bindery.floor",
+      "type": "repair",
+      "room": "room.bindery",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface", "under"],
+      "requires": {"water_at_most": 0.1},
+      "doc": "Last checkpoint: the bindery floor, worked from the east binding station. Either layer can take it, so the pair has to decide which of them spends the last of the water down there. It pays the reclaimed fitting.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.bindery.floor"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the bindery floor is dry"}
+      ],
+      "surface_cell": [13, 6],
+      "under_station": "st.bind",
+      "reclaimed_fitting": {
+        "choices": ["sheltered_seats", "quiet_gutter"]
+      }
     }
   ]
 }
