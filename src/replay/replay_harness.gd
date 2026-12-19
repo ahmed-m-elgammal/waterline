@@ -10,6 +10,7 @@ const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Session := preload("res://src/net/session.gd")
 const TownStore := preload("res://src/meta/town_store.gd")
 const Players := preload("res://src/replay/players.gd")
+const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 
 const USER_ROOT := "user://replay"
 
@@ -135,6 +136,9 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var all_repairs: Array = reg.for_room("repair", room)
 	var grace := -1
 	var ascent_seen := false
+	var timeline := {}
+	var want_timeline := bool(opts.get("timeline", false))
+	var window_ticks := CrossingWindow.window_ticks(reg.get_def(room), reg.rules())
 	while tick < max_ticks:
 		loop.tick(1)
 		tick += 1
@@ -158,9 +162,38 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 			for r in uv["repairs"]:
 				if bool((r as Dictionary)["committed"]):
 					ncom += 1
-			print("T%d under=%s cage=%s walking=%s caught=%d done=%d | surface=%s walking=%s water=%.2f" % [
+			var gate_open: Array = []
+			for g in sv["gates"]:
+				gate_open.append("%d:%.2f" % [int((g as Dictionary).get("channel", -1)), float((g as Dictionary).get("open", 0.0))])
+			var plumbed := 0
+			for s3 in sv["shafts"]:
+				if bool((s3 as Dictionary).get("loaded", false)):
+					plumbed += 1
+			var sh: Array = []
+			for s4 in sv["shafts"]:
+				sh.append("%d:L%dD%d" % [int((s4 as Dictionary).get("channel", -1)), int(bool((s4 as Dictionary).get("loaded", false))), int(bool((s4 as Dictionary).get("landed", false)))])
+			print("T%d under=%s cage=%s walking=%s caught=%d done=%d | surface=%s walking=%s water=%.2f gates=%s shafts=%s" % [
 				tick, str(uv["you"]["station"]), str(uv["you"].get("cage", "?")), str(uv["you"]["walking"]),
-				ncaught, ncom, str(sv["you"]["cell"]), str(sv["you"]["walking"]), float(sv["water"])])
+				ncaught, ncom, str(sv["you"]["cell"]), str(sv["you"]["walking"]), float(sv["water"]),
+				str(gate_open), str(sh)])
+		if want_timeline:
+			for gid in loop.sim.state.fittings("gates").keys():
+				var gd2: Dictionary = loop.sim.state.gate(gid)
+				var key := "gate.%s" % str(gid)
+				if not timeline.has(key) and float(gd2.get("open", 0.0)) >= float(gd2.get("walk_open_at", 1.0)):
+					timeline[key] = tick
+				var key0 := "open0.%s" % str(gid)
+				if not timeline.has(key0) and float(gd2.get("open", 0.0)) > 0.0:
+					timeline[key0] = tick
+			for rid2 in all_repairs:
+				var rec2: Dictionary = loop.sim.state.repair(str((rid2 as Dictionary)["id"]))
+				var key2 := "commit.%s" % str((rid2 as Dictionary)["id"])
+				if not timeline.has(key2) and bool(rec2.get("committed", false)):
+					timeline[key2] = tick
+			if not timeline.has("lantern") and surface.lantern_done:
+				timeline["lantern"] = tick
+			if not timeline.has("landing") and surface.reached_landing:
+				timeline["landing"] = tick
 		if st_at_reveal(loop):
 			ascent_seen = true
 		if grace < 0 and tick % 8 == 0:
@@ -202,10 +235,13 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"gave_up": surface.gave_up,
 		"lift_missed": bool(st.data["actors"]["under"].get("lift_missed", false)),
 		"surface_actions": surface.actions,
+		"surface_verbs": surface.verb_counts.duplicate(),
 		"under_actions": under.actions,
 		"rejects": surface.rejects + under.rejects,
 		"rejected_tail": (st.data["rejected"] as Array).slice(maxi(0, (st.data["rejected"] as Array).size() - 6)),
-		"tide": tide
+		"tide": tide,
+		"window_ticks": window_ticks,
+		"timeline": timeline
 	}
 
 func st_at_reveal(loop) -> bool:

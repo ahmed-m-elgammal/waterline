@@ -98,6 +98,7 @@ class Surface extends RefCounted:
 	var actions := 0
 	var rejects := 0
 	var commits := 0
+	var verb_counts := {}
 	var landing_wait := 0
 	var commit_wait := -1
 	var hold_retries := 0
@@ -117,6 +118,8 @@ class Surface extends RefCounted:
 
 	func _submit(loop, intent: Dictionary) -> Dictionary:
 		actions += 1
+		var vk := str(intent.get("verb", ""))
+		verb_counts[vk] = int(verb_counts.get(vk, 0)) + 1
 		var res: Dictionary = loop.submit("surface", intent)
 		if not bool(res.get("ok", false)):
 			rejects += 1
@@ -196,6 +199,9 @@ class Surface extends RefCounted:
 				return false
 			_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(nxt[0]), int(nxt[1])]})
 			return true
+		if OS.get_environment("REPLAY_TRACE") == "1" and actions < 30:
+			print("PICK t=%d me=%s shaft=%s cell=%s loaded=%s landed=%s ch=%s" % [now, str(me), str(shaft.get("id", "")), str(cell),
+				str(shaft.get("loaded", false)), str(shaft.get("landed", false)), str(shaft.get("channel", -1))])
 		var res := _submit(loop, {"verb": "drop_plumb", "shaft": str(shaft.get("id", ""))})
 		if bool(res.get("ok", false)):
 			channels.append(int(shaft.get("channel", 0)))
@@ -278,7 +284,10 @@ class Surface extends RefCounted:
 				untouched.append(sd)
 			if force_new:
 				continue
-			if bool(sd.get("landed", false)) and ch_open > 0.02:
+			# A plumb that has landed is spent: it already pulled its channel. Dropping again on the
+			# same shaft resets the travel and, in a room whose gate is slow, can keep re-arming a
+			# channel that had already been selected. One plumb per shaft unless the room refuses it.
+			if bool(sd.get("landed", false)):
 				continue
 			any.append(sd)
 			if hint >= 0 and int(sd.get("channel", -1)) == hint:
@@ -394,7 +403,7 @@ class Under extends RefCounted:
 			if bool((s2 as Dictionary).get("has_drive", false)):
 				bays += 1
 		var need_rounds := mini(2, bays)
-		if stations_worked.size() < need_rounds:
+		if stations_worked.size() < need_rounds and not bool(p.get("skips_rounds", false)):
 			return false
 		if me != brake_station:
 			_submit(loop, {"verb": "walk", "to": brake_station})
