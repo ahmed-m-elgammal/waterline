@@ -9,213 +9,52 @@
       "tier": 1,
       "layers": {
         "surface": {
-          "grid": [
-            14,
-            8
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              13,
-              0
-            ],
-            [
-              0,
-              7
-            ],
-            [
-              13,
-              7
-            ],
-            [
-              4,
-              1
-            ],
-            [
-              4,
-              2
-            ],
-            [
-              4,
-              3
-            ],
-            [
-              4,
-              5
-            ],
-            [
-              4,
-              6
-            ],
-            [
-              4,
-              7
-            ],
-            [
-              8,
-              1
-            ],
-            [
-              8,
-              2
-            ],
-            [
-              8,
-              3
-            ],
-            [
-              8,
-              5
-            ],
-            [
-              8,
-              6
-            ],
-            [
-              8,
-              7
-            ],
-            [
-              11,
-              1
-            ],
-            [
-              11,
-              2
-            ],
-            [
-              11,
-              3
-            ],
-            [
-              11,
-              5
-            ],
-            [
-              11,
-              6
-            ],
-            [
-              11,
-              7
-            ]
-          ]
+          "grid": [14, 8],
+          "blocked": [[0,0],[13,0],[0,7],[13,7],[4,1],[4,2],[4,3],[4,5],[4,6],[4,7],[8,1],[8,2],[8,3],[8,5],[8,6],[8,7],[11,1],[11,2],[11,3],[11,5],[11,6],[11,7]]
         },
         "under": {
-          "grid": [
-            14,
-            8
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              13,
-              0
-            ],
-            [
-              0,
-              7
-            ],
-            [
-              13,
-              7
-            ],
-            [
-              6,
-              5
-            ],
-            [
-              6,
-              6
-            ],
-            [
-              7,
-              5
-            ],
-            [
-              7,
-              6
-            ]
-          ],
+          "grid": [14, 8],
+          "blocked": [[0,0],[13,0],[0,7],[13,7],[6,5],[6,6],[7,5],[7,6]],
           "stations": [
             {
               "id": "st.low",
-              "cell": [
-                3,
-                3
-              ],
+              "cell": [3, 3],
               "kind": "drive_bay"
             },
             {
               "id": "st.mid",
-              "cell": [
-                7,
-                3
-              ],
+              "cell": [7, 3],
               "kind": "drive_bay"
             },
             {
               "id": "st.high",
-              "cell": [
-                10,
-                3
-              ],
+              "cell": [10, 3],
               "kind": "drive_bay"
             },
             {
               "id": "st.brake",
-              "cell": [
-                12,
-                5
-              ],
+              "cell": [12, 5],
               "kind": "drive_bay"
             }
           ]
         }
       },
       "doors": {
-        "surface_entry": [
-          1,
-          1
-        ],
-        "under_entry": [
-          1,
-          6
-        ],
-        "landing": [
-          12,
-          1
-        ]
+        "surface_entry": [1, 1],
+        "under_entry": [1, 6],
+        "landing": [12, 1]
       },
-      "repairs": [
-        "repair.pump_hall.sump",
-        "repair.pump_hall.pump"
-      ],
+      "repairs": ["repair.pump_hall.sump", "repair.pump_hall.pump"],
       "art_ref": "art.shaft_nine.tiles",
       "crossing": {
-        "surface_cells": [
-          [
-            12,
-            1
-          ]
-        ],
+        "surface_cells": [[12,1]],
         "under_brake_station": "st.brake",
         "under_lift_exit_station": "st.low",
-        "under_lift_detour_stations": [
-          "st.low",
-          "st.mid",
-          "st.high",
-          "st.brake"
-        ]
+        "under_lift_detour_stations": ["st.low", "st.mid", "st.high", "st.brake"]
       },
       "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does.",
-      "under_start_station": "st.brake"
+      "under_start_station": "st.brake",
+      "channels_demanded": 4
     },
     {
       "id": "room.tide_weir",
@@ -224,165 +63,41 @@
       "tier": 2,
       "layers": {
         "surface": {
-          "grid": [
-            12,
-            9
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              11,
-              0
-            ],
-            [
-              0,
-              8
-            ],
-            [
-              11,
-              8
-            ],
-            [
-              4,
-              1
-            ],
-            [
-              4,
-              2
-            ],
-            [
-              4,
-              4
-            ],
-            [
-              4,
-              5
-            ],
-            [
-              4,
-              6
-            ],
-            [
-              4,
-              7
-            ],
-            [
-              4,
-              8
-            ],
-            [
-              8,
-              0
-            ],
-            [
-              8,
-              1
-            ],
-            [
-              8,
-              2
-            ],
-            [
-              8,
-              4
-            ],
-            [
-              8,
-              5
-            ],
-            [
-              8,
-              6
-            ],
-            [
-              8,
-              7
-            ]
-          ]
+          "grid": [12, 9],
+          "blocked": [[0,0],[11,0],[0,8],[11,8],[4,1],[4,2],[4,4],[4,5],[4,6],[4,7],[4,8],[8,0],[8,1],[8,2],[8,4],[8,5],[8,6],[8,7]]
         },
         "under": {
-          "grid": [
-            12,
-            9
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              11,
-              0
-            ],
-            [
-              0,
-              8
-            ],
-            [
-              11,
-              8
-            ],
-            [
-              5,
-              6
-            ],
-            [
-              6,
-              6
-            ]
-          ],
+          "grid": [12, 9],
+          "blocked": [[0,0],[11,0],[0,8],[11,8],[5,6],[6,6]],
           "stations": [
             {
               "id": "st.north",
-              "cell": [
-                2,
-                6
-              ],
+              "cell": [2, 6],
               "kind": "drive_bay"
             },
             {
               "id": "st.south",
-              "cell": [
-                6,
-                3
-              ],
+              "cell": [6, 3],
               "kind": "drive_bay"
             },
             {
               "id": "st.west",
-              "cell": [
-                9,
-                6
-              ],
+              "cell": [9, 6],
               "kind": "drive_bay"
             }
           ]
         }
       },
       "doors": {
-        "surface_entry": [
-          1,
-          1
-        ],
-        "under_entry": [
-          1,
-          7
-        ],
-        "landing": [
-          10,
-          1
-        ]
+        "surface_entry": [1, 1],
+        "under_entry": [1, 7],
+        "landing": [10, 1]
       },
-      "repairs": [
-        "repair.tide_weir.sill",
-        "repair.tide_weir.steps"
-      ],
+      "repairs": ["repair.tide_weir.sill", "repair.tide_weir.steps"],
       "art_ref": "art.low_market.tiles",
       "notes": "No crossing at all: this room isolates the channel puzzle from the brake. Three partial gates, so no single channel can dry the sill before the clutch lets go; the second repair needs the water driven almost to nothing.",
-      "under_start_station": "st.north"
+      "under_start_station": "st.north",
+      "channels_demanded": 3
     },
     {
       "id": "room.weir_walk",
@@ -391,162 +106,42 @@
       "tier": 1,
       "layers": {
         "surface": {
-          "grid": [
-            10,
-            7
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              9,
-              0
-            ],
-            [
-              0,
-              6
-            ],
-            [
-              9,
-              6
-            ],
-            [
-              5,
-              1
-            ],
-            [
-              5,
-              2
-            ],
-            [
-              5,
-              4
-            ],
-            [
-              5,
-              5
-            ],
-            [
-              5,
-              6
-            ]
-          ]
+          "grid": [10, 7],
+          "blocked": [[0,0],[9,0],[0,6],[9,6],[5,1],[5,2],[5,4],[5,5],[5,6]]
         },
         "under": {
-          "grid": [
-            10,
-            7
-          ],
-          "blocked": [
-            [
-              0,
-              0
-            ],
-            [
-              9,
-              0
-            ],
-            [
-              0,
-              6
-            ],
-            [
-              9,
-              6
-            ],
-            [
-              3,
-              4
-            ],
-            [
-              4,
-              4
-            ],
-            [
-              5,
-              1
-            ],
-            [
-              5,
-              2
-            ],
-            [
-              5,
-              3
-            ],
-            [
-              5,
-              4
-            ],
-            [
-              5,
-              5
-            ],
-            [
-              5,
-              6
-            ]
-          ],
+          "grid": [10, 7],
+          "blocked": [[0,0],[9,0],[0,6],[9,6],[3,4],[4,4],[5,1],[5,2],[5,3],[5,4],[5,5],[5,6]],
           "stations": [
             {
               "id": "st.near",
-              "cell": [
-                2,
-                4
-              ],
+              "cell": [2, 4],
               "kind": "drive_bay"
             },
             {
               "id": "st.far",
-              "cell": [
-                7,
-                4
-              ],
+              "cell": [7, 4],
               "kind": "drive_bay"
             }
           ]
         }
       },
       "doors": {
-        "surface_entry": [
-          1,
-          1
-        ],
-        "under_entry": [
-          1,
-          5
-        ],
-        "landing": [
-          8,
-          1
-        ]
+        "surface_entry": [1, 1],
+        "under_entry": [1, 5],
+        "landing": [8, 1]
       },
-      "repairs": [
-        "repair.weir_walk.board"
-      ],
+      "repairs": ["repair.weir_walk.board"],
       "art_ref": "art.shaft_nine.tiles",
       "crossing": {
-        "surface_cells": [
-          [
-            7,
-            1
-          ],
-          [
-            8,
-            1
-          ]
-        ],
+        "surface_cells": [[7,1],[8,1]],
         "under_brake_station": "st.far",
         "under_lift_exit_station": "st.near",
-        "under_lift_detour_stations": [
-          "st.near",
-          "st.far"
-        ]
+        "under_lift_detour_stations": ["st.near", "st.far"]
       },
       "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held.",
-      "under_start_station": "st.far"
+      "under_start_station": "st.far",
+      "channels_demanded": 2
     }
   ]
 }
