@@ -147,3 +147,35 @@ means anything, and the asymmetry of the bet is the only number worth quoting.
 
 tide_weir has no crossing block, so its derived window is zero. The window question does not apply
 there; it needs its own measure.
+
+## What every table above actually measured (correction, 19 December)
+
+The harness sets nothing on the rooms it plays. It loads `res://data` through the real registry and
+runs the room as authored. `grep physical src/replay/` returns nothing, and `grep physical
+data/rooms/` returns nothing either: no shipped room has ever declared `crossing.physical`, in any
+commit in this repository's history.
+
+`world_sim.start_session` only assigns its `crossing` dictionary when that flag is true, so in every
+shipped room `crossing` is empty and:
+
+- `_advance_lift()` never runs, so the under actor's `lift` stays `waiting` and the projection's cage
+  reads `still` forever. Verified in this harness: `cage=still` at every sampled tick in pump_hall,
+  weir_walk and shaft_nine, including the tick the lantern goes up.
+- The lift never offers itself, so the window is not a deadline. It bites only through
+  `_apply_legacy_brake`, and only if a player holds longer than the window.
+- `lift_missed` is false in every run measured here.
+- The under player walks station to station rather than cell to cell.
+
+So every table in this file describes the shipped configuration: a room with a brake-gated landing
+and no lift. That configuration is not the game the design describes. The cage, the second silence,
+the ride-or-hold order guess and the exit rule are dead code in every room that ships, and no number
+in this file measures them. The `first_time` versus `first_time_brake` pairs differ only in that
+guess, so their differences measured nothing.
+
+What does still hold, because it runs in the legacy path: the landing is a crossing cell and
+`surface_cell_accessible` refuses it while the brake is not held, so the lantern-only-while-held beat
+is real; and the channel machinery (plumb, selection, catch, torque, gate) is untouched by any of
+this. The margins and the early-leaver result turn on those, not on the lift.
+
+Every table above is superseded the moment the rooms declare `physical`, and must be re-run from
+scratch rather than compared across that commit.

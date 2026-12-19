@@ -216,6 +216,27 @@
       "max_brake_holds": 4,
       "brake_cooldown_ticks": 60,
       "hold_retries": 60
+    },
+    {
+      "id": "works_every_bay",
+      "label": "helps and works every bay before the brake",
+      "act_every_ticks": 4,
+      "turns": 3,
+      "brake_trigger": 0.6,
+      "brake_ticks": 20,
+      "helpfulness": 1.0,
+      "commit_probability": 1.0,
+      "commit_delay_ticks": 0,
+      "give_up_ticks": 420,
+      "shaft_choice": "nearest",
+      "station_choice": "first",
+      "wander_chance": 0.0,
+      "grip_first": true,
+      "notes": "The helper, with one change: it finishes a round at every bay in the room before it leaves for the brake, not just the first two. Used to tell a room that cannot be held by anyone apart from a pair that simply stops early.",
+      "max_brake_holds": 4,
+      "brake_cooldown_ticks": 60,
+      "hold_retries": 60,
+      "rounds_all": true
     }
   ]
 }

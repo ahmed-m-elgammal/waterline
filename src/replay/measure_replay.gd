@@ -19,6 +19,10 @@ func _initialize() -> void:
 		_run_timing(h, args)
 		quit(0)
 		return
+	if bool(args.get("sacrifice", false)):
+		_run_sacrifice(h, args)
+		quit(0)
+		return
 	if bool(args.get("sweep", false)):
 		_run_sweep(h, args)
 		quit(0)
@@ -103,6 +107,8 @@ func _run_timing(h, args: Dictionary) -> void:
 	var paces: Array = str(args.get("paces", "3,4,5,6,7")).split(",")
 	var roster := preload("res://src/replay/players.gd").load_roster()
 	var lines: Array = ["==== WORK AGAINST THE WINDOW: %s ====" % room]
+	lines.append("(a room with no crossing has no lift window and no brake beat: 'none' means the")
+	lines.append(" window question does not apply to it, not that the window is zero)")
 	lines.append("%-6s %-8s %-28s %-24s %s" % ["pace", "window", "gate reaches walk_open_at", "repair committed", "lantern"])
 	for pstr in paces:
 		var pace := int(str(pstr))
@@ -129,8 +135,50 @@ func _run_timing(h, args: Dictionary) -> void:
 		commits.sort()
 		noted.sort()
 		lines.append("       channel noted: %s" % ",".join(noted))
-		lines.append("%-6d %-8d %-28s %-24s %s" % [pace, int(rec["window_ticks"]), ",".join(gates), ",".join(commits),
+		var win_label := str(int(rec["window_ticks"])) if int(rec["window_ticks"]) > 0 else "none"
+		lines.append("%-6d %-8s %-28s %-24s %s" % [pace, win_label, ",".join(gates), ",".join(commits),
 			("L@%d" % int(tl["lantern"])) if tl.has("lantern") else "no"])
+	print("\n".join(lines))
+
+## The sacrifice: how often an arrival lands while the under player's hands are on the brake, which
+## is the only moment the two players have to meet over the same beat. A room where this is zero is a
+## room where the ending never asks them to choose.
+func _run_sacrifice(h, args: Dictionary) -> void:
+	var room := str(args.get("room", "room.shaft_nine"))
+	var paces: Array = str(args.get("paces", "3,4,5,6,7")).split(",")
+	var runs := int(args.get("runs", 3))
+	var roster := preload("res://src/replay/players.gd").load_roster()
+	var lines: Array = ["==== THE SACRIFICE: %s ====" % room]
+	lines.append("pace   arrivals   landed while held   pair made it   under verbs after")
+	for pstr in paces:
+		var pace := int(str(pstr))
+		var arrivals := 0
+		var overlaps := 0
+		var made := 0
+		var verbs := {}
+		for i in runs:
+			var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("surface", "first_time"))).duplicate(true)
+			var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("under", "first_time"))).duplicate(true)
+			sp["act_every_ticks"] = pace
+			up["act_every_ticks"] = pace
+			var reg := preload("res://src/core/defs/def_registry.gd").new()
+			reg.load_all("res://data")
+			var town := Harness.fresh_town_with([])
+			var rec: Dictionary = h.run_session(reg, town, room, sp, up, int(args.get("seed", 5150)) + i, {"max_ticks": 900, "stall_ticks": 240})
+			if bool(rec["lantern"]):
+				made += 1
+			for e in rec.get("lift_log", []):
+				var ed: Dictionary = e
+				arrivals += 1
+				if bool(ed.get("brake_held", false)):
+					overlaps += 1
+			for k in (rec.get("under_verbs", {}) as Dictionary).keys():
+				verbs[str(k)] = int(verbs.get(str(k), 0)) + int((rec.get("under_verbs", {}) as Dictionary)[k])
+		var vlist: Array = []
+		for k in verbs.keys():
+			vlist.append("%s:%d" % [str(k), int(verbs[k])])
+		vlist.sort()
+		lines.append("%-6d %-10d %-19d %-14s %s" % [pace, arrivals, overlaps, "%d/%d" % [made, runs], " ".join(vlist)])
 	print("\n".join(lines))
 
 ## The pace sweep: does the ending still discriminate at the paces we call acceptable, and does a

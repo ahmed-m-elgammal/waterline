@@ -105,6 +105,12 @@ class Surface extends RefCounted:
 	var now := 0
 	var landing_node := "landing"
 	var await_channel := -1
+	var tried_channels := {}
+	var await_until := 0
+	var heading_to := ""
+	var heading_until := 0
+	var heading_shaft := {}
+	var last_drop := {}
 
 	func _init(profile: Dictionary, r: RandomNumberGenerator, room_doors: Dictionary = {}) -> void:
 		p = profile
@@ -195,7 +201,10 @@ class Surface extends RefCounted:
 	func _passable(v: Dictionary) -> Array:
 		var started := {}
 		for g in v.get("gates", []):
-			if float((g as Dictionary).get("open", 0.0)) > 0.0:
+			# A gate is a way through when it is open enough to stand on, not when it has merely
+			# started. The room's own walk rule is the authority and it refuses anything less; a
+			# player that plans through a half-open sluice just collects rejections.
+			if float((g as Dictionary).get("open", 0.0)) >= 0.55:
 				var c: Array = (g as Dictionary).get("cell", [])
 				if c.size() == 2:
 					started["%d,%d" % [int(c[0]), int(c[1])]] = true
@@ -208,8 +217,8 @@ class Surface extends RefCounted:
 			out.append(b)
 		return out
 
-	func _work_a_shaft(loop, v: Dictionary, me: Array, hint: int, force_new: bool = false) -> bool:
-		var shaft := _pick_shaft(v, me, hint, force_new)
+	func _work_a_shaft(loop, v: Dictionary, me: Array, hint: int, force_new: bool = false, forced: Dictionary = {}) -> bool:
+		var shaft: Dictionary = forced if not forced.is_empty() else _pick_shaft(v, me, hint, force_new)
 		if shaft.is_empty():
 			return false
 		var cell: Array = shaft.get("cell", [])
@@ -218,13 +227,20 @@ class Surface extends RefCounted:
 			if nxt.is_empty():
 				return false
 			_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(nxt[0]), int(nxt[1])]})
+			heading_to = str(shaft.get("id", ""))
+			heading_shaft = shaft
+			heading_until = now + int(p.get("heading_ticks", 80))
 			return true
 		if OS.get_environment("REPLAY_TRACE") == "1" and actions < 30:
 			print("PICK t=%d me=%s shaft=%s cell=%s loaded=%s landed=%s ch=%s" % [now, str(me), str(shaft.get("id", "")), str(cell),
 				str(shaft.get("loaded", false)), str(shaft.get("landed", false)), str(shaft.get("channel", -1))])
 		var res := _submit(loop, {"verb": "drop_plumb", "shaft": str(shaft.get("id", ""))})
+		heading_to = ""
+		heading_shaft = {}
+		last_drop[str(shaft.get("id", ""))] = now
 		if bool(res.get("ok", false)):
 			channels.append(int(shaft.get("channel", 0)))
+			tried_channels[int(shaft.get("channel", -1))] = true
 			if force_new:
 				# Stay with the new channel until it is actually held. Bouncing back to the landing
 				# between every attempt is how a pair ends up with one channel and sixty-six refusals.
@@ -232,23 +248,32 @@ class Surface extends RefCounted:
 				# the choice makes the player walk one step towards a shaft and then wait, forever, for
 				# a gate that cannot move until that plumb is down.
 				await_channel = int(shaft.get("channel", -1))
+				await_until = now + int(p.get("act_every_ticks", 4)) * int(p.get("await_acts", 10))
 		return true
 
 	func _try_landing(loop, tick: int, v: Dictionary, me: Array) -> void:
 		if lantern_done or gave_up:
 			finished = true
 			return
+		# A player who has been refused and has set off for a channel keeps going. Turning back to the
+		# landing after every step is how a pair ends up refused sixty times while standing still.
+		if heading_to != "":
+			if tick < heading_until:
+				_work_a_shaft(loop, v, me, -1, false, heading_shaft)
+				return
+			# The shaft could not be reached: stop insisting on it and go back to the landing.
+			heading_to = ""
+			heading_shaft = {}
 		if await_channel >= 0:
 			var open_now := -1.0
 			for g in v.get("gates", []):
 				if int((g as Dictionary).get("channel", -1)) == await_channel:
 					open_now = float((g as Dictionary).get("open", 0.0))
-			if open_now <= 0.02:
-				# The plumb is down and the sluice has not moved yet: the other side has not felt it.
-				landing_wait += int(p.get("act_every_ticks", 4))
-				if landing_wait >= int(p.get("give_up_ticks", 600)):
-					gave_up = true
-					finished = true
+			# The plumb is down: give the other side a bounded window to feel it. A sluice can open
+			# and close again between two looks, so the wait is a clock, not a poll: waiting for the
+			# gate to be open at the moment you look means waiting forever in a room whose gates
+			# settle once the wheel stops.
+			if open_now <= 0.02 and tick < await_until:
 				return
 			await_channel = -1
 		var landing: Array = v.get("doors", {}).get("landing", [])
@@ -276,7 +301,28 @@ class Surface extends RefCounted:
 				return
 			_work_a_shaft(loop, v, me, -1, true)
 			return
-		var route := Nav.path(me, landing, v.get("grid", [0, 0]), v.get("blocked", []))
+		# A sluice that has begun to open is a way through, and the walk itself is the authority on
+		# whether it is open enough. Planning on the raw blocked list strands the surface short of a
+		# landing whose last stretch is a gate cell, and it then waits out its give-up clock in sight
+		# of the door.
+		# The landing is a crossing cell: it reads as blocked whenever the brake is not being held,
+		# and it is the one cell the walk has to be allowed to try. Treat it as the goal and let the
+		# walk be refused if the brake is not on; that refusal is the partner's beat, not a wall.
+		var goal_open: Array = []
+		for b in _passable(v):
+			if typeof(b) == TYPE_ARRAY and (b as Array).size() == 2 and int(b[0]) == int(landing[0]) and int(b[1]) == int(landing[1]):
+				continue
+			goal_open.append(b)
+		var route := Nav.path(me, landing, v.get("grid", [0, 0]), goal_open)
+		if OS.get_environment("REPLAY_TRACE") == "1":
+			var lb := false
+			for b in v.get("blocked", []):
+				if typeof(b) == TYPE_ARRAY and (b as Array).size() == 2 and int(b[0]) == int(landing[0]) and int(b[1]) == int(landing[1]):
+					lb = true
+			var gl: Array = []
+			for g in v.get("gates", []):
+				gl.append("%s:%s:%.2f" % [str((g as Dictionary).get("id", "")).substr(15), str((g as Dictionary).get("cell", [])), float((g as Dictionary).get("open", 0.0))])
+			print("LAND t=%d me=%s route=%d landing_blocked=%s gates=%s" % [tick, str(me), route.size(), str(lb), str(gl)])
 		if not route.is_empty():
 			_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(route[0][0]), int(route[0][1])]})
 			return
@@ -298,19 +344,33 @@ class Surface extends RefCounted:
 		var fresh: Array = []
 		var any: Array = []
 		var untouched: Array = []
+		var rearm_ticks := int(p.get("rearm_ticks", 60))
 		for s in shafts:
 			var sd: Dictionary = s
 			if bool(sd.get("loaded", false)):
+				continue
+			var lid := str(sd.get("id", ""))
+			if last_drop.has(lid) and now - int(last_drop[lid]) < rearm_ticks:
 				continue
 			var ch_open := float(open_by_channel.get(int(sd.get("channel", -1)), 0.0))
 			if ch_open <= 0.02:
 				untouched.append(sd)
 			if force_new:
 				continue
-			# A plumb that has landed is spent: it already pulled its channel. Dropping again on the
-			# same shaft resets the travel and, in a room whose gate is slow, can keep re-arming a
-			# channel that had already been selected. One plumb per shaft unless the room refuses it.
+			# A plumb that has landed is spent: it already pulled its channel. But a channel the way
+			# needs, whose gate is still shut, has to be re-armed, because a catch is one-shot per
+			# selection and the under player may have missed the window. Spent means spent unless the
+			# route still needs this channel.
 			if bool(sd.get("landed", false)):
+				# A landed plumb whose channel never moved is a dead channel: the catch is one-shot per
+				# selection and the under player, walking to a bay, can miss it. Re-arming is the only
+				# way back, so a landed plumb on a shut gate goes back into the pool.
+				if ch_open > 0.02:
+					continue
+				untouched.append(sd)
+				if hint >= 0 and int(sd.get("channel", -1)) == hint:
+					on_route.append(sd)
+				fresh.append(sd)
 				continue
 			any.append(sd)
 			if hint >= 0 and int(sd.get("channel", -1)) == hint:
@@ -318,11 +378,19 @@ class Surface extends RefCounted:
 			if ch_open < 0.99:
 				fresh.append(sd)
 		if force_new:
-			# The room refused the lantern: it wants a channel this pair has never opened. Drop on a
-			# sluice whose gate is still shut, even if a plumb already sits in that shaft.
-			if untouched.is_empty():
+			# The room refused the lantern: it wants a channel this pair has never opened. Work
+			# through the channels that are still shut in order, one at a time, rather than guessing:
+			# a refusal is information, and a player who has been told the room is not held keeps
+			# opening channels until there are none left to open.
+			var left: Array = []
+			for u in untouched:
+				var uch := int((u as Dictionary).get("channel", -1))
+				if not tried_channels.has(uch):
+					left.append(u)
+			if left.is_empty():
 				return {}
-			return untouched[rng.randi() % untouched.size()]
+			left.sort_custom(func(a, b): return int((a as Dictionary).get("channel", -1)) < int((b as Dictionary).get("channel", -1)))
+			return left[0]
 		var cands: Array = on_route if not on_route.is_empty() else (fresh if not fresh.is_empty() else any)
 		if cands.is_empty():
 			return {}
@@ -375,6 +443,9 @@ class Under extends RefCounted:
 	var knows_order := true
 	var order_guess := "ride_first"
 	var brake_held_once := false
+	var miss_tick := -1
+	var _trace_n := 0
+	var verb_counts := {}
 
 	func _init(profile: Dictionary, r: RandomNumberGenerator, clutches: Dictionary, crossing: Dictionary = {}, memory: Dictionary = {}) -> void:
 		p = profile
@@ -392,6 +463,8 @@ class Under extends RefCounted:
 
 	func _submit(loop, intent: Dictionary) -> Dictionary:
 		actions += 1
+		var vk := str(intent.get("verb", ""))
+		verb_counts[vk] = int(verb_counts.get(vk, 0)) + 1
 		var res: Dictionary = loop.submit("under", intent)
 		if not bool(res.get("ok", false)):
 			rejects += 1
@@ -402,59 +475,101 @@ class Under extends RefCounted:
 	## The way up, once the work is done. The cage is what a body knows: still, swaying, rising,
 	## empty, gone. It never says whether the other side is across, so the order of the two acts is
 	## something a player has to guess, or learn.
+	## The way up, once the work is done. The cage is a tide now: it arrives on its own cadence, stands
+	## for a while, then goes, whether or not anyone is ready. Holding the brake blocks riding, so a
+	## hold that overlaps an arrival costs that lift every time. The only decision this player makes is
+	## which of the two it owes the other one at that moment, and the only thing it has to go on is
+	## what it can feel.
 	func _try_ascent(loop, tick: int, v: Dictionary, me: String) -> bool:
 		if exit_station == "" or brake_station == "":
 			return false
 		if arrived_reveal:
 			return true
+		# The exit is a terminus: walking anywhere from it is refused. A player can see its own
+		# station, so that is how it knows it is up. The cage is not the way to know, because a cage
+		# that goes up empty reads the same as one you are standing in.
+		if me == exit_station:
+			arrived_reveal = true
+			return true
 		var cage := str(v.get("you", {}).get("cage", "still"))
-		if cage == "rising" or cage == "empty":
-			if cage == "empty":
-				arrived_reveal = true
+		if cage == "rising":
 			return true
 		var done := true
 		for r in v.get("repairs", []):
 			if not bool((r as Dictionary).get("committed", false)):
 				done = false
-		if not done and cage == "still":
+		if not done:
 			return false
-		# Finish the rounds before leaving for the brake. The room is held by channels, and a player
-		# who walks off to the bridge the moment the repairs read done leaves nobody underneath to
-		# feel the last plumb. Counted from what this side can see: which bays have drives.
+		# The work is done, so the span is what the other side needs and the cage is what this side
+		# wants. Count the rounds first: a player who leaves a bay unworked leaves nobody to feel the
+		# last plumb.
 		var bays := 0
 		for s2 in v.get("stations", []):
 			if bool((s2 as Dictionary).get("has_drive", false)):
 				bays += 1
-		var need_rounds := mini(2, bays)
+		var need_rounds := bays if bool(p.get("rounds_all", false)) else mini(2, bays)
 		if stations_worked.size() < need_rounds and not bool(p.get("skips_rounds", false)):
 			return false
+		# What this player believes it owes the other one. knows_order is a returning player who has
+		# learned which of the two acts comes first; a first-time player guesses, and the guess is the
+		# only thing that separates the two profiles.
+		var holds_first := knows_order or order_guess == "brake_first"
+		var ride := false
+		match cage:
+			"swaying":
+				# A lift is on its way. Release now and you can be on it; keep holding and you cannot.
+				ride = not holds_first
+			"open":
+				# It is here, doors open. This is the last moment the choice is still real.
+				ride = not holds_first
+			"settling", "gone":
+				# It went without us, or it is away. The stairs are the way up, but not this instant:
+				# the span is still worth holding for a while after a lift leaves, or a player who
+				# missed one abandons the other side at exactly the moment they were owed the hold.
+				if miss_tick < 0:
+					miss_tick = tick
+				ride = tick - miss_tick >= int(p.get("hold_after_miss_ticks", 40))
+			_:
+				ride = false
+		if OS.get_environment("REPLAY_TRACE") == "1":
+			print("ASC t=%d me=%s cage=%s done=%s need=%d worked=%d holds_first=%s ride=%s" % [tick, me, cage, str(done), need_rounds, stations_worked.size(), str(holds_first), str(ride)])
 		if me != brake_station:
 			_submit(loop, {"verb": "walk", "to": brake_station})
 			return true
-		if cage == "swaying" or cage == "gone":
-			var holds_first := knows_order or order_guess == "brake_first"
-			if holds_first and not brake_held_once:
-				_submit(loop, {"verb": "hold_brake", "ticks": int(p.get("brake_ticks", 20))})
-				brake_held_once = true
-				if brake_holds < int(p.get("max_brake_holds", 3)):
-					brake_holds += 1
+		if ride:
+			# You cannot board with your hands on the brake, and the room will not tell you that:
+			# it only says the lift is not ready. Wait out the hold, then walk to the cage.
+			if bool(v.get("brake", {}).get("held", false)):
+				return true
+			if cage == "swaying":
+				# Not here yet. Stand ready rather than walk into a door that is still closed.
 				return true
 			_submit(loop, {"verb": "walk", "to": exit_station})
 			return true
+		# Hold the span for the other side, through the arrival if need be.
 		if not bool(v.get("brake", {}).get("held", false)):
 			_submit(loop, {"verb": "hold_brake", "ticks": int(p.get("brake_ticks", 20))})
 			brake_held_once = true
-			if brake_holds < int(p.get("max_brake_holds", 3)):
+			if brake_holds < int(p.get("max_brake_holds", 99)):
 				brake_holds += 1
 		return true
 
 	func act(loop, tick: int) -> void:
 		now = tick
 		next_ok = tick + int(p.get("act_every_ticks", 4))
+		_trace_n += 1
 		var v: Dictionary = loop.view("under")
 		if bool(v.get("you", {}).get("walking", false)):
+			if OS.get_environment("REPLAY_TRACE") == "1" and _trace_n % 15 == 0:
+				print("UA t=%d WALKING station=%s cage=%s" % [tick, str(v.get("you", {}).get("station", "")), str(v.get("you", {}).get("cage", ""))])
 			return
 		var me := str(v.get("you", {}).get("station", ""))
+		if OS.get_environment("REPLAY_TRACE") == "1" and _trace_n % 15 == 0:
+			var nc := 0
+			for s7 in v.get("stations", []):
+				if bool((s7 as Dictionary).get("caught", false)):
+					nc += 1
+			print("UA t=%d station=%s cage=%s caught=%d worked=%d" % [tick, me, str(v.get("you", {}).get("cage", "")), nc, stations_worked.size()])
 		if _try_ascent(loop, tick, v, me):
 			return
 		var has_work := turns_done >= 1 or float(v.get("pressure", 1.0)) <= 0.6
@@ -497,13 +612,24 @@ class Under extends RefCounted:
 				turns_done += 1
 			return
 		var sts: Array = v.get("stations", [])
+		# The exit is a terminus and the sim refuses every walk off it. A player that patrols to it
+		# parks itself for the rest of the session, so it is never a destination unless it is the ride.
+		if exit_station != "":
+			var work_sts: Array = []
+			for s6 in sts:
+				if str((s6 as Dictionary).get("id", "")) != exit_station:
+					work_sts.append(s6)
+			sts = work_sts
 		if sts.is_empty():
 			return
-		# Nothing caught: stand still and feel for a while. A player who walks between bays every
-		# few ticks never feels anything, because the catch moves while they are in transit.
+		# Nothing caught. Stand still and feel for the next one. A catch is one-shot per selection and
+		# it is felt at the bay it belongs to, so a player who wanders between bays is never standing
+		# anywhere when it lands: walking is how you lose a catch, not how you find one.
 		if tick < patrol_until:
 			return
 		patrol_until = tick + int(p.get("patrol_wait_ticks", 90))
+		if not stations_worked.is_empty():
+			return
 		var pick: Dictionary = sts[0]
 		if rng.randf() <= float(p.get("wander_chance", 0.0)):
 			pick = sts[rng.randi() % sts.size()]

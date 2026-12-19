@@ -137,6 +137,14 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var grace := -1
 	var ascent_seen := false
 	var timeline := {}
+	var cage_states := {}
+	# The sacrifice, counted the only way it can be counted: an arrival that lands while the under
+	# player's hands are on the brake. A room where this never happens is a room where the two
+	# players never have to meet over the same beat.
+	var lift_log: Array = []
+	var lift_prev := str(loop.sim.state.actor("under").get("lift", ""))
+	var holds_overlapping := 0
+	var actions_at_last_lift := 0
 	var want_timeline := bool(opts.get("timeline", false))
 	var window_ticks := CrossingWindow.window_ticks(reg.get_def(room), reg.rules())
 	while tick < max_ticks:
@@ -176,6 +184,16 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 				tick, str(uv["you"]["station"]), str(uv["you"].get("cage", "?")), str(uv["you"]["walking"]),
 				ncaught, ncom, str(sv["you"]["cell"]), str(sv["you"]["walking"]), float(sv["water"]),
 				str(gate_open), str(sh)])
+		cage_states[str(loop.view("under").get("you", {}).get("cage", ""))] = true
+		var lift_now := str(loop.sim.state.actor("under").get("lift", ""))
+		if lift_now != lift_prev:
+			var held_now := bool(loop.sim.state.brake().get("held", false))
+			var entry := {"tick": tick, "from": lift_prev, "to": lift_now, "brake_held": held_now, "under_actions": under.actions}
+			lift_log.append(entry)
+			if held_now and (lift_now == "available" or lift_now == "arrived"):
+				holds_overlapping += 1
+			actions_at_last_lift = under.actions
+			lift_prev = lift_now
 		if want_timeline:
 			for gid in loop.sim.state.fittings("gates").keys():
 				var gd2: Dictionary = loop.sim.state.gate(gid)
@@ -242,7 +260,11 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"tide": tide,
 		"window_ticks": window_ticks,
 		"events": (st.data["events"] as Array).duplicate(true),
-		"timeline": timeline
+		"timeline": timeline,
+		"cage_states": cage_states.keys(),
+		"lift_log": lift_log,
+		"holds_overlapping_arrival": holds_overlapping,
+		"under_verbs": under.verb_counts.duplicate()
 	}
 
 func st_at_reveal(loop) -> bool:
