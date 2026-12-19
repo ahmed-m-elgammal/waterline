@@ -485,6 +485,30 @@ func _check_semantics() -> void:
 		if work_ticks > clock_ticks:
 			_room_warning("room_over_the_session_clock", rid_b, "the bay round is %d cells, %d ticks at the slowest pace, and a session closes after %d ticks (%d seconds): the room cannot be finished inside one session" % [cells_walked, work_ticks, clock_ticks, clock_seconds])
 
+	# No surface route to the landing may depend on the brake being held. The diver must release the
+	# brake to ride, so a landing whose only approach is a crossing cell is a landing nobody can leave
+	# from: one player's exit would require a thing the other player has to let go of. This is the
+	# reachability question asked in the state the room is actually in when the pair leaves.
+	for room in reg.of_type("room"):
+		var rid_l := str(room.get("id", ""))
+		var crossing_l: Dictionary = room.get("crossing", {})
+		if crossing_l.is_empty():
+			continue
+		var landing_l: Array = (room.get("doors", {}) as Dictionary).get("landing", [])
+		if landing_l.is_empty():
+			continue
+		var surf_l: Dictionary = room.get("layers", {}).get("surface", {})
+		var blocked_l: Dictionary = {}
+		for b in surf_l.get("blocked", []):
+			blocked_l[_cell_key(b)] = true
+		# The brake is off: every crossing cell reads as impassable.
+		for c in crossing_l.get("surface_cells", []):
+			blocked_l[_cell_key(c)] = true
+		var entry_l: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [0, 0])
+		var reach_l: Dictionary = _reachable_from(surf_l.get("grid", [0, 0]), blocked_l, entry_l)
+		if not reach_l.has(_cell_key(landing_l)):
+			_room_warning("landing_needs_the_brake", rid_l, "the landing %s cannot be reached from the surface entry with the brake off, so the surface can only stand on it while the diver holds a brake they must release to ride: the pair cannot both leave" % str(landing_l))
+
 	# A repair the under layer may commit has to say which station it is fixed at, because the under
 	# player walks station to station and a cell is the surface's language. A warning while the rooms
 	# catch up; it becomes an error once every repair that lists 'under' authors one.

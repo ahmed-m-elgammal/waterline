@@ -26,7 +26,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 266
+const EXPECTED_CHECKS := 267
 
 var passed := 0
 var failed := 0
@@ -54,6 +54,7 @@ func _initialize() -> void:
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
 	_t_a_room_a_diver_cannot_finish_fails_the_build()
+	_t_a_landing_you_cannot_leave_from_fails_the_build()
 	_t_the_screen_draws_what_the_projection_says()
 	_t_the_diver_learns_where_to_go()
 	_t_the_carriage_and_the_override()
@@ -1033,6 +1034,20 @@ func _t_a_room_a_diver_cannot_finish_fails_the_build() -> void:
 ## comes from a projection that exists, and the board it draws is the board the projection describes. This
 ## closes the class that let the greybox read a key no projection carried: a lane that adds a read gets a
 ## red build instead of a readout that is permanently blank.
+## No surface route to the landing may depend on the brake being held: the diver must release it to
+## ride, so a landing whose only approach is a crossing cell is a landing nobody can leave from.
+func _t_a_landing_you_cannot_leave_from_fails_the_build() -> void:
+	print("[a landing you cannot leave from fails the build]")
+	var root := _copy_data("case_landing_brake")
+	# Put the landing behind the span: its only neighbour becomes a crossing cell.
+	_mutate(root, "rooms/room_shaft_nine.json", func(d):
+		for r in d["defs"]:
+			if str(r.get("id", "")) == "room.shaft_nine":
+				(r["doors"] as Dictionary)["landing"] = [9, 0]
+				(r["crossing"] as Dictionary)["surface_cells"] = [[9, 0], [9, 1]])
+	var issues := _validate(root)
+	check(_codes(issues).has("landing_needs_the_brake"), "a landing reachable only across the span fails the build", str(_codes(issues)))
+
 func _t_the_screen_draws_what_the_projection_says() -> void:
 	print("[the screen draws the board the projection describes]")
 	var reg := _reg()
