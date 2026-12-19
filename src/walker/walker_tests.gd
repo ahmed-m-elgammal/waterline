@@ -59,8 +59,10 @@ func _the_lantern_node_is_silent(h, reg) -> void:
 	s.start(room, "pair.t", "sess.t")
 	var wrong := s.submit("surface", {"verb": "place_lantern", "node": "landing"})
 	var right := s.submit("surface", {"verb": "place_lantern", "node": node})
-	h.check(not bool(wrong.get("ok", false)) and str(wrong.get("reason", "x")) == "",
-		"the lantern refuses a guessed node and says nothing at all", str(wrong))
+	# This used to assert the silence, which was the fault: a guessed node was refused with an empty
+	# reason and this test made that look intended. The room names its own landing now.
+	h.check(not bool(wrong.get("ok", false)) and str(wrong.get("reason", "")).contains(node),
+		"the lantern refuses a guessed node and names the room's own landing", str(wrong))
 	h.check(str(right.get("reason", "")) != "",
 		"the same verb at the same place says something once the node is right", str(right))
 
@@ -154,8 +156,11 @@ func _the_lift_cannot_be_boarded_from_the_exit(h, reg) -> void:
 		"standing at the way up, the only verb left says 'already there' and the cage leaves without them",
 		str(board))
 	var back := s.submit("under", {"verb": "walk", "to": other})
-	h.check(not bool(back.get("ok", false)) and str(back.get("reason", "")).find("way back is closed") >= 0,
-		"from the way up there is no way back down", str(back))
+	# This used to assert a dead end, which was the fault: riding up into a room that is not held is a
+	# mistake the game invites, and it costs the climb and the lift cycle rather than the run.
+	var back_detail := str(back.get("detail", "")) + str(back.get("reason", ""))
+	h.check(bool(back.get("ok", false)) and back_detail.find("climb back down") >= 0,
+		"a diver who rides up into an unheld room can climb back down", str(back))
 
 # --- 6. the same run twice is the same run ------------------------------------
 func _the_player_is_deterministic(h, reg) -> void:

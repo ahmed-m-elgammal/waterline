@@ -24,6 +24,9 @@ extends RefCounted
 ##     chose to hold the brake (the mechanic) or was never given a chance to board (a fault).
 
 const DEAD_TICKS := 90
+## A shaft this player has just dropped on is not dead for as long as a refusal is: the weight lands in
+## a few ticks and the diver is either there or not. This was 90 and it outlived the player's patience.
+const SPENT_SHAFT_TICKS := 45
 const NODE_GUESS := "landing"
 
 ## Breadth-first over the cells a projection says are walkable.
@@ -139,6 +142,16 @@ class Player extends RefCounted:
 		view = v
 		tick = int(v.get("tick", tick))
 		visited[str(_place())] = true
+		if layer == "surface":
+			for st0 in view.get("shafts", []):
+				var sd0: Dictionary = st0
+				var sid0 := str(sd0.get("id", ""))
+				if bool(sd0.get("loaded", false)):
+					if not learned.has("loaded_since|" + sid0):
+						learned["loaded_since|" + sid0] = tick
+				else:
+					learned.erase("loaded_since|" + sid0)
+			_check_drops()
 		if layer == "under":
 			_feel_the_cage()
 			# "That sluice is already open" is about the catch that was holding when it was said. A
@@ -153,7 +166,9 @@ class Player extends RefCounted:
 			last_sig = sig
 			idle_since = tick
 		var limit := patience
-		if bool(learned.get("wait_at_landing", false)):
+		if bool(learned.get("wait_at_landing", false)) or bool(learned.get("own_wait", false)):
+			# It has done a thing and is waiting for the room to answer. A person waits far longer
+			# for an answer to their own action than for something to turn up.
 			limit = patience * 3
 		if tick - idle_since >= limit and stuck.is_empty() and not left:
 			# A person does not stand in a room forever. This is the moment they decide to leave, and
@@ -247,6 +262,10 @@ class Player extends RefCounted:
 			return _surface_pursue()
 		if _repairs_done():
 			return _idle("the work is done and there is no way from here to the landing", "cannot_reach")
+		for k in learned.keys():
+			var nk := str(k)
+			if nk.begins_with("no_effect|") and _is_dead(nk):
+				return _idle("the weight went down %s and the sluice it feeds never moved" % nk.substr(10), "wait_partner")
 		if not bool(learned.get("dropped", false)):
 			return _idle("nothing on this screen can be acted on: no repair, no sluice, no landing", "nothing_to_do")
 		# The weights are down and nothing has come of them yet. That is not the same as having no
@@ -261,7 +280,7 @@ class Player extends RefCounted:
 		for s in view.get("shafts", []):
 			var sd: Dictionary = s
 			var id := str(sd.get("id", ""))
-			if not _is_dead("shaft|" + id):
+			if not _is_dead("shaft|" + id) or _is_dead("no_effect|" + id):
 				continue
 			if not _channel_has_gate(int(sd.get("channel", -1))):
 				continue
@@ -269,9 +288,18 @@ class Player extends RefCounted:
 				return true
 		return false
 
+	## A weight is in the air, which is a reason to watch rather than drop another. It stops being one
+	## when it has not moved for longer than a fall takes: by then it has landed, whatever the screen
+	## still says about it. A player that waits for a load to stop being loaded waits for ever.
+	func _shaft_in_the_air(sd: Dictionary) -> bool:
+		if not bool(sd.get("loaded", false)):
+			return false
+		var id := str(sd.get("id", ""))
+		return tick - int(learned.get("loaded_since|" + id, tick)) < 8 + pace * 2
+
 	func _waiting_on_the_world() -> bool:
 		for s in view.get("shafts", []):
-			if bool((s as Dictionary).get("loaded", false)):
+			if _shaft_in_the_air(s as Dictionary):
 				return true
 		return false
 
@@ -350,7 +378,7 @@ class Player extends RefCounted:
 				for s in view.get("shafts", []):
 					var sd: Dictionary = s
 					if str(sd.get("id", "")) == str(goal.get("id", "")):
-						if bool(sd.get("loaded", false)):
+						if _shaft_in_the_air(sd):
 							# it is in the air: wait, and do not drop a second one
 							return false
 						return _gate_open_of(int(sd.get("channel", -1))) < 0.99
@@ -411,7 +439,7 @@ class Player extends RefCounted:
 		if bool(learned.get("wait_at_landing", false)) and _repairs_done() and not bool(learned.get("short", false)):
 			return {}
 		for s in view.get("shafts", []):
-			if bool((s as Dictionary).get("loaded", false)):
+			if _shaft_in_the_air(s as Dictionary):
 				# the weight is in the air; a person watches it fall rather than dropping another
 				return {}
 		var untouched: Array = []
@@ -420,6 +448,10 @@ class Player extends RefCounted:
 			var sd: Dictionary = s
 			var id := str(sd.get("id", ""))
 			if _is_dead("shaft|" + id):
+				continue
+			if _is_dead("no_effect|" + id):
+				# This weight went down this shaft and its sluice did not move. A person stops
+				# throwing weights at the same shaft.
 				continue
 			if not _channel_has_gate(int(sd.get("channel", -1))):
 				# The screen shows the shafts and the sluices. A shaft on a channel with no sluice
@@ -701,11 +733,16 @@ class Player extends RefCounted:
 		acts.append({"tick": tick, "verb": verb, "to": _intent_target(intent), "ok": ok,
 			"said": str(result.get("detail", result.get("reason", "")))})
 		if ok:
+			learned["own_wait"] = false
 			if verb == "drop_plumb":
 				learned["dropped"] = true
+				var dsid := str(intent.get("shaft", ""))
+				learned["drop_gate|" + dsid] = _gate_open_of(_channel_of_shaft(dsid))
+				learned["drop_tick|" + dsid] = tick
+				learned["drop_count|" + dsid] = int(learned.get("drop_count|" + dsid, 0)) + 1
 				# That weight is spent. Dropping another on the same shaft before it has been taken
 				# would only reset the catch underneath and throw away the load already on the wheel.
-				_mark_dead("shaft|" + str(intent.get("shaft", "")))
+				dead["shaft|" + str(intent.get("shaft", ""))] = tick - (DEAD_TICKS - SPENT_SHAFT_TICKS)
 				goal = {}
 			# A verb that worked can still be the moment the game tells this player it is stuck.
 			if verb == "walk" and detail.find("already there") >= 0 and str(intent.get("to", "")) == _station_of_kind("lift_exit"):
@@ -795,6 +832,8 @@ class Player extends RefCounted:
 			# report only when the wait outlives its patience.
 			if complaint.is_empty():
 				complaint = {"category": category, "reason": reason}
+			if category == "wait_partner":
+				learned["own_wait"] = true
 			return {}
 		if stuck.is_empty():
 			stuck = {
@@ -889,6 +928,30 @@ class Player extends RefCounted:
 			elif digits != "":
 				break
 		return int(digits) if digits != "" else -1
+
+	func _channel_of_shaft(id: String) -> int:
+		for s in view.get("shafts", []):
+			if str((s as Dictionary).get("id", "")) == id:
+				return int((s as Dictionary).get("channel", -1))
+		return -1
+
+	## A weight that went down and moved nothing. Three of those down the same shaft is a person
+	## noticing the shaft is not doing anything for that sluice, and it stops being worth a weight.
+	func _check_drops() -> void:
+		for k in learned.keys():
+			var key := str(k)
+			if not key.begins_with("drop_tick|"):
+				continue
+			var id := key.substr(10)
+			if tick - int(learned.get(key, 0)) < 10 + pace * 2:
+				continue
+			if int(learned.get("drop_count|" + id, 0)) < 3:
+				continue
+			var now := _gate_open_of(_channel_of_shaft(id))
+			if absf(now - float(learned.get("drop_gate|" + id, 0.0))) < 0.05:
+				if not _is_dead("no_effect|" + id):
+					_mark_dead("no_effect|" + id)
+				learned.erase("drop_count|" + id)
 
 	func _channel_has_gate(channel: int) -> bool:
 		for g in view.get("gates", []):
