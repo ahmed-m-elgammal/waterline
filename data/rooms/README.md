@@ -37,6 +37,19 @@ A repair commits a fix and may pay a reclaimed fitting. It may not pay the profi
 a tool, an unlock or a meta node: fixing a room buys the next pair a drier room, not power for the
 pair that fixed it. The `service_tab` economy was cut; no shipped repair pays a currency.
 
+## The rule a room must pass: no cycles
+
+A shaft mouth may only be reachable through a gate that shaft opens. That is a cycle, and the room
+cannot be won at any pace by any player.
+
+The check is order of reachability, not distance. Stand where you can with every gate shut, open the
+gates whose shaft mouths that lets you reach, stand further, repeat. A chain passes: each gate opens
+the way to the next shaft. A cycle strands a shaft forever, and the sweep reports the order it could
+open (`1, 2, 3` with channel 4 missing is the shape of the bug).
+
+Pump Hall had it: the brake shaft stood at [12,7] with walls either side and its own gate as the only
+door. `tests/lane_l5_rooms.gd` sweeps every room for it, and fails on that geometry.
+
 ## Fixtures
 
 A fixture is a place a tool lives. It moves nothing and finishes nothing.
