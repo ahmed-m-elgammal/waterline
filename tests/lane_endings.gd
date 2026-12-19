@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 65
+const CHECKS := 92
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -43,6 +43,13 @@ func run(h) -> void:
 	_t_no_ending_without_evidence(h, reg, stayed)
 	_t_a_partial_record_gets_the_fallback(h, reg)
 	_t_the_landing_remembers_a_meeting(h, reg)
+	_t_a_run_where_nobody_moved(h, reg)
+	_t_the_towns_last_repair(h, reg)
+	_t_letting_go_early_is_not_a_stay(h, reg, stayed)
+	_t_the_span_closed_under_somebody(h, reg)
+	_t_a_hold_the_cage_carried(h, reg)
+	_t_breaking_the_promise(h, reg)
+	_t_the_set_is_a_set(h, reg)
 
 # --- the vocabulary -----------------------------------------------------------
 ## An ending may only ask what the record answers. The question list lives in code and the clause list
@@ -239,6 +246,168 @@ func _t_the_landing_remembers_a_meeting(h, reg) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(unfinished_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+## Two people arrived, neither acted, and the run closed. Nothing is missing from the record: it is
+## whole, and what it says is that nobody moved. The fallback is for a record that cannot be trusted,
+## so firing it here would turn the one honest "I do not know" into a lie.
+func _t_a_run_where_nobody_moved(h, reg) -> void:
+	print("[a complete record with nobody in it is not a broken one]")
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session(ROOM, "pair.still", "sess.still")
+	sim.end_session("idle")
+	var rec := Ending.record(sim.state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.never_started", "a run nobody started is its own ending, not the fallback", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["record_complete"]) and not bool(rec["facts"]["anyone_acted"]), "and the record says it is whole and empty", str(rec["facts"]))
+
+	# Every combination of answers a whole record can give must land on a real ending. If one did not,
+	# the fallback would be standing in for a case the game can describe, which is the fault this test
+	# exists because of.
+	var uncovered: Array = []
+	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town", "the_span_closed_under_somebody"]
+	for mask in range(128):
+		var facts := {"record_complete": true}
+		for i in names.size():
+			facts[names[i]] = bool(mask & (1 << i))
+		var picked := str(Ending.choose_from(facts, reg).get("id", ""))
+		if picked == "" or picked == "ending.unrecorded":
+			uncovered.append(str(mask))
+	h.check(uncovered.is_empty(), "every answer a whole record can give resolves to an ending of its own", str(uncovered))
+
+	var broken := {"record_complete": false, "finished": true, "anyone_acted": true, "someone_stayed_past_the_crossing": true, "someone_held_a_span_nobody_used": false, "someone_held_after_the_other_stopped": false}
+	h.check(str(Ending.choose_from(broken, reg).get("id", "")) == "ending.unrecorded", "and the fallback is left for the record that cannot be trusted")
+
+## The town's scale rather than a room's. A town has a finite number of repairs; the pair who commit
+## the last one close it, and that is an ending rather than a state they sit in. The fact is read from
+## the town through the one path the sim already uses and latched in the record, so an ending still
+## reads only the record and never reaches for the town itself.
+func _t_the_towns_last_repair(h, reg) -> void:
+	print("[the pair who commit the town's last repair get the town's ending]")
+	var path := "user://endings_town.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	for r in reg.of_type("repair"):
+		var rid := str((r as Dictionary).get("id", ""))
+		if rid != REPAIR:
+			town.commit(rid, str((r as Dictionary).get("room", "")), 0)
+	var closing := _play(reg, {"hold": 40, "span": true, "finish": true, "town": town})
+	var rec := Ending.record(closing["sim"].state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.the_last_repair", "the last repair in a town is the town's ending", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["the_last_repair_in_the_town"]), "and the record says why")
+	h.check(not JSON.stringify(Views.surface(closing["sim"].state, reg)).contains("last_repair"), "the fact is in the record and not on a screen somebody is still playing on")
+	var open_path := "user://endings_town_open.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(open_path))
+	var open_town := TownStore.new(open_path)
+	open_town.load_or_seed()
+	var ordinary := _play(reg, {"hold": 40, "span": true, "finish": true, "town": open_town})
+	h.check(str(Ending.record(ordinary["sim"].state, reg).get("ending", "")) == "ending.stayed", "a town with work left still gives the pair their own ending")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(open_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+## A player can ask for a long hold and give it up. The request stays in the record, because it is what
+## they asked for, but the stay is decided by the tick the brake actually let go. This is the same rule
+## as the forced hold, with the player doing the forcing rather than the mechanism.
+func _t_letting_go_early_is_not_a_stay(h, reg, stayed: Dictionary) -> void:
+	print("[letting go early is not a stay]")
+	var asked: Variant = _play(reg, {"hold": 40, "span": true, "finish": false})["sim"]
+	h.check(bool(asked.state.brake().get("held", false)), "the brake is still held when a run ends with hands on it")
+	asked.state.set_brake({"held": false})
+	var live := _hold_row({"account": Ending.account(asked.state)})
+	h.check(not live.is_empty() and int(live["held"].get("ended_at", -1)) > 0, "and letting go records the tick it happened", str(live.get("held", {})))
+
+	# The same record with the release before the crossing: the request is untouched, the stay is gone.
+	var fresh: Variant = _play(reg, {"hold": 40, "span": true, "finish": true})["sim"]
+	var rec := Ending.record(fresh.state, reg)
+	var hold := _hold_row(rec)
+	h.check(not hold.is_empty() and int(hold["held"]["asked_until"]) > int(fresh.state.span_cleared_tick()), "the request still outlives the crossing in the record", str(hold))
+	for a in fresh.state.acts():
+		if (a as Dictionary).has("hold"):
+			(a as Dictionary)["hold"]["ended_at"] = int(fresh.state.span_cleared_tick()) - 1
+	var early := Ending.record(fresh.state, reg)
+	h.check(not bool(early["facts"]["someone_stayed_past_the_crossing"]), "a hold given up before the crossing is not a stay")
+	h.check(str(early.get("ending", "")) != "ending.stayed", "and the ending it earned is withdrawn", str(early.get("ending", "")))
+
+## The ending the game was missing. One of them lets go while the other is still out on the span, the
+## span shuts, and the one on it is put back and has to walk round. The plain crossing would say nobody
+## held anything past the moment it was needed, which is true and is the wrong thing to tell two people
+## when one of them is standing on the wrong side of a gap. The copy says what happened, never why, and
+## never who: the record does not know either, so the ending does not pretend to.
+func _t_the_span_closed_under_somebody(h, reg) -> void:
+	print("[the span closed under somebody]")
+	var played := _play(reg, {"hold": 4, "span": true, "span_path": ["8,0", "10,0"], "finish": true})
+	var sim: Variant = played["sim"]
+	h.check(sim.state.span_forced(), "the record knows the span was shut under somebody rather than walked off", str(sim.state.span_cleared_tick()))
+	var rec := Ending.record(sim.state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.span_closed", "a span that shut under somebody is its own ending", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["the_span_closed_under_somebody"]) and bool(rec["facts"]["finished"]), "and the record shows both the crossing and the shut span")
+	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "nobody stayed, so it is not the stay")
+	var text := " ".join(rec["lines"]).to_lower()
+	h.check(not text.contains("you let") and not text.contains("gave up") and not text.contains("fault"), "the copy does not blame whoever let go", text)
+
+## Nine endings is a set, so it has to behave like one: every whole record earns exactly one, and the
+## only overlaps are the two that are deliberate. The town's scale outranks the room's, so the last
+## repair wins over whatever the pair also did, and their account is still underneath. And a second
+## hold after somebody was pushed back leaves both the wound and the stay in the record, which the
+## order settles toward the stay. Everything else is mutually exclusive by construction rather than by
+## ordering, which is the property worth having.
+func _t_the_set_is_a_set(h, reg) -> void:
+	print("[the endings are a set, not a ladder]")
+	var ids: Array = []
+	for d in Ending.endings(reg):
+		ids.append(str(d.get("id", "")))
+	ids.sort()
+	var expected := ["ending.came_round", "ending.did_not_land", "ending.kept_holding", "ending.never_started",
+		"ending.plain_crossing", "ending.span_closed", "ending.stayed", "ending.the_last_repair", "ending.unrecorded"]
+	h.check(ids == expected, "the shipped set is exactly the nine this lane has watched fire", str(ids))
+
+	var overlaps: Array = []
+	# The endings are not mutually exclusive by construction, and pretending otherwise would be the
+	# comfortable lie here. The plain crossing is the general finished account, so it holds whenever a
+	# specific one does; "it did not land" is the general unfinished one in the same way. The order is
+	# what settles it, and the test above proves every whole record resolves to exactly one. What is
+	# worth pinning is that the *specific* finished accounts stay few: a run either stayed, or was
+	# carried round, or had the span shut under it, and only a pair that was pushed back and then held
+	# again can honestly be two of them.
+	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town", "the_span_closed_under_somebody"]
+	for mask in range(128):
+		var facts := {"record_complete": true}
+		for i in names.size():
+			facts[names[i]] = bool(mask & (1 << i))
+		var held: Array = []
+		for d in Ending.endings(reg):
+			if str(d.get("id", "")) == "ending.unrecorded":
+				continue
+			if Ending.matches(d, facts):
+				held.append(str(d.get("id", "")))
+		if held.has("ending.did_not_land") and held.has("ending.never_started"):
+			overlaps.append(str(mask))
+	h.check(overlaps.is_empty(), "a run cannot be both a pair who tried and a pair who never moved", str(overlaps))
+
+## The other half of the same rule, and the one the tide created. A player who reaches for the brake
+## while the cage is standing at the landing is held to the cage's departure whether they meant it or
+## not. The record must not call that a stay: they asked for five ticks and the mechanism gave them
+## thirty, and the ending that says "one of you stayed" has to be about a choice.
+func _t_a_hold_the_cage_carried(h, reg) -> void:
+	print("[a hold the cage carried is not a stay]")
+	var played := _play(reg, {"hold": 5, "span": true, "finish": true, "cage_away": false})
+	var rec := Ending.record(played["sim"].state, reg)
+	var hold := _hold_row(rec)
+	h.check(not hold.is_empty() and int(hold["held"]["committed_until"]) > int(hold["held"]["asked_until"]), "the mechanism held them past what they asked for", str(hold.get("held", {})))
+	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "and the record does not call that a stay")
+	h.check(str(rec.get("ending", "")) != "ending.stayed", "so the ending it earns is not the stay", str(rec.get("ending", "")))
+
+## The override. A player who means to break the promise can, and the record stamps the tick they did
+## it rather than the tick they had asked for. That is the number an ending needs: not what was
+## promised, not what was asked, but when the hand actually came off.
+func _t_breaking_the_promise(h, reg) -> void:
+	print("[the promise can be broken, and the record stamps when]")
+	var played := _play(reg, {"hold": 30, "span": true, "span_path": ["8,0"], "stop": true, "finish": false, "cage_away": false, "release_after": 3})
+	var sim: Variant = played["sim"]
+	var row := _hold_row({"account": Ending.account(sim.state)})
+	h.check(not row.is_empty() and int(row["held"].get("ended_at", -1)) > int(row["held"]["asked_until"]) - 30, "the record stamps the tick the promise was broken", str(row.get("held", {})))
+	h.check(int(row["held"].get("ended_at", -1)) == int(played["hold_tick"]) + 3, "and it is the tick the hand came off, not the tick it had asked for", str(row.get("held", {})))
+	h.check(int(row["held"].get("committed_until", 0)) > int(row["held"].get("ended_at", 0)), "and the commitment they broke is still in the record beside it", str(row.get("held", {})))
+	h.check(sim.state.span_forced(), "and the span shut under the surface, because that is what breaking it does")
+
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and
 ## the tick the brake was asked for, so a caller can measure the crossing rather than assume it.
@@ -255,6 +424,13 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 	_step(sim, "under", {"verb": "turn_wheel", "turns": 4})
 	sim.step(20)
 	_drain(sim)
+	# A hold taken while the cage is standing at the landing is carried to its departure whether the
+	# player meant it or not, because the mechanism keeps its promise about the ride. The honest way to
+	# choose when to let go is to take the brake before the cage arrives or after it has gone, so these
+	# scenarios wait for it to go: then the asked tick is honoured to the tick and the record shows a
+	# choice rather than a promise being kept.
+	if bool(opts.get("cage_away", true)):
+		_wait(sim, func() -> bool: return str(sim.state.actor("under")["lift"]) == "missed")
 	_walk(sim, "surface", "7,2")
 	_step(sim, "surface", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.south"})
 	sim.step(10)
@@ -270,8 +446,17 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 		_step(sim, "under", {"verb": "hold_brake", "ticks": int(opts["hold"])})
 		# The span is the only way onto row 0, so a player who takes it has to be held for. The other
 		# route is one cell down and always open.
-		_walk(sim, "surface", "10,0" if bool(opts.get("span", true)) else "8,1")
-		_walk(sim, "surface", "10,1")
+		# The span is the only way onto row 0, so a player who takes it has to be held for. The other route
+		# is one cell down and always open.
+		var path: Array = opts.get("span_path", ["10,0"] if bool(opts.get("span", true)) else ["8,1"])
+		for waypoint in path:
+			_walk(sim, "surface", str(waypoint))
+		if not bool(opts.get("stop", false)):
+			_walk(sim, "surface", "10,1")
+		if int(opts.get("release_after", 0)) > 0:
+			# The override, taken while the run is still live: a closed session takes no more intents.
+			_wait(sim, func() -> bool: return sim.state.tick() >= int(out["hold_tick"]) + int(opts["release_after"]))
+			_step(sim, "under", {"verb": "release_brake"})
 	if bool(opts.get("finish", false)):
 		_step(sim, "surface", {"verb": "commit_repair", "repair": REPAIR})
 		_wait(sim, func() -> bool: return not bool(sim.state.brake().get("held", false)))

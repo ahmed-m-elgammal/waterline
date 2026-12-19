@@ -65,11 +65,20 @@ static func validate(reg) -> Array:
 ## The first ending, in order, whose every clause holds. An ending that asks a question this record
 ## does not answer does not hold, so it can never be granted by evidence that was not kept.
 static func choose(state, reg) -> Dictionary:
-	var facts := Facts.of(state)
+	return choose_from(Facts.of(state), reg)
+
+## The same choice over a set of answers rather than a state, so the coverage of the shipped set can be
+## checked exhaustively instead of argued about.
+static func choose_from(facts: Dictionary, reg) -> Dictionary:
 	for d in endings(reg):
 		if _holds(d.get("when", []), facts):
 			return d
 	return {}
+
+## Whether one ending's clauses hold against a set of answers. Exposed so the set can be checked for
+## overlaps without building a state for every case.
+static func matches(ending: Dictionary, facts: Dictionary) -> bool:
+	return _holds(ending.get("when", []), facts)
 
 static func _holds(when: Array, facts: Dictionary) -> bool:
 	for clause in when:
@@ -137,10 +146,17 @@ static func account(state) -> Array:
 			row["did"] = "tried"
 			row["refused"] = str(act.get("refused", ""))
 		if act.has("hold"):
-			row["held"] = {
-				"asked_until": int((act["hold"] as Dictionary).get("asked_until", 0)),
-				"released_at": int((act["hold"] as Dictionary).get("release", 0))
+			var hold: Dictionary = act["hold"]
+			var span: Dictionary = {
+				"asked_until": int(hold.get("asked_until", 0)),
+				"committed_until": int(hold.get("committed_until", hold.get("release", 0))),
+				"released_at": int(hold.get("release", 0))
 			}
+			if hold.has("ended_at"):
+				# What actually happened, beside what was asked for. Both belong in the account: the gap
+				# between them is the only place a player's own choice is visible.
+				span["ended_at"] = int(hold["ended_at"])
+			row["held"] = span
 		out.append(row)
 	return out
 

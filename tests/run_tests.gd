@@ -20,11 +20,13 @@ const Debug := preload("res://src/core/debug.gd")
 const Fitting := preload("res://src/econ/fitting.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
 const ClockRules := preload("res://src/core/clock_rules.gd")
+const ProjectionLint := preload("res://src/view/projection_lint.gd")
+const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 249
+const EXPECTED_CHECKS := 266
 
 var passed := 0
 var failed := 0
@@ -51,6 +53,10 @@ func _initialize() -> void:
 	_t_new_channel_is_data_only()
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
+	_t_a_room_a_diver_cannot_finish_fails_the_build()
+	_t_the_screen_draws_what_the_projection_says()
+	_t_the_diver_learns_where_to_go()
+	_t_the_carriage_and_the_override()
 	_t_catch_belongs_to_the_bay()
 	_t_a_body_is_a_position()
 	_t_seconds_are_seconds()
@@ -748,6 +754,20 @@ func _t_surface_accessor_is_one_way() -> void:
 	sim.state.add_gate_open("gate.shaft_nine.west", 0.6)
 	check(not _blocked_has(Views.surface(sim.state, reg), gate_cell), "an open enough gate cell is walkable")
 
+## One layer's event text against the other layer's forbidden words, from the firewall's own file.
+func _event_leaks(state, ids: Array, forbidden: Dictionary) -> Array:
+	var out: Array = []
+	for layer in ["surface", "under"]:
+		var banned: Array = forbidden.get(layer, [])
+		for e in state.events_for(layer):
+			var text := (str(e.get("name", "")) + " " + str(e.get("note", ""))).to_lower()
+			for id in ids:
+				text = text.replace(str(id).to_lower(), "<id>")
+			for word in banned:
+				if text.contains(str(word)):
+					out.append("%s sees '%s' in '%s'" % [layer, str(word), str(e.get("note", ""))])
+	return out
+
 func _t_event_text_does_not_leak_a_role() -> void:
 	print("[event text is a read surface too]")
 	var reg := _reg()
@@ -758,19 +778,18 @@ func _t_event_text_does_not_leak_a_role() -> void:
 	Scenario.run(session, [])
 	var ids: Array = reg.defs.keys()
 	ids.sort()
-	var surface_banned := ["under", "clutch", "wheel", "brake", "lift", "torque", "station", "below"]
-	var under_banned := ["surface", "channel", "shaft", "plumb", "gate", "street", "cell", "above", "landing", "doors"]
-	var leaks: Array = []
-	for layer in ["surface", "under"]:
-		var banned: Array = surface_banned if layer == "surface" else under_banned
-		for e in session.sim.state.events_for(layer):
-			var text := (str(e.get("name", "")) + " " + str(e.get("note", ""))).to_lower()
-			for id in ids:
-				text = text.replace(str(id).to_lower(), "<id>")
-			for word in banned:
-				if text.contains(word):
-					leaks.append("%s sees '%s' in '%s'" % [layer, word, str(e.get("note", ""))])
-	check(leaks.is_empty(), "no event visible to one layer describes the other", str(leaks))
+	# The words come from the same file the lint reads, so "clutch is an under word" is written once
+	# rather than twice, and a word added to the firewall is a word the event text is checked against.
+	var forbidden: Dictionary = ProjectionLint.rules().get("forbidden_keys", {})
+	var leaks: Array = _event_leaks(session.sim.state, ids, forbidden)
+	# And every room, not just this one: event text comes from five code paths and from data-authored
+	# effects, and a room nobody drives is a room whose notes were never read by this check.
+	for room in reg.of_type("room"):
+		var other := Session.Loopback.new(reg, town, null)
+		other.start(str(room.get("id", "")), "pair.events.%s" % str(room.get("id", "")), "sess.events.%s" % str(room.get("id", "")))
+		other.tick(90)
+		leaks.append_array(_event_leaks(other.sim.state, ids, forbidden))
+	check(leaks.is_empty(), "no event visible to one layer describes the other, in any room", str(leaks))
 	var root := _copy_data("case_event_role")
 	_mutate(root, "progression/meta.json", func(d):
 		for n in d["defs"]:
@@ -993,6 +1012,95 @@ func _t_live_only_is_a_performance_mode() -> void:
 	check((live["lanterns"] as Array).size() <= 1, "live mode carries at most the one current marker")
 	var under_live := Views.under(sim.state, reg, true)
 	check((under_live["events"] as Array).is_empty(), "live mode drops the under side's events too")
+
+## The carriage and the override are different things and both have to work: taking the brake while the
+## cage is standing commits you to its departure, and release_brake gets you out on any tick anyway.
+## A client must be able to see its own state well enough to act without failing at it first. The diver
+## walks station to station, so the repair they may commit says which station, and the refusal names it.
+## A room must be completable by a diver who does not know it. The static stand-in is the round over the
+## bays against the grip window, and it has to be able to fail or it is decoration.
+func _t_a_room_a_diver_cannot_finish_fails_the_build() -> void:
+	print("[a room a diver cannot finish fails the build]")
+	var clean := _validate(_copy_data("case_completable_clean"))
+	check(not _codes(clean).has("room_not_completable_by_a_diver"), "the shipped rooms are completable by a diver", str(_codes(clean)))
+	var tight := _copy_data("case_completable_tight")
+	_mutate(tight, "rules/session_rules.json", func(d):
+		(d["defs"][0]["clutch"] as Dictionary)["default_grip_ticks"] = 10)
+	var issues := _validate(tight)
+	check(_codes(issues).has("room_not_completable_by_a_diver"), "a room whose round outlasts a catch fails the build", str(_codes(issues)))
+
+## The structural half of a screen check: headless, deterministic, no pixels. Every item the screen draws
+## comes from a projection that exists, and the board it draws is the board the projection describes. This
+## closes the class that let the greybox read a key no projection carried: a lane that adds a read gets a
+## red build instead of a readout that is permanently blank.
+func _t_the_screen_draws_what_the_projection_says() -> void:
+	print("[the screen draws the board the projection describes]")
+	var reg := _reg()
+	var town := TownStore.new(TMP + "/town_screen.json")
+	town.load_or_seed()
+	var session := Session.Loopback.new(reg, town, null)
+	session.start("room.shaft_nine", "pair.screen", "sess.screen")
+	Scenario.run(session, [])
+	for layer in ["surface", "under"]:
+		var view: Dictionary = session.view(layer)
+		var grid: Array = view.get("grid", [0, 0])
+		var cell_px := 40.0
+		var bound := Vector2(float(int(grid[0])) * cell_px, float(int(grid[1])) * cell_px)
+		var items: Array = GreyboxLayout.panel(view, Vector2.ZERO, cell_px)
+		var kinds := {}
+		var outside := 0
+		for it in items:
+			var k := str((it as Dictionary).get("kind", ""))
+			kinds[k] = int(kinds.get(k, 0)) + 1
+			var r: Rect2 = (it as Dictionary)["rect"]
+			if r.position.x < -0.01 or r.position.y < -0.01 or r.end.x > bound.x + 0.01 or r.end.y > bound.y + 0.01:
+				outside += 1
+		var cells := int(grid[0]) * int(grid[1])
+		var drawn := int(kinds.get("floor", 0)) + int(kinds.get("blocked", 0))
+		check(drawn == cells, "%s draws every cell of its own board" % layer, "%d of %d" % [drawn, cells])
+		check(outside == 0, "%s draws nothing outside its own board" % layer, str(outside))
+		check(int(kinds.get("you", 0)) == 1, "%s draws exactly one player marker" % layer, str(kinds.get("you", 0)))
+		if layer == "surface":
+			check(int(kinds.get("gate_frame", 0)) == (view.get("gates", []) as Array).size(), "surface draws one frame per gate")
+			check(int(kinds.get("shaft", 0)) == (view.get("shafts", []) as Array).size(), "surface draws one item per shaft")
+		else:
+			var stations := (view.get("stations", []) as Array).size()
+			check(int(kinds.get("station_taut", 0)) + int(kinds.get("station_slack", 0)) == stations, "under draws one item per station", str(stations))
+
+func _t_the_diver_learns_where_to_go() -> void:
+	print("[the diver learns where to go, not that they were wrong]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	var rows: Array = Views.under(sim.state, reg)["repairs"]
+	var stair := {}
+	for r in rows:
+		if str((r as Dictionary).get("id", "")) == "repair.shaft_nine.stair":
+			stair = r
+	check(str(stair.get("station", "")) == "st.west", "the under projection says which station a repair is fixed at", str(stair))
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	var wrong := sim.submit({"verb": "commit_repair", "actor": "under", "repair": "repair.shaft_nine.stair"})
+	check(not bool(wrong["ok"]) and str(wrong.get("reason", "")).contains("st.west"), "a repair committed from the wrong station names the station", str(wrong.get("reason", "")))
+	_walk_to(sim, "under", "st.west")
+	check(bool(sim.submit({"verb": "commit_repair", "actor": "under", "repair": "repair.shaft_nine.stair"})["ok"]), "and from the station it is fixed at, the diver can commit it")
+
+func _t_the_carriage_and_the_override() -> void:
+	print("[the carriage is a promise, the release is a choice]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	_walk_to(sim, "under", "st.east")
+	var guard := 0
+	while str(sim.state.actor("under").get("lift", "")) != "available" and guard < 300:
+		sim.step(1)
+		guard += 1
+	check(str(sim.state.actor("under").get("lift", "")) == "available", "the cage is at the landing")
+	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 5})
+	var row: Dictionary = held.get("hold", {})
+	check(int(row.get("release", 0)) > int(row.get("asked_until", 0)), "a hold taken with the cage here is carried past what was asked", str(row))
+	var out := sim.submit({"verb": "release_brake", "actor": "under"})
+	check(bool(out["ok"]) and not bool(sim.state.brake().get("held", false)), "and release_brake gets them out anyway, on this tick", str(out.get("reason", "")))
 
 func _t_catch_belongs_to_the_bay() -> void:
 	print("[a catch belongs to the bay]")

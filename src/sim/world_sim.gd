@@ -18,6 +18,11 @@ var reg
 var state: WorldState
 var rules: Dictionary = {}
 var room_id: String = ""
+## The window and the dwell cannot change during a session, and deriving them costs two BFS over the
+## under grid. Recomputing them every tick was 95 to 97 percent of a crossing room's tick, for a number
+## that is fixed from the moment the room opens.
+var _window_ticks := -1
+var _dwell_ticks := -1
 var ctx: Dictionary = {}
 var last_reject: String = ""
 var crossing: Dictionary = {}
@@ -31,6 +36,8 @@ func _init(registry, town_store = null, profile_store = null) -> void:
 
 func start_session(room: String, pair_id: String, session_id: String) -> void:
 	room_id = room
+	_window_ticks = -1
+	_dwell_ticks = -1
 	state = WorldState.new()
 	state.initialize_session(room, pair_id, session_id)
 	last_reject = ""
@@ -84,6 +91,7 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 			"drain_rate": float(g.get("drain_rate", 0.0)),
 			"open_ticks": int(g.get("open_ticks", 12)),
 			"walk_open_at": float(g.get("walk_open_at", 0.0)),
+			"close_rate": float(g.get("close_rate", 0.0)),
 			"surface_cell": g.get("surface_cell", [0, 0]).duplicate(),
 			"station": str(g.get("under_station", ""))
 		})
@@ -130,7 +138,7 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 		if ctx["town"].has_method("met"):
 			state.set_landing_met(bool(ctx["town"].met(room)))
 		ctx["town"].bump_pairs()
-	state.push_event("session.started", "the room opens")
+	state.push_event("session.started", "the room opens", ["surface", "under"])
 
 # --- tick --------------------------------------------------------------------
 func step(ticks: int = 1) -> void:
@@ -144,6 +152,7 @@ func _tick() -> void:
 	_expire_catches()
 	_advance_shafts()
 	_transmit_torque()
+	_decay_gates()
 	if crossing.is_empty():
 		_apply_legacy_brake()
 	_drain()
@@ -218,9 +227,56 @@ func _transmit_torque() -> void:
 			var gate := state.gate(gate_id)
 			var before := float(gate["open"])
 			state.add_gate_open(gate_id, torque / float(gate["open_ticks"]))
+			state.note_torque(gate_id)
 			if before <= 0.0 and float(gate["open"]) > 0.0:
 				state.note_channel(channel)
 		state.set_fitting("drives", did, {"torque": maxf(0.0, torque - float(d["decay"]))})
+
+## A gate with a close_rate falls while no torque is arriving at it. Torque arriving is the same
+## condition _transmit_torque tests, recorded on the gate itself, so the two reasons a gate can move
+## are never confused: a landing arms a catch, and only work holds a sluice. Opt-in per gate, so every
+## room that shipped before the clapper keeps a gate that stays where it was put.
+func _decay_gates() -> void:
+	for gid in state.fittings("gates").keys():
+		var g: Dictionary = state.fittings("gates")[gid]
+		var rate := float(g.get("close_rate", 0.0))
+		if rate <= 0.0 or state.torqued_this_tick(gid):
+			continue
+		if float(g.get("open", 0.0)) <= 0.0:
+			continue
+		state.add_gate_open(gid, -rate)
+		if float(state.gate(gid)["open"]) >= float(g.get("walk_open_at", 0.0)):
+			continue
+		# A gate that shuts under a body is the span bug again: back to solid paving, walk over.
+		var you: Dictionary = state.actor("surface")
+		if _same_cell(you.get("cell", []), g.get("surface_cell", [])):
+			# The last solid cell is this very cell if they walked onto it, because a gate cell is not a
+			# span. Step them to a neighbour that cannot close under them instead of to a cell that just did.
+			var safe := _step_off(g.get("surface_cell", []), gid)
+			_interrupt_surface_walk()
+			if not safe.is_empty():
+				state.set_actor("surface", {"cell": safe, "stable_cell": safe})
+			state.push_event("walk.interrupted", "the way closed under you", ["surface"])
+
+## The first neighbour of a cell that is free and is not another gate that can close. Deterministic
+## order so a replay lands in the same place every time.
+func _step_off(cell: Array, closing_gate: String) -> Array:
+	if cell.size() != 2:
+		return []
+	for step in [[1, 0], [0, 1], [-1, 0], [0, -1]]:
+		var n := [int(cell[0]) + int(step[0]), int(cell[1]) + int(step[1])]
+		if not _cell_free("surface", n):
+			continue
+		var closes := false
+		for gid2 in state.fittings("gates").keys():
+			if str(gid2) == closing_gate:
+				continue
+			var g2: Dictionary = state.gate(gid2)
+			if float(g2.get("close_rate", 0.0)) > 0.0 and _same_cell(g2.get("surface_cell", []), n):
+				closes = true
+		if not closes:
+			return n
+	return []
 
 func _apply_legacy_brake() -> void:
 	var b := state.brake()
@@ -232,7 +288,7 @@ func _apply_legacy_brake() -> void:
 		state.add_gate_open(str(b["gate"]), -0.08)
 	state.set_brake({"ticks_left": left, "held_ticks": held})
 	if left <= 0:
-		if held >= CrossingWindow.window_ticks(_room_def(), rules):
+		if held >= _lift_window():
 			state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick()})
 			state.push_event("lift.missed", "the lift went up without them", ["under"])
 		_release_brake()
@@ -649,9 +705,9 @@ func _record_meeting() -> void:
 func _interrupt_surface_walk() -> void:
 	var cell: Array = state.actor("surface")["cell"]
 	if state.is_crossing_cell(cell):
-		# Forced off the span because the brake let go. Still a departure: the span is not needed any
-		# more, whatever the reason it stopped being held.
-		state.note_span_cleared(state.tick())
+		# Forced off the span because the brake let go. Still a departure, and a different one from a
+		# walk-off: somebody was put back on the near side of a gap they were already crossing.
+		state.note_span_cleared(state.tick(), true)
 	state.set_actor("surface", {"cell": state.actor("surface")["stable_cell"], "walk": {}})
 	state.push_event("walk.interrupted", "the way across closed", ["surface"])
 
@@ -661,10 +717,22 @@ func _interrupt_surface_walk() -> void:
 ## having to judge that they were slow. Missing one is not fatal: the next arrival is one window away,
 ## and the window is at least one and a half times the walk from the brake to the exit, so leaving in
 ## time always catches it.
+## Derived once per session and kept: the room does not change under a live session, so neither does the
+## window its geometry implies.
+func _lift_window() -> int:
+	if _window_ticks < 0:
+		_window_ticks = CrossingWindow.window_ticks(_room_def(), rules)
+	return _window_ticks
+
+func _lift_dwell() -> int:
+	if _dwell_ticks < 0:
+		_dwell_ticks = CrossingWindow.dwell_ticks(_room_def(), rules)
+	return _dwell_ticks
+
 func _advance_lift() -> void:
 	var you: Dictionary = state.actor("under")
-	var window := CrossingWindow.window_ticks(_room_def(), rules)
-	var dwell := CrossingWindow.dwell_ticks(_room_def(), rules)
+	var window := _lift_window()
+	var dwell := _lift_dwell()
 	var next_at := int(you.get("lift_next_arrival", 0))
 	if next_at <= 0:
 		next_at = state.tick() + window
@@ -751,9 +819,21 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 		if str(you["station"]) != str(crossing["under_brake_station"]):
 			return _reject("hold_brake", actor, "you are not at the bridge brake")
 		var release := state.tick() + ticks
+		# The carriage is the promise: take the brake while the cage is standing at the landing and you
+		# are held to its departure, whether or not you meant it. That is what makes a hold cost
+		# something. release_brake is the override for someone who means to break the promise, and it is
+		# recorded on the tick they did, so the record can tell a player who was carried from a player
+		# who asked for a long hold and let go.
+		if str(you["lift"]) == "available":
+			release = maxi(release, int(you.get("lift_due", release)))
 		state.set_brake({"held": true, "release_tick": release})
 		var held := _ok("hold_brake", actor, "you keep the bridge steady for %d ticks" % ticks)
-		held["hold"] = {"asked_until": release, "release": release}
+		# Three numbers, and they are three different things: what the hand asked for, what the brake was
+		# committed to, and (stamped when it lets go) when it actually came off. committed_until is kept
+		# under its own name because release is rewritten down to the early tick when somebody breaks the
+		# promise, and a rewritten commitment cannot tell a carried player from a player who asked long
+		# and gave up.
+		held["hold"] = {"asked_until": state.tick() + ticks, "committed_until": release, "release": release}
 		return held
 	# No lift is simulated here, but the span brake is the same beat: it steadies the crossing cells and,
 	# when the room authors one, a single gate. Which gate is authored, never inferred.
@@ -767,7 +847,7 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 			span["gate"] = steadies
 		state.set_brake(span)
 		var held_span := _ok("hold_brake", actor, "you hold the bridge for %d ticks" % ticks)
-		held_span["hold"] = {"asked_until": state.tick() + ticks, "release": state.tick() + ticks}
+		held_span["hold"] = {"asked_until": state.tick() + ticks, "committed_until": state.tick() + ticks, "release": state.tick() + ticks}
 		return held_span
 	var resolved := gate_id if not gate_id.is_empty() else _legacy_brake_gate()
 	if not state.fittings("gates").has(resolved):
@@ -800,6 +880,12 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 		var here: Array = state.actor("surface")["cell"]
 		if not _same_cell(here, r["surface_cell"]):
 			return _reject("commit_repair", actor, "you must stand at the repair to fix it (%s)" % str(r["surface_cell"]))
+	# The under player walks station to station, so a repair is fixed at a station or not at all: a cell
+	# is the surface's language and the diver does not speak it.
+	if r.has("under_station") and actor == "under":
+		var at := str(state.actor("under")["station"])
+		if at != str(r["under_station"]):
+			return _reject("commit_repair", actor, "this one is fixed at %s" % str(r["under_station"]))
 	var rec: Dictionary = state.repair(repair_id)
 	if bool(rec.get("committed", false)):
 		return _reject("commit_repair", actor, "already repaired")
@@ -822,6 +908,7 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 	var committed := EffectRunner.apply(state, commit_effect, ctx)
 	if not bool(committed["ok"]):
 		return _reject("commit_repair", actor, str(committed["detail"]))
+	_record_the_towns_last_repair()
 	Fitting.offer_after_saved_repair(state, r, reg, ctx)
 	# A saved repair stays successful even if a later reward fails: never mint a retry.
 	var reward_error := false
@@ -833,6 +920,18 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 	if reward_error:
 		receipt["reward_error"] = true
 	return receipt
+
+## The town's scale, not the room's. After a repair lands, if the town has nothing left to mend then
+## this session was the one that closed it, and that is worth saying out loud rather than leaving as a
+## state a pair sits in. Read from the town through the same single path the sim already uses for the
+## repair and the lantern: there is no second way into the town from here.
+func _record_the_towns_last_repair() -> void:
+	if ctx.get("town") == null or not ctx["town"].has_method("has_repair"):
+		return
+	for r in reg.of_type("repair"):
+		if not ctx["town"].has_repair(str((r as Dictionary).get("id", ""))):
+			return
+	state.note_last_repair()
 
 func _landing_node() -> String:
 	return str(_room_def().get("doors", {}).get("landing_node", "landing"))
@@ -879,5 +978,5 @@ func end_session(reason: String) -> bool:
 		return false
 	if not state.close_session(reason):
 		return false
-	state.push_event("session.ended", "the session closes")
+	state.push_event("session.ended", "the session closes", ["surface", "under"])
 	return true

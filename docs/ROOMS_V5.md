@@ -14,6 +14,7 @@ ever does.
 | `room.standing_pool` | 12x8 | 3 (2) | Is there a point where the right move is to stop working? | the repair goes out again, and does not come back |
 | `room.split_lock` | 13x9 | 2 (1) | Can you tell "come across" from "I am here"? | the span shuts behind you with the work on the other side |
 | `room.long_weir` | 24x12 | 2 (2) | Do you keep holding after the cage has come and gone? | the cage sways, arrives, and goes up empty |
+| `room.clapper` | 11x8 | 2 (2) | Can the two of you hold a gate open between you? | the gate falls shut while you are still deciding |
 
 ## 1. The Standing Pool — acting is the mistake
 
@@ -78,33 +79,61 @@ event log records at least one `lift.missed`. The surface projection contains ne
 "brake", which is the same firewall check the rest of the suite makes. A pair who hold ten ticks and
 go for the cage are put back on the near side when the brake lets go, and no lamp goes up.
 
-## 4. Same moment — not buildable as data, and what it would need
+## 4. The Clapper — the gate that falls shut
 
-**The question.** A room where the two of them have to act at the same moment: neither can do it
-alone, and neither can do it in sequence.
+**The question.** A sluice that closes again. Can the two of you keep it open between you, one arming
+and one turning, for as long as the room takes?
 
-**Why it cannot be built today.** The simulation has no quantity that reverts. A gate's `open`
-accumulates and never decays; water only ever falls. Nothing in a room is true at one tick and false
-at the next, so "at the same moment" has no meaning in it: any two acts can be done with a gap as
-long as the pair like, and the room cannot tell the difference.
+**The moment.** The under player turns, the gate opens, and they stop to look at it. It falls shut.
+The water they moved stays moved, but the gate is shut and nothing opens it again: the surface has to
+drop, and the drop takes six ticks to land, and the catch only arms when it lands. Both of them watch
+their own half of that: the surface watches `open` fall on their screen, the under player feels the
+catch let go.
 
-The nearest thing that exists is the grip window: the under player must turn the wheel while the
-surface's selection is live, because torque only transfers to a caught clutch on the selected channel.
-Making that window short enough to force simultaneity would make it a reaction test, and this repo has
-already ruled on that: `src/sim/crossing_window.gd` exists because comparing cells to ticks turned the
-ending into one.
+**The mechanic.** `close_rate` on a gate, plus `close_rate_reason`. A gate with the field loses that
+much `open` every tick no torque arrives at it, and torque arriving is the condition
+`_transmit_torque` already tests, recorded on the gate itself. A landing arms a catch; the decay is a
+gate losing work it is not getting. Neither touches the other, so a landing never re-closes a gate and
+a drop on another shaft never moves one.
 
-**The smallest mechanic that would answer it.** A gate that closes again: `open` decays toward zero
-while no torque is arriving, at a `close_rate` authored per gate. Then holding a sluice open is not one
-turn, it is the under player turning while the surface keeps the channel selected, and neither can do
-both: the surface has no wheel and the under player cannot select. That is simultaneity with no
-reaction test, because the window is as long as the pair can keep it up, and it fails only when one of
-them stops.
+Three things the mechanic has to get right, and does:
 
-Where it would go: a `close_rate` field on `gate` in `data/core/def_types.json`, the decay in
-`src/sim/world_sim.gd` next to `_transmit_torque`, a validator rule that a closing gate carries a
-written reason, and a fourth room built on it. Not built here: a room cannot be written against a
-mechanic that does not exist, and inventing one quietly is how a lane ships a half-migrated clutch.
+- **Opt-in.** No `close_rate`, no decay, no new path. A test opens a gate in Shaft Nine, waits three
+  hundred ticks and asserts it is still exactly where it was put.
+- **No body is trapped.** A gate that shuts under a player puts them on the first neighbouring cell
+  that cannot close under them, not on the cell they are standing on. The last solid cell is the gate
+  cell itself when they walked onto it, which is the span bug in a new costume.
+- **A drive can outpace it.** The validator refuses a `close_rate` at or above what the drive at that
+  station can add in a tick, because that gate can never open and the room is unwinnable rather than
+  hard.
+
+**Why there is no `selection_ticks`.** The spec asked for one, and by the time this was built it was
+no longer needed. L1's brake-and-bay work landed on main while this branch was open: a catch is now
+armed by a landing and lets go on its own `grip_ticks`, and a drive is tied to the catch it was loaded
+against. So the surface's contribution already expires, because the catch it armed expires and only a
+new landing arms another. `selection_ticks` would have been a second deadline for one thing, which is
+the fault `pairing_deadlines_disagree` exists to catch. If the two clocks should be separate, the field
+is a small addition and the sim has a place for it, but it is not needed for the room and it is not
+shipped.
+
+**How the room is built.** One channel whose gate closes (drain 0.45, close 0.04 a tick, a twenty-six
+tick catch), and one dry sluice that moves no water and exists because the lantern counts the channels
+the pair held. The water only leaves through the clapper, so there is no way to wait the room out.
+
+**Three faults this build avoided, named because each is a fault rather than a feature.** A gate that
+shuts under a body steps them to the first neighbour that cannot close under them, not back to their
+stable cell, because the stable cell is the gate cell itself when they walked onto it; the span bug in
+a new costume, and the test found the obvious version before it shipped. The validator refuses a close
+rate at or above what the drive at that station can add in a tick, because such a gate can never open
+and that is a room nobody can win rather than a hard one. And the dry sluice that moves no water
+exists on purpose, because the lantern counts channels held: without it the room could be finished by
+one player being attentive and the other waiting, which is the pair the second test plays.
+
+**The test.** A pair who keep the rhythm (drop, land, grip, turn, drop again before the catch dies)
+bring the water to the mark in three or four cycles, wedge the gate, cross and hang. A pair who take
+one turn each and then stop move some water, watch the gate shut, and never come near the mark: the
+room refuses the lamp. If the room could be played by one of them being attentive and the other being
+lucky it would not have asked the question, and that is the pair the second test plays.
 
 ## What this branch does not touch
 
@@ -112,3 +141,5 @@ mechanic that does not exist, and inventing one quietly is how a lane ships a ha
 - `src/replay`: unchanged.
 - `tests/lane_l5_rooms.gd`: one constant, `CHECKS` 77 → 80. Its no-cycle sweep covers every room in
   `data/`, so three more rooms means three more assertions. No test logic changed.
+- The closing-gate mechanic is in `src/sim/world_sim.gd` (`_decay_gates`, `_step_off`) and the two
+  fields are in `data/core/def_types.json`; the validator rules are in `src/core/validate/validator.gd`.

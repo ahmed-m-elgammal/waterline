@@ -163,6 +163,21 @@
         "lamp": "#e8c46a"
       },
       "notes": "16px tiles, 24x12 room sheet. A switchback bridge over a wide weir."
+    },
+    {
+      "id": "art.clapper.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/clapper_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      },
+      "notes": "16px tiles, 11x8 room sheet. A bell-mouthed sluice in a low room."
     }
   ]
 }

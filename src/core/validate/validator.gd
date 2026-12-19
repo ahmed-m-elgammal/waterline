@@ -384,6 +384,64 @@ func _check_semantics() -> void:
 		if not parked.is_empty():
 			_add("error", "shaft_on_lift_exit", "room/%s" % rid, "'%s' is this room's lift exit and it is also a work bay (%s). A workable bay must not be parked on the lift exit: the exit is a one-way door, so a body that walks there to work a catch cannot walk back, and the channel is dead in play. Move the bay. If you are tempted to move the exit instead, know that it changes the brake-to-exit walk and therefore the derived lift window." % [exit4, ", ".join(parked)])
 
+	# A room must be completable by a diver who does not know it. The one static check that stands in for
+	# walking it: the round over the bays, which is what a diver does, has to fit inside the grip window,
+	# or catches expire before the round is done and the room cannot be held no matter how it is played.
+	# The tour is greedy, so it is an upper bound on a good diver rather than a lower one, and the shipped
+	# rooms sit at a third of the window or less.
+	for room in reg.of_type("room"):
+		var rid_c := str(room.get("id", ""))
+		var under_c: Dictionary = room.get("layers", {}).get("under", {})
+		var cells_c: Dictionary = {}
+		for st in under_c.get("stations", []):
+			cells_c[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		var blocked_c: Dictionary = {}
+		for b in under_c.get("blocked", []):
+			blocked_c[str(b)] = true
+		var bays: Array = []
+		for d in reg.for_room("drive", rid_c):
+			var at := str((d as Dictionary).get("under_station", ""))
+			if cells_c.has(at) and not bays.has(at):
+				bays.append(at)
+		if bays.is_empty():
+			continue
+		var brake_c := str((room.get("crossing", {}) as Dictionary).get("under_brake_station", ""))
+		var cur: Array = cells_c.get(brake_c, cells_c[bays[0]])
+		var remaining: Array = bays.duplicate()
+		var total := 0
+		while not remaining.is_empty():
+			var best := ""
+			var best_d := -1
+			for b2 in remaining:
+				var dd := _cell_distance(cur, cells_c[b2], under_c.get("grid", [0, 0]), blocked_c)
+				if dd >= 0 and (best_d < 0 or dd < best_d):
+					best_d = dd
+					best = str(b2)
+			if best.is_empty():
+				_add("error", "room_not_completable_by_a_diver", "room/%s" % rid_c, "a working bay cannot be reached from %s, so a diver cannot work it" % (brake_c if not brake_c.is_empty() else "the entry"))
+				break
+			total += best_d
+			cur = cells_c[best]
+			remaining.erase(best)
+		if remaining.is_empty():
+			var grip := int((reg.rules().get("clutch", {}) as Dictionary).get("default_grip_ticks", 400))
+			var pace_c := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
+			var ticks_c := total * maxi(1, pace_c)
+			if ticks_c > grip:
+				_add("error", "room_not_completable_by_a_diver", "room/%s" % rid_c, "the round over %d bays is %d cells, %d ticks at the slowest pace, and a catch lasts %d: catches expire before the round is done, so no diver can hold this room" % [bays.size(), total, ticks_c, grip])
+
+	# A repair the under layer may commit has to say which station it is fixed at, because the under
+	# player walks station to station and a cell is the surface's language. A warning while the rooms
+	# catch up; it becomes an error once every repair that lists 'under' authors one.
+	for room in reg.of_type("room"):
+		var rid_r := str(room.get("id", ""))
+		for r in reg.for_room("repair", rid_r):
+			var rep: Dictionary = r
+			if not (rep.get("by", []) as Array).has("under"):
+				continue
+			if str(rep.get("under_station", "")).is_empty():
+				_room_warning("repair_without_under_station", rid_r, "repair '%s' may be committed by the under layer but names no under_station, so the diver can only learn by refusal" % str(rep.get("id", "")))
+
 	# A handbrake steadies an authored gate, never whichever gate happens to share the station.
 	for room in reg.of_type("room"):
 		var rid := str(room.get("id", ""))
@@ -393,6 +451,26 @@ func _check_semantics() -> void:
 		var bg: Dictionary = reg.get_def(brake_gate)
 		if bg.get("type") != "gate" or str(bg.get("room", "")) != rid:
 			_add("error", "brake_gate_not_in_room", "room/%s" % rid, "brake_gate '%s' is not a gate of this room" % brake_gate)
+
+	# A gate that closes again has to say why, and it has to be a gate a wheel can outpace. A close rate
+	# at or above the best a drive can add in one tick is a sluice that can never open at all, which is a
+	# room nobody can win rather than a hard one.
+	for g in reg.of_type("gate"):
+		var rate := float(g.get("close_rate", 0.0))
+		if rate <= 0.0:
+			continue
+		var gid := str(g.get("id", ""))
+		if str(g.get("close_rate_reason", "")).is_empty():
+			_add("error", "closing_gate_without_reason", "gate/%s" % gid, "a gate that closes again must say why in close_rate_reason")
+		var open_ticks := maxi(1, int(g.get("open_ticks", 12)))
+		var best := 0.0
+		for d in reg.for_room("drive", str(g.get("room", ""))):
+			if str(d.get("under_station", "")) == str(g.get("under_station", "")):
+				best = maxf(best, float(d.get("max_torque", 1.0)) / float(open_ticks))
+		if best <= 0.0:
+			_add("error", "closing_gate_without_drive", "gate/%s" % gid, "a closing gate has no drive at its station, so nothing can ever hold it")
+		elif rate >= best:
+			_add("error", "closing_gate_too_fast", "gate/%s" % gid, "close_rate %s a tick meets or beats the %s a drive can add, so the gate can never open" % [str(rate), str(best)])
 
 	# One family: a room must be traversable with every gate closed. Each of these was found by a person
 	# looking at a picture rather than by a test, and each is the same shape - the room is only

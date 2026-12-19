@@ -244,7 +244,12 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 		})
 	for r in reg.for_room("repair", room):
 		var rec: Dictionary = state.repair(str(r["id"]))
-		out["repairs"].append({"id": str(r["id"]), "available": bool(rec.get("available", false)), "committed": bool(rec.get("committed", false))})
+		var row := {"id": str(r["id"]), "available": bool(rec.get("available", false)), "committed": bool(rec.get("committed", false))}
+		# The diver walks station to station. A repair fixed at a station says which one, so the
+		# client can act without failing first: a cell is the surface's language, not theirs.
+		if (r.get("by", []) as Array).has("under") and r.has("under_station"):
+			row["station"] = str(r["under_station"])
+		out["repairs"].append(row)
 	return out
 
 static func for_layer(state, reg, layer: String) -> Dictionary:
