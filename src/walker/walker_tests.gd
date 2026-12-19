@@ -59,8 +59,11 @@ func _the_lantern_node_is_silent(h, reg) -> void:
 	s.start(room, "pair.t", "sess.t")
 	var wrong := s.submit("surface", {"verb": "place_lantern", "node": "landing"})
 	var right := s.submit("surface", {"verb": "place_lantern", "node": node})
-	h.check(not bool(wrong.get("ok", false)) and str(wrong.get("reason", "x")) == "",
-		"the lantern refuses a guessed node and says nothing at all", str(wrong))
+	# This asserted the silence, which was the bug: a guessed node was refused with an empty reason, in
+	# every room, and this test made that look intended. A player that only sees its own screen found it.
+	var wrong_reason := str(wrong.get("reason", ""))
+	h.check(not bool(wrong.get("ok", false)) and wrong_reason.contains(node),
+		"the lantern refuses a guessed node and names the room's own landing", str(wrong))
 	h.check(str(right.get("reason", "")) != "",
 		"the same verb at the same place says something once the node is right", str(right))
 
