@@ -64,7 +64,7 @@ func _draw() -> void:
 	draw_rect(r, Color(0.014, 0.019, 0.023), true)
 	Town.plan(self, r, town, rooms, light, 1.0, Vector2(0.5, 0.5), 3)
 	# the town is the picture; the button is the only thing on it that is not the town
-	Town.button(self, Vector2(PHONE.x * 0.5, PHONE.y * 0.885), PHONE.x * 0.075, light)
+	Town.button(self, Vector2(PHONE.x * 0.5, PHONE.y * 0.858), PHONE.x * 0.075, light)
 	# air at the edges, so the picture is a window rather than a map
 	Paint.air(self, Rect2(0, 0, PHONE.x, PHONE.y * 0.16), Color(0.0, 0.0, 0.0, 0.55), Color(0.0, 0.0, 0.0, 0.0), 18)
 	Paint.air(self, Rect2(0, PHONE.y * 0.80, PHONE.x, PHONE.y * 0.20), Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.72), 18)

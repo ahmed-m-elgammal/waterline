@@ -57,11 +57,9 @@ static func plan(ci, r: Rect2, town, rooms: Array, light: Dictionary, zoom: floa
 	while i * g < 1.0:
 		var sx := _w2s(Vector2(i * g, 0.0), r, zoom, centre).x
 		var sw := maxf(1.6, unit * 0.012)
-		ci.draw_rect(Rect2(sx, r.position.y, sw, r.size.y), Color(0.055, 0.068, 0.075, 0.55))
-		ci.draw_rect(Rect2(sx + sw, r.position.y, sw * 0.35, r.size.y), Color(0.010, 0.014, 0.018, 0.55))
+		ci.draw_rect(Rect2(sx, r.position.y, sw * 1.35, r.size.y), Color(0.008, 0.011, 0.014, 0.60))
 		var sy := _w2s(Vector2(0.0, i * g), r, zoom, centre).y
-		ci.draw_rect(Rect2(r.position.x, sy, r.size.x, sw), Color(0.055, 0.068, 0.075, 0.45))
-		ci.draw_rect(Rect2(r.position.x, sy + sw, r.size.x, sw * 0.35), Color(0.010, 0.014, 0.018, 0.45))
+		ci.draw_rect(Rect2(r.position.x, sy, r.size.x, sw * 1.35), Color(0.008, 0.011, 0.014, 0.50))
 		i += 1
 
 	# The banks, a little lighter than the ground, so the town has an edge to stand on.
@@ -140,14 +138,15 @@ static func _blocks(ci, a: Vector2, unit: float, room: String, repaired: bool, l
 			var bx := a.x - span * 0.5 + cw * (float(gx) + 0.5) + (Sketch.h(seed, gy * 13 + gx * 3) - 0.5) * cw * 0.18
 			var by := a.y - span * 0.36 + ch * (float(gy) + 0.5) + (Sketch.h(seed, gy * 19 + gx * 11) - 0.5) * ch * 0.18
 			var r2 := Rect2(bx - bw * 0.5, by - bh * 0.5, bw, bh)
-			var tone := 0.034 + 0.048 * pow(Sketch.h(seed, gy * 23 + gx * 13), 1.6)
+			var tone := 0.050 + 0.062 * pow(Sketch.h(seed, gy * 23 + gx * 13), 1.5)
 			# the shadow it lays to the lower right, which is the only thing that gives a roof height
 			ci.draw_rect(Rect2(r2.position + Vector2(bw * 0.14, bh * 0.20), r2.size), Color(0.0, 0.0, 0.0, 0.55))
 			Paint.fill_rect(ci, r2, "mottle", unit * 0.09, Color(tone, tone * 1.20, tone * 1.32), 1.0)
 			# the two slopes: one catches the sky, one does not, and the ridge is the line between them
-			ci.draw_rect(Rect2(r2.position.x, r2.position.y, bw, bh * 0.48), Color(0.060 + 0.05 * Sketch.h(seed, gx * 7 + gy), 0.075 + 0.05 * Sketch.h(seed, gx * 7 + gy), 0.085 + 0.04 * Sketch.h(seed, gx * 7 + gy), 0.55))
-			ci.draw_line(Vector2(r2.position.x, by), Vector2(r2.position.x + bw, by), Color(0.10, 0.12, 0.13, 0.80), maxf(1.0, unit * 0.0016))
-			ci.draw_line(r2.position, r2.position + Vector2(bw, 0.0), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.30), maxf(1.2, unit * 0.0018))
+			ci.draw_rect(Rect2(r2.position.x, r2.position.y, bw, bh * 0.48), Color(0.085 + 0.05 * Sketch.h(seed, gx * 7 + gy), 0.100 + 0.05 * Sketch.h(seed, gx * 7 + gy), 0.110 + 0.04 * Sketch.h(seed, gx * 7 + gy), 0.60))
+			ci.draw_line(Vector2(r2.position.x, by), Vector2(r2.position.x + bw, by), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.34), maxf(1.2, unit * 0.0020))
+			ci.draw_line(r2.position, r2.position + Vector2(bw, 0.0), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.52), maxf(1.4, unit * 0.0022))
+			ci.draw_line(r2.position + Vector2(0.0, bh), r2.position + Vector2(bw, bh), Color(0.0, 0.0, 0.0, 0.60), maxf(1.4, unit * 0.0022))
 			ci.draw_line(r2.position, r2.position + Vector2(0.0, bh), Color(pal["haze"].r, pal["haze"].g, pal["haze"].b, 0.12), maxf(1.0, unit * 0.0014))
 			if Sketch.h(seed, gy * 41 + gx * 9) > 0.62:
 				var cp := Vector2(r2.position.x + bw * 0.72, r2.position.y + bh * 0.24)
