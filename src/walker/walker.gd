@@ -141,6 +141,13 @@ class Player extends RefCounted:
 		visited[str(_place())] = true
 		if layer == "under":
 			_feel_the_cage()
+			# "That sluice is already open" is about the catch that was holding when it was said. A
+			# catch that has let go means the next weight on that channel is new work at the same bay,
+			# and a room with a sluice that falls shut needs that bay again.
+			for st in view.get("stations", []):
+				var sd: Dictionary = st
+				if not bool(sd.get("caught", false)):
+					learned.erase("open|" + str(sd.get("id", "")))
 		var sig := _signature()
 		if sig != last_sig:
 			last_sig = sig
@@ -229,9 +236,10 @@ class Player extends RefCounted:
 			goal = _surface_goal()
 		if not goal.is_empty():
 			return _surface_pursue()
-		if _waiting_on_the_world():
-			# A weight is in the air. Watching it fall is the work.
-			return {}
+		if _waiting_on_the_world() or _shaft_soon():
+			# A weight is in the air, or the shaft worth dropping on is one this player used a moment
+			# ago. Either way it knows what it is waiting for, so this is a wait, not an ending.
+			return _idle("the weight is down and nothing has come of it yet", "wait_partner")
 		var me: Array = view.get("you", {}).get("cell", [])
 		var look := _look_step(me)
 		if not look.is_empty():
@@ -245,6 +253,21 @@ class Player extends RefCounted:
 		# idea: this player knows exactly what it is waiting for. It becomes a report only if it
 		# outlives its patience, and then it is a pair deadlock.
 		return _idle("the weights are down and nothing has come of them yet", "wait_partner")
+
+	## A shaft worth dropping on that is only excluded because this player used it a moment ago.
+	func _shaft_soon() -> bool:
+		if bool(learned.get("wait_at_landing", false)) and _repairs_done() and not bool(learned.get("short", false)):
+			return false
+		for s in view.get("shafts", []):
+			var sd: Dictionary = s
+			var id := str(sd.get("id", ""))
+			if not _is_dead("shaft|" + id):
+				continue
+			if not _channel_has_gate(int(sd.get("channel", -1))):
+				continue
+			if _gate_open_of(int(sd.get("channel", -1))) < 0.99:
+				return true
+		return false
 
 	func _waiting_on_the_world() -> bool:
 		for s in view.get("shafts", []):
@@ -519,7 +542,8 @@ class Player extends RefCounted:
 			return {"kind": "brake"}
 		for s in view.get("stations", []):
 			var sd: Dictionary = s
-			if bool(sd.get("caught", false)) and bool(sd.get("has_drive", false)):
+			if bool(sd.get("caught", false)) and bool(sd.get("has_drive", false)) \
+					and not bool(learned.get("open|" + str(sd.get("id", "")), false)):
 				return {"kind": "bay", "id": str(sd.get("id", ""))}
 		if not work_done or exit.is_empty() or arrived:
 			# Nothing has caught and the room is not finished: the weight is the other side's to drop.
@@ -566,9 +590,16 @@ class Player extends RefCounted:
 						return bool((r as Dictionary).get("available", false)) and not bool((r as Dictionary).get("committed", false))
 				return false
 			"bay":
+				var bid := str(goal.get("id", ""))
+				if bool(learned.get("open|" + bid, false)):
+					return false
 				for s in view.get("stations", []):
 					var sd: Dictionary = s
-					if str(sd.get("id", "")) == str(goal.get("id", "")):
+					if str(sd.get("id", "")) == bid:
+						# A catch that has let go takes the "already open" memory with it: the next
+						# plumb on this channel is new work at the same bay.
+						if not bool(sd.get("caught", false)):
+							learned.erase("open|" + bid)
 						return bool(sd.get("caught", false))
 				return false
 			"exit", "exit_wait", "stairs", "be_ready", "release":
@@ -751,7 +782,11 @@ class Player extends RefCounted:
 				else:
 					goal = {}
 			"turn_wheel":
-				pass
+				if said.find("already open") >= 0:
+					# It said the work at this bay is done. A person stops turning and goes to look
+					# for the next thing, and does not need to be told twice.
+					learned["open|" + str(view.get("you", {}).get("station", ""))] = true
+					goal = {}
 
 	# --- the honest "I have nothing" ------------------------------------------
 	func _idle(reason: String, category: String) -> Dictionary:
