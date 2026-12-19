@@ -295,6 +295,14 @@ class Surface extends RefCounted:
 			# channels), or the other side has not opened it from underneath. This player cannot tell
 			# which, so it waits and keeps trying, and only gives up on the same clock as any wait.
 			hold_retries += 1
+			# The landing can refuse because the other side is not standing where it has to be. That
+			# is not something this player can see, and waiting on it forever is how a pair ends a
+			# session with one of them holding a door and the other holding a wheel. So every few
+			# refusals it goes back and makes the room workable again: a dead channel re-armed is a
+			# catch the other side can actually feel.
+			if hold_retries % int(p.get("rearm_every_refusals", 3)) == 0:
+				if _work_a_shaft(loop, v, me, -1):
+					return
 			landing_wait += int(p.get("act_every_ticks", 4))
 			if hold_retries >= int(p.get("hold_retries", 40)) or landing_wait >= int(p.get("give_up_ticks", 600)):
 				finished = true
