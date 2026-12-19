@@ -2,6 +2,8 @@ extends RefCounted
 ## Lane-owned deterministic scenarios. The fixture has no room logic in its code:
 ## it supplies the same room, gate, shaft, clutch and drive data the registry ships.
 
+const CHECKS := 59
+
 const Registry := preload("res://src/core/defs/def_registry.gd")
 const Sim := preload("res://src/sim/world_sim.gd")
 const Views := preload("res://src/view/projection.gd")

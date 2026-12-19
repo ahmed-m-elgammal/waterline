@@ -11,6 +11,11 @@ Main is the spine. It is always green: nothing reaches it that has not passed `b
    greybox booting headless.
 4. Push your branch and tell the architect (main) the branch name and what it changes.
 
+## Only the architect pushes
+
+Lanes deliver a git bundle to the architect. No lane pushes to origin, no lane merges, no lane force
+pushes. The architect runs the full suite on a clean worktree before anything reaches main.
+
 ## The architect merges
 
 The architect fetches the branch, runs `tools/ci.sh` on it in a clean worktree, and only then
