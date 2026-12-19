@@ -41,9 +41,6 @@
         "lantern"
       ],
       "auto_commit_repairs": false,
-      "walk": {
-        "ticks_per_cell": 4
-      },
       "room_rotation": [
         "room.bindery",
         "room.lantern_stair",
@@ -53,7 +50,35 @@
         "room.slackwater_weir",
         "room.tide_weir",
         "room.weir_walk"
-      ]
+      ],
+      "inflow_rows": [
+        {
+          "repairs": 0,
+          "start_water": 1.0,
+          "channels_needed": 2
+        },
+        {
+          "repairs": 1,
+          "start_water": 0.8,
+          "channels_needed": 2
+        },
+        {
+          "repairs": 2,
+          "start_water": 0.65,
+          "channels_needed": 2
+        },
+        {
+          "repairs": 3,
+          "start_water": 0.5,
+          "channels_needed": 1
+        },
+        {
+          "repairs": 4,
+          "start_water": 0.4,
+          "channels_needed": 1
+        }
+      ],
+      "doc": " inflow_rows is the inflow table: a repair never comes undone, and what changes is how much a fixed room still asks of the next pair. Read it as a curve, not a formula."
     }
   ]
 }

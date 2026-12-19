@@ -51,10 +51,14 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 	else:
 		state.set_actor("under", {"cell": (doors.get("under_entry", [0, 0]) as Array).duplicate()})
 
-	var w := float(rules.get("water", {}).get("initial", 1.0))
+	# Inflow, not decay: the room's opening water and the channels it needs come from a table a
+	# designer can read, indexed by how many repairs the town has already committed here.
+	var behind := 0
 	if ctx.get("town") != null:
-		w = maxf(0.05, w - 0.35 * float(ctx["town"].committed_in_room(room).size()))
-	state.set_water(room, w)
+		behind = ctx["town"].committed_in_room(room).size()
+	var row: Dictionary = _inflow_row(behind)
+	state.set_water(room, float(row.get("start_water", 1.0)))
+	state.set_channels_required(int(row.get("channels_needed", 1)))
 
 	for g in reg.for_room("gate", room):
 		state.set_fitting("gates", str(g["id"]), {
@@ -407,11 +411,23 @@ func _path(layer: String, from: Array, to: Array) -> Array:
 func _same_cell(a: Array, b: Array) -> bool:
 	return a.size() == 2 and b.size() == 2 and int(a[0]) == int(b[0]) and int(a[1]) == int(b[1])
 
+## Movement is free, but it is not instant. One cell per tick is a clock, not a cost: nothing is spent
+## and nothing runs out, and the tick is only when the world gets a chance to change under the player.
+## A span that closes mid-route therefore closes under someone. Do not make this a number a designer
+## can raise: that would be a movement economy, and the under player could never see it.
+## The row for this many repairs behind: the greatest row at or below it, and the last row clamps.
+func _inflow_row(repairs_behind: int) -> Dictionary:
+	var rows: Array = rules.get("inflow_rows", [])
+	if rows.is_empty():
+		return {"start_water": 1.0, "channels_needed": 1}
+	var chosen: Dictionary = rows[0]
+	for r in rows:
+		if int((r as Dictionary).get("repairs", 0)) <= repairs_behind:
+			chosen = r
+	return chosen
+
 func _walk_ticks() -> int:
-	var authored := int(crossing.get("walk_ticks_per_cell", 0))
-	if authored > 0:
-		return authored
-	return maxi(1, int(rules.get("walk", {}).get("ticks_per_cell", 4)))
+	return 1
 
 func _begin_walk(actor: String, steps: Array) -> void:
 	state.set_actor(actor, {"walk": {"steps": steps, "next_tick": state.tick() + _walk_ticks()}})

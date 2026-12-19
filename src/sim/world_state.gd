@@ -46,6 +46,12 @@ func _init() -> void:
 func water(room: String) -> float:
 	return float(data["water"].get(room, 1.0))
 
+func set_channels_required(n: int) -> void:
+	data["channels_required"] = maxi(1, n)
+
+func channels_required() -> int:
+	return int(data.get("channels_required", 1))
+
 func set_water(room: String, value: float) -> void:
 	data["water"][room] = clampf(value, 0.0, 1.0)
 

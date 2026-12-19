@@ -103,11 +103,6 @@
             "under_lift_detour_stations": {
               "kind": "string_list"
             },
-            "walk_ticks_per_cell": {
-              "kind": "int",
-              "required": true,
-              "min": 1
-            },
             "lift_window_ticks": {
               "kind": "int",
               "min": 1
@@ -308,8 +303,13 @@
         },
         "reclaimed_fitting": {
           "kind": "dict",
+          "doc": "The fitting this repair pays, and the choices the pair spends it on at the landing for whoever comes next. Optional; at most one repair in a room should carry one.",
           "fields": {
-            "choices": {"kind": "list", "required": true, "of_enum": ["sheltered_seats", "quiet_gutter"]}
+            "choices": {
+              "kind": "list",
+              "required": true,
+              "doc": "Improvement ids the pair may choose between."
+            }
           }
         },
         "art_ref": {
@@ -323,24 +323,23 @@
         "under_station": {
           "kind": "string",
           "doc": "The under-side station this repair is worked from. Optional; must name a station of the room."
-        },
-        "reclaimed_fitting": {
-          "kind": "dict",
-          "doc": "The fitting this repair pays, and the choices the pair spends it on at the landing for whoever comes next. Optional; at most one repair in a room should carry one.",
-          "fields": {
-            "choices": {
-              "kind": "list",
-              "required": true,
-              "doc": "Improvement ids the pair may choose between."
-            }
-          }
         }
       }
     },
     "improvement": {
       "fields": {
-        "kind": {"kind": "enum", "required": true, "values": ["sheltered_seats", "quiet_gutter"]},
-        "title": {"kind": "string", "required": true}
+        "kind": {
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "sheltered_seats",
+            "quiet_gutter"
+          ]
+        },
+        "title": {
+          "kind": "string",
+          "required": true
+        }
       }
     },
     "tool": {
@@ -674,6 +673,11 @@
           "of": "room",
           "required": true,
           "doc": "Every room a pair may be sent to. A room not listed here is unreachable, and the validator refuses it."
+        },
+        "inflow_rows": {
+          "kind": "list",
+          "required": true,
+          "doc": "The inflow table, one row per number of repairs already committed in a room: {repairs, start_water, channels_needed}. Ascending repairs; the last row clamps. A repair never comes undone, so this is what inheritance buys."
         }
       }
     },

@@ -22,7 +22,7 @@ const Fitting := preload("res://src/econ/fitting.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 201
+const EXPECTED_CHECKS := 209
 
 var passed := 0
 var failed := 0
@@ -52,6 +52,7 @@ func _initialize() -> void:
 	_t_use_tool_pin_param()
 	_t_commit_refused_when_the_town_cannot_save()
 	_t_nook_chain_end_to_end()
+	_t_inflow_table_is_a_curve()
 	_t_brake_without_a_gate()
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
@@ -475,6 +476,46 @@ func _t_nook_chain_end_to_end() -> void:
 	var elsewhere := Session.Loopback.new(reg, reload, null)
 	elsewhere.start("room.slackwater_weir", "pair.elsewhere", "session.elsewhere")
 	check(str(Views.surface(elsewhere.sim.state, reg).get("nook", "")) == "", "another room's nook is untouched")
+
+## Inflow, not decay. A repair never comes undone; the table says what inheritance buys the next pair.
+func _t_inflow_table_is_a_curve() -> void:
+	print("[inflow: the town gets wetter work, not failing repairs]")
+	var reg := _reg()
+	var rule: Dictionary = reg.rules()
+	var rows: Array = rule.get("inflow_rows", [])
+	check(rows.size() >= 3, "the inflow table has rows a designer can read", str(rows.size()))
+	var ascending := true
+	var water_falls := true
+	var channels_hold := true
+	for i in range(1, rows.size()):
+		if int(rows[i]["repairs"]) <= int(rows[i - 1]["repairs"]):
+			ascending = false
+		if float(rows[i]["start_water"]) > float(rows[i - 1]["start_water"]):
+			water_falls = false
+		if int(rows[i]["channels_needed"]) > int(rows[i - 1]["channels_needed"]):
+			channels_hold = false
+	check(ascending, "the table ascends by repairs")
+	check(water_falls, "a room with more repairs behind it starts drier")
+	check(channels_hold, "a room with more repairs behind it never needs more channels")
+	var path := TMP + "/town_inflow.json"
+	DirAccess.remove_absolute(path)
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var fresh := Session.Loopback.new(reg, town, null)
+	fresh.start("room.slackwater_weir", "pair.fresh", "session.fresh")
+	check(absf(fresh.sim.state.water("room.slackwater_weir") - float(rows[0]["start_water"])) < 0.001, "a fresh town opens at the first row's water")
+	check(fresh.sim.state.channels_required() == int(rows[0]["channels_needed"]), "a fresh town needs the first row's channels")
+	town.commit("repair.slackwater_weir.sill", "room.slackwater_weir", 1)
+	var reloaded := TownStore.new(path)
+	reloaded.load_or_seed()
+	var second := Session.Loopback.new(reg, reloaded, null)
+	second.start("room.slackwater_weir", "pair.second", "session.second")
+	var expected := float(rows[0]["start_water"])
+	for r in rows:
+		if int(r["repairs"]) <= 1:
+			expected = float(r["start_water"])
+	check(absf(second.sim.state.water("room.slackwater_weir") - expected) < 0.001, "one repair behind it opens at the table's next row", "%s vs %s" % [str(second.sim.state.water("room.slackwater_weir")), str(expected)])
+	check(not bool(second.sim.state.repair("repair.slackwater_weir.sill").get("available", false)) and bool(second.sim.state.repair("repair.slackwater_weir.sill").get("committed", false)), "the repair stays permanent: inherited, never undone")
 
 func _t_brake_without_a_gate() -> void:
 	print("[the under player holds the brake without naming a gate]")

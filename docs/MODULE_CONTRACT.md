@@ -299,3 +299,11 @@ is the same leak wearing a coat: it works until someone stores the id behind it.
 because the same defect arrived three times (drop_plumb's shaft, hold_brake's gate, grip_clutch's
 clutch); the next lane that wants an id on the under side has to argue with this line, not with the
 merge point.
+
+## Movement is free. A cost and a clock are different things.
+
+A cost is something the player spends and can run out of. Movement may never have one: a movement
+economy turns walking into a solo optimisation the under player can never see, and no data may price
+a walk. A tick is only when the world gets a chance to act on you, and that stays. So a route resolves
+one cell per tick, at no charge, with the crossing span re-checked on every step, which is what makes
+a bridge that closes under someone real. "Free movement" means no currency, not instant arrival.
