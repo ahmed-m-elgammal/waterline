@@ -522,6 +522,10 @@ class Under extends RefCounted:
 	var miss_tick := -1
 	var last_catch_tick := 0
 	var exit_walk_tick := -1
+	## Set when the way out refused: in a room whose only exit is past the other side, a refused exit
+	## is the room saying the crossing has not happened yet, and the useful thing to do is go back and
+	## hold the brake again rather than stand at a door that will not open.
+	var exit_refused := 0
 	var exit_arrive_tick := -1
 	var _trace_n := 0
 	var verb_counts := {}
@@ -651,6 +655,11 @@ class Under extends RefCounted:
 		if me != brake_station:
 			_submit(loop, {"verb": "walk", "to": brake_station})
 			return true
+		if bool(p.get("hold_until_open", false)) and exit_refused > 0 and not bool(v.get("brake", {}).get("held", false)):
+			# The door has refused and this side is at the brake: hold the span. It is the only act
+			# that can turn a refusal into a crossing, and standing at a shut door is not one.
+			_submit(loop, {"verb": "hold_brake", "ticks": _hold_ticks(20)})
+			return true
 		if ride:
 			# You cannot board with your hands on the brake, and the room will not tell you that:
 			# it only says the lift is not ready. A player who means to ride has to let go BEFORE the
@@ -685,7 +694,13 @@ class Under extends RefCounted:
 				return true
 			if exit_walk_tick < 0:
 				exit_walk_tick = tick
-			_submit(loop, {"verb": "walk", "to": exit_station})
+			var out := _submit(loop, {"verb": "walk", "to": exit_station})
+			if not bool(out.get("ok", false)) and bool(p.get("hold_until_open", false)):
+				# The door did not open. Go back to the brake: the only thing this side can do about a
+				# crossing that has not happened is hold the span for it.
+				exit_refused += 1
+				_submit(loop, {"verb": "walk", "to": brake_station})
+				return true
 			return true
 		# Hold the span for the other side, through the arrival if need be.
 		if not bool(v.get("brake", {}).get("held", false)):
