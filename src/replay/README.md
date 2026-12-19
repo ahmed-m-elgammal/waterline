@@ -147,3 +147,24 @@ means anything, and the asymmetry of the bet is the only number worth quoting.
 
 tide_weir has no crossing block, so its derived window is zero. The window question does not apply
 there; it needs its own measure.
+
+## What the tables above measured, and why they are all void (correction, 19 December)
+
+The tables above were measured before every crossing room declared `crossing.physical`. At that
+commit `grep physical data/rooms/` returned nothing, `world_sim.start_session` therefore left its
+`crossing` dictionary empty, and in every room:
+
+- `_advance_lift()` never ran, so the under actor's `lift` stayed `waiting` and the cage read
+  `still` for the whole session.
+- The window was not a deadline; it bit only through `_apply_legacy_brake`.
+- `lift_missed` was false in every run.
+- The under player walked station to station rather than cell to cell.
+
+That configuration was a brake-gated landing with no lift, and the cage, the second silence, the
+ride-or-hold order guess and the exit rule were dead code. The `first_time` versus
+`first_time_brake` pairs differed only in that guess, so their differences measured nothing.
+
+Now every crossing room declares `physical: true` (verified: bindery, clapper, lantern_stair,
+long_weir, pump_hall, weir_walk, shaft_nine, split_lock, standing_pool). The lift runs, the hold
+costs it, and the exit rule bites. Every number above is void and must be re-measured from scratch
+rather than compared across this change.
