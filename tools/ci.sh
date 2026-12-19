@@ -39,6 +39,9 @@ for f in src/**/test_*.gd; do
 done
 shopt -u nullglob globstar
 
+echo "== span: four states, both screens (tools/review/probe_span.gd) =="
+run_godot "span probe" --headless --path . --script res://tools/review/probe_span.gd
+
 echo "== greybox boots and runs the proof =="
 run_godot "greybox" --headless --path . res://scenes/greybox.tscn --quit-after 400 -- --ci --fresh
 

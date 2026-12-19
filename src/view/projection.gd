@@ -236,10 +236,15 @@ static func _weight_condition(state, shaft: Dictionary) -> String:
 ## about the other person: "weighted" is about the bridge, and a player infers a person from it, which is
 ## the whole game.
 ##
-## cleared is a state of THIS crossing, not of the session. It used to be latched from span_cleared_tick,
-## so once a pair had crossed it stayed clear for the rest of the run and a second hold would release
-## immediately. It reads cleared only while the bridge is down and the surface is standing on the landing;
-## hold again and it is open again.
+## cleared is a state of THIS crossing, not of the session. It reads span_cleared_tick, which is the tick
+## the surface stepped off the span and is only ever set by a crossing, so a room nobody has crossed cannot
+## read cleared and a room that has been crossed cannot read shut. It outranks "open" on purpose: while the
+## brake is still held after the crossing, the under player's useful next act is to let go, and the field
+## says so instead of saying "your hold is up" about a hold that has already done its work.
+##
+## The order matters and it is the order of the player's questions. Something on the bridge outranks
+## everything, because a load is the one thing that cannot wait. Then the crossing is done. Then the hold.
+## Then the bridge is simply down.
 static func _span_state(state, room_def: Dictionary) -> String:
 	var crossing: Dictionary = room_def.get("crossing", {})
 	if crossing.is_empty():
@@ -247,13 +252,12 @@ static func _span_state(state, room_def: Dictionary) -> String:
 	var cells: Array = crossing.get("surface_cells", [])
 	if cells.is_empty():
 		return "no span"
-	if bool(state.brake().get("held", false)):
-		return "weighted" if _on_the_span(state, cells) else "open"
-	var landing: Array = (room_def.get("doors", {}) as Dictionary).get("landing", [])
-	var here: Array = state.actor("surface").get("cell", [])
-	if int(state.span_cleared_tick()) >= 0 and landing.size() == 2 and here.size() == 2 \
-			and int(here[0]) == int(landing[0]) and int(here[1]) == int(landing[1]):
+	if _on_the_span(state, cells):
+		return "weighted"
+	if int(state.span_cleared_tick()) >= 0:
 		return "cleared"
+	if bool(state.brake().get("held", false)):
+		return "open"
 	return "shut"
 
 ## Is the surface player standing on a crossing cell?
