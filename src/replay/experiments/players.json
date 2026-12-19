@@ -235,6 +235,45 @@
       "knows_order": true,
       "order_guess": "brake_first",
       "never_rides": true
+    },
+    {
+      "id": "never_holds",
+      "label": "never touches the brake",
+      "act_every_ticks": 4,
+      "turns": 3,
+      "brake_trigger": 0,
+      "brake_ticks": 0,
+      "helpfulness": 0,
+      "commit_probability": 1,
+      "commit_delay_ticks": 0,
+      "shaft_choice": "nearest",
+      "station_choice": "first",
+      "wander_chance": 0,
+      "grip_first": true,
+      "max_brake_holds": 0,
+      "brake_cooldown_ticks": 99999,
+      "knows_order": false,
+      "order_guess": "ride_first",
+      "notes": "The helper with one change: it never takes the brake, at any point, including the ascent. Used to ask whether a room's work is behind the span: if this pair finishes, the brake was not load-bearing anywhere."
+    },
+    {
+      "id": "holds_long",
+      "label": "holds the brake until the other side is across",
+      "act_every_ticks": 4,
+      "turns": 3,
+      "brake_trigger": 1.1,
+      "brake_ticks": 240,
+      "helpfulness": 1,
+      "commit_probability": 1,
+      "commit_delay_ticks": 0,
+      "shaft_choice": "nearest",
+      "station_choice": "first",
+      "wander_chance": 0,
+      "grip_first": true,
+      "max_brake_holds": 6,
+      "brake_cooldown_ticks": 60,
+      "knows_order": true,
+      "notes": "The helper with one change: it holds the brake for 240 ticks, long enough for a partner to walk the longest span in the town. Used to tell a room whose landing needs a long blind hold apart from a room where the landing is unreachable."
     }
   ]
 }

@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 300
+const EXPECTED_CHECKS := 316
 
 var passed := 0
 var failed := 0
@@ -82,6 +82,9 @@ func _initialize() -> void:
 	_t_crossing_validates()
 	_t_the_way_back_is_open()
 	_t_a_wheel_with_nothing_left_to_move_says_so()
+	_t_the_span_takes_weight()
+	_t_the_town_makes_the_next_pair_drier()
+	_t_the_threshold_opens_full()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -926,6 +929,111 @@ func _t_a_wheel_with_nothing_left_to_move_says_so() -> void:
 	check(not bool(spare.get("ok", false)), "a turn with nothing left to move is refused, not silently accepted", str(spare.get("detail", "")))
 	check(str(spare.get("reason", "")).contains("already open"), "and the refusal says the work is done", str(spare.get("reason", "")))
 	check(absf(float(sim.state.gate(gate_id).get("open", 0.0)) - open_now) < 0.001, "the refused turn undid nothing")
+
+## The span takes weight. A diver standing at the brake has to be able to tell that someone is on the
+## bridge, because there is no chat in this game and a hold that has to be guessed is a coin toss. What
+## it must NOT carry is anything about who is on it or what they mean to do: it is a fact about the
+## building, and a diver who works out their partner is waiting to cross is reading the building.
+func _t_the_span_takes_weight() -> void:
+	print("[the span takes weight, and says nothing else]")
+	var reg := _reg()
+	# The long weir's span is the longest in the game and its first cell is walkable from the entry.
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session("room.long_weir", "pair.span", "sess.span")
+	var under := Views.under(sim.state, reg)
+	check(str(under.get("span", "")) == "empty", "the span reads empty with nobody on it", str(under.get("span", "")))
+	var room: Dictionary = reg.get_def("room.long_weir")
+	# The nearest crossing cell to the surface's entry, so the move is a real walk rather than a teleport.
+	var entry: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [0, 0])
+	var crossing_cell: Array = (room["crossing"]["surface_cells"] as Array)[0]
+	var best := 999
+	for c in room["crossing"]["surface_cells"]:
+		var cell: Array = c
+		var d := absi(int(cell[0]) - int(entry[0])) + absi(int(cell[1]) - int(entry[1]))
+		if d < best:
+			best = d
+			crossing_cell = cell
+	# The span is only walkable while the brake is held, which is the mechanic: the diver holds, the
+	# surface crosses, and the weight on the bridge is what the diver feels.
+	check(_stand_at_brake(sim), "the diver stands at the brake")
+	var hold_ticks := CrossingWindow.window_ticks(room, reg.rules()) + 4
+	check(bool(sim.submit({"verb": "hold_brake", "actor": "under", "ticks": hold_ticks}).get("ok", false)), "and holds the span")
+	check(_walk_to(sim, "surface", "%d,%d" % [int(crossing_cell[0]), int(crossing_cell[1])]), "the surface can stand on the span while it is held", str(crossing_cell))
+	var loaded := Views.under(sim.state, reg)
+	check(str(loaded.get("span", "")) == "loaded", "the span reads loaded with someone standing on it", str(loaded.get("span", "")))
+	# Nothing else comes with it: the value is a state word, and the field adds no other key.
+	check(str(loaded.get("span", "")).length() <= 8, "and it is a state word, not a report", str(loaded.get("span", "")))
+	var before_keys: Array = under.keys()
+	before_keys.sort()
+	var after_keys: Array = loaded.keys()
+	after_keys.sort()
+	var added: Array = []
+	for k in after_keys:
+		if not before_keys.has(k):
+			added.append(k)
+	check(added == ["span"] or added.is_empty(), "the cue adds one field and no others", str(added))
+
+## The town's progress, not the room's. A fresh pair are supposed to find the town easier because of what
+## other pairs did, in ANY room. Indexed by the room's own repairs, every room opened at the first row on
+## a first lap and the town's progress changed nothing until a room was revisited.
+func _t_the_town_makes_the_next_pair_drier() -> void:
+	print("[the town's repairs make a fresh room drier, wherever they were made]")
+	var reg := _reg()
+	var rules: Dictionary = reg.rules()
+	var rows: Array = rules.get("inflow_rows", [])
+	var path := TMP + "/town_total.json"
+	DirAccess.remove_absolute(path)
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var fresh := WorldSim.new(reg, town, null)
+	fresh.start_session("room.shaft_nine", "pair.fresh", "session.fresh")
+	var fresh_water := float(fresh.state.water("room.shaft_nine"))
+	check(absf(fresh_water - float(rows[0]["start_water"])) < 0.001, "a fresh town opens the first row", str(fresh_water))
+	# Commit repairs in a DIFFERENT room, then open shaft_nine again.
+	var elsewhere: Array = reg.for_room("repair", "room.bindery")
+	check(not elsewhere.is_empty(), "the bindery has repairs to commit")
+	for r in elsewhere:
+		town.commit(str((r as Dictionary)["id"]), "room.bindery", 1)
+	var after := WorldSim.new(reg, town, null)
+	after.start_session("room.shaft_nine", "pair.after", "session.after")
+	var after_water := float(after.state.water("room.shaft_nine"))
+	check(after_water < fresh_water - 0.001, "work done in another room opens this one drier", "%s vs %s" % [str(after_water), str(fresh_water)])
+	var expected := fresh_water
+	for r in rows:
+		if int((r as Dictionary).get("repairs", 0)) <= town.committed_total():
+			expected = float((r as Dictionary)["start_water"])
+	check(absf(after_water - expected) < 0.001, "and it opens at the row the town's total earns", "%s vs %s" % [str(after_water), str(expected)])
+
+## The Threshold is the one room that opens full whatever the town has done. Its job is teaching, and a
+## town that has been worked would hand a cold pair the first room of the game already drained.
+func _t_the_threshold_opens_full() -> void:
+	print("[the Threshold opens full on any town]")
+	var reg := _reg()
+	var path := TMP + "/town_threshold.json"
+	DirAccess.remove_absolute(path)
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var fresh := WorldSim.new(reg, town, null)
+	fresh.start_session("room.arrival", "pair.t1", "session.t1")
+	check(absf(float(fresh.state.water("room.arrival")) - 1.0) < 0.001, "a fresh town opens the Threshold full", str(fresh.state.water("room.arrival")))
+	for r in reg.for_room("repair", "room.bindery"):
+		town.commit(str((r as Dictionary)["id"]), "room.bindery", 1)
+	check(town.committed_total() > 0, "the town has repairs behind it")
+	var worked := WorldSim.new(reg, town, null)
+	worked.start_session("room.arrival", "pair.t2", "session.t2")
+	check(absf(float(worked.state.water("room.arrival")) - 1.0) < 0.001, "and a worked town opens it full too", str(worked.state.water("room.arrival")))
+	# Every other room still follows the town.
+	var other := WorldSim.new(reg, town, null)
+	other.start_session("room.shaft_nine", "pair.t3", "session.t3")
+	check(float(other.state.water("room.shaft_nine")) < 1.0, "another room on the same town opens drier", str(other.state.water("room.shaft_nine")))
+	# And the exemption cannot be taken without saying why.
+	var root := _copy_data("case_full_water")
+	_mutate(root, "rooms/room_arrival.json", func(d):
+		for x in d["defs"]:
+			if str(x.get("id", "")) == "room.arrival":
+				(x as Dictionary).erase("opens_full_water_reason"))
+	var issues := _validate(root)
+	check(_codes(issues).has("opens_full_water_without_reason"), "an exemption without a reason fails the build", str(_codes(issues)))
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")

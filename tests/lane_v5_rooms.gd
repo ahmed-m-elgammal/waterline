@@ -145,7 +145,12 @@ func _t_each_room_asks_something_new(h, reg) -> void:
 	# lean on three different things.
 	var pool: Dictionary = reg.get_def("room.standing_pool")
 	var pool_rep: Dictionary = reg.get_def("repair.standing_pool.sill")
-	h.check(pool_rep["requires"].has("water_at_least"), "the standing pool's sill can only be set while there is water", str(pool_rep["requires"]))
+	# THIS ASSERTION USED TO ASSERT THE TRAP. It read "the standing pool's sill can only be set while
+	# there is water", and the pair who drained it could not set it at all. The sill used to want a floor
+	# under the water as well as a ceiling, and that floor was a trap:
+	# the water only falls, so a slow pair lost the only checkpoint in the room for good and nothing
+	# said so. The rule now is one-sided, and the assertion is that the shape cannot come back.
+	h.check(not pool_rep["requires"].has("water_at_least"), "the standing pool's sill has no floor under the water, so a slow pair cannot lose the room for good", str(pool_rep["requires"]))
 	h.check(int(pool["channels_demanded"]) < 3, "the standing pool demands two of its three channels, so the wide one is a choice", str(pool.get("channels_demanded")))
 	var spill: Dictionary = reg.get_def("gate.standing_pool.spill")
 	var gentle: Dictionary = reg.get_def("gate.standing_pool.north")
@@ -208,10 +213,12 @@ func _t_standing_pool(h, reg) -> void:
 	while guard2 < 400:
 		w.tick(1)
 		guard2 += 1
-	h.check(went_available, "the sill is briefly available to the pair who open the spillway too")
-	h.check(not bool(w.sim.state.repair("repair.standing_pool.sill")["available"]), "and then it is gone: the pool drained past the mark", "water=%.3f" % w.sim.state.water("room.standing_pool"))
+	h.check(went_available, "the sill comes available to the pair who open the spillway too")
+	# The pair who opened the wide one are slower to the sill, and the room used to take the sill away
+	# from them for good. It does not any more: they pay in time, not in a run that can never finish.
+	h.check(bool(w.sim.state.repair("repair.standing_pool.sill")["available"]), "and it is still available after the pool has drained under the old mark", "water=%.3f" % w.sim.state.water("room.standing_pool"))
 	var late := _commit(w, reg, "room.standing_pool")
-	h.check(late.is_empty(), "the pair who drained it cannot set the sill at all")
+	h.check(late.has("repair.standing_pool.sill"), "so the pair who drained it can still set the sill, which is the difference between a slow pair and a dead room", str(late))
 	h.check(float(w.sim.state.water("room.standing_pool")) < 0.24, "the spillway takes the water under the mark", "water=%.3f" % w.sim.state.water("room.standing_pool"))
 	var no_lamp := w.submit("surface", {"verb": "place_lantern", "node": "landing.pool"})
 	h.check(not bool(no_lamp["ok"]), "and the room cannot be finished by working it harder", str(no_lamp.get("reason", "")))

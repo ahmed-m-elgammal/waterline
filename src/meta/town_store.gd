@@ -112,6 +112,12 @@ func commit(repair_id: String, room: String, _tick: int) -> bool:
 func has_repair(repair_id: String) -> bool:
 	return _data.get("repairs", {}).has(repair_id)
 
+## Every repair the town has committed anywhere. The inflow row is indexed by this, not by the room's
+## own: strangers fixing the town so the next pair find it easier is the whole emotional design, and a
+## room's own repairs only say how mended that room is.
+func committed_total() -> int:
+	return (_data.get("repairs", {}) as Dictionary).size()
+
 func committed_in_room(room: String) -> Array:
 	var ids: Array = []
 	var repairs: Dictionary = _data.get("repairs", {})

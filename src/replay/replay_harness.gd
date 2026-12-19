@@ -125,12 +125,18 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	rs.seed = seed * 7919 + 11
 	var ru := RandomNumberGenerator.new()
 	ru.seed = seed * 7919 + 29
+	# A player who has never seen the room is not handed its content. The default is the returning
+	# player, because every measurement before this assumed one; hide_room_content is how a first-timer
+	# is played, and the only thing it then has is its own projection plus what a refusal tells it.
+	var hide := bool(opts.get("hide_room_content", false))
 	var repair_cells := {}
-	for rr in reg.for_room("repair", room):
-		var cell_of: Array = (rr as Dictionary).get("surface_cell", [])
-		if cell_of.size() == 2:
-			repair_cells[str((rr as Dictionary).get("id", ""))] = cell_of
-	var surface := Players.Surface.new(surface_profile, rs, (reg.get_def(room).get("doors", {}) as Dictionary), repair_cells)
+	if not hide:
+		for rr in reg.for_room("repair", room):
+			var cell_of: Array = (rr as Dictionary).get("surface_cell", [])
+			if cell_of.size() == 2:
+				repair_cells[str((rr as Dictionary).get("id", ""))] = cell_of
+	var doors_for_surface: Dictionary = {} if hide else (reg.get_def(room).get("doors", {}) as Dictionary)
+	var surface := Players.Surface.new(surface_profile, rs, doors_for_surface, repair_cells)
 	var room_def: Dictionary = reg.get_def(room)
 	# The hold has to outlast the CROSSING, not the cadence: the surface walks the span at a tick a cell,
 	# and a diver who holds for a window is holding through cages they could have ridden. The span's own

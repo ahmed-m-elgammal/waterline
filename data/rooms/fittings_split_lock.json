@@ -108,6 +108,8 @@
       "by": [
         "surface"
       ],
+      "surface_cell": [11, 6],
+      "doc": "The cill is on the far side of the span, at [11,6], and that is the room: the surface can only stand there by crossing while the diver holds the brake, and once across there is no way back. It had no surface_cell until now, so it could be committed from anywhere in the room and the walk the room is built around did not exist. It passed validation because the surface half of the dual-source list was only checked for repairs the under layer could also take.",
       "grants": [
         {
           "op": "repair.commit",

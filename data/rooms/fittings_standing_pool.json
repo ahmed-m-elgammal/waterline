@@ -151,8 +151,7 @@
       "type": "repair",
       "room": "room.standing_pool",
       "requires": {
-        "water_at_most": 0.62,
-        "water_at_least": 0.24
+        "water_at_most": 0.62
       },
       "by": [
         "surface",
@@ -171,7 +170,7 @@
           "note": "the sill is set while the pool still stands"
         }
       ],
-      "doc": "The sill is set at the spillway, which is the one gate this room lets you open too wide. The pair who work the wide bay to dry the room fast are standing on the thing they have to set, and by the time they are there the water that mattered is already leaving.",
+      "doc": "The sill is set at the spillway, which is the one gate this room lets you open too wide. The pair who work the wide bay to dry the room fast are standing on the thing they have to set, and by the time they are there the water that mattered is already leaving. It wants the water at or below 0.62 and it used to want 0.24 as well; the floor is gone, because the water only falls and a slow pair lost the only checkpoint in the room for good without being told. The spillway still drains the pool faster than the sill can be reached, so the room still asks when to stop, and a pair who open it too early still pay for it in time rather than in a run they can never finish.",
       "permanent": true,
       "art_ref": "art.sluice"
     }

@@ -198,6 +198,27 @@ static func _sway(actor: Dictionary, tick: int) -> float:
 		_:
 			return 0.0
 
+## THE SPAN TAKES WEIGHT. A bridge with someone standing on it is a physical fact about the building, not
+## a message from the other player: the span loads and the rope takes strain. That is what lets a diver
+## hold at the right moment without being told, and there is no chat in this game and never will be.
+##
+## It is a function of weight on the crossing cells and of nothing else. It does not say who is on it,
+## which way they came, or what they mean to do. A diver who works out from it that their partner is
+## waiting to cross is reading the building, which is the game.
+static func _span_weight(state, room_def: Dictionary) -> String:
+	var crossing: Dictionary = room_def.get("crossing", {})
+	if crossing.is_empty():
+		return "no span"
+	var cells: Array = crossing.get("surface_cells", [])
+	if cells.is_empty():
+		return "no span"
+	var here: Array = state.actor("surface").get("cell", [])
+	for c in cells:
+		var cell: Array = c
+		if cell.size() == 2 and int(cell[0]) == int(here[0]) and int(cell[1]) == int(here[1]):
+			return "loaded"
+	return "empty"
+
 static func _cage_seen(actor: Dictionary, tick: int) -> String:
 	var lift := str(actor.get("lift", "waiting"))
 	match lift:
@@ -231,6 +252,11 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 			"walking": _own_walk(state.data["actors"]["surface"])["walking"],
 			"steps_left": _own_walk(state.data["actors"]["surface"])["steps_left"]},
 		"landing_state": _landing_state(state),
+		# The landing's name travels with the landing. place_lantern takes a node, and until this was
+		# here no projection carried one: a client that reads only its own screen could stand on the
+		# landing, see landing_state say "open", and still have no word to hang the lantern with. Every
+		# walker in src/replay was handed the node from room content, which is how it went unnoticed.
+		# A name for a place the surface can already see is not information about the other player.
 		"doors": {"surface_entry": (room_def.get("doors", {}).get("surface_entry", []) as Array).duplicate(),
 			"landing": (room_def.get("doors", {}).get("landing", []) as Array).duplicate(),
 			# The name the last verb in the game takes. Without it a player has to guess a string, and
@@ -240,6 +266,14 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		"gates": [],
 		"shafts": [],
 		"repairs": [],
+		# How many channels this room asks for, and how many the pair have opened. The surface is the
+		# layer that opens gates and its screen already carries every gate with its channel number; what
+		# was missing is only the room's own demand. Without it the surface can see an open way to the
+		# landing and have no reason to work a second channel, and the lantern's refusal is the first
+		# and only thing that ever says so, after everything else is done. The under side may not carry
+		# this: the diver's judgement is whether their partner has done their part, and a number there
+		# would answer it. The lint refuses 'channel' on the under projection for exactly that reason.
+		"channels": {"held": int(state.channels_held()), "required": int(state.channels_required())},
 		"lanterns": _canonical_lanterns(state, room_def) if not live_only else _current_lantern(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
@@ -275,7 +309,23 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		})
 	for r in reg.for_room("repair", room):
 		var rec: Dictionary = state.repair(str(r["id"]))
-		out["repairs"].append({"id": str(r["id"]), "available": bool(rec.get("available", false)), "committed": bool(rec.get("committed", false))})
+		var srow := {"id": str(r["id"]), "available": bool(rec.get("available", false)), "committed": bool(rec.get("committed", false))}
+		# The diver's row already names the station a repair is fixed at, because a client that had to
+		# learn the place by failing walks the room first. The surface's row named nothing, so the same
+		# walk-the-room-first shape was on the other screen and nobody noticed: the under side carried
+		# the place and the surface side did not. A cell is the surface's language; this is the place it
+		# must stand, for a repair it may take, and it is room content rather than the other player's
+		# state.
+		#
+		# The principle this rests on, and it will be argued about again: a refusal that names the place
+		# is teaching, not a hint. Trying the verb where you stand is the natural act, and the answer
+		# comes back in the room's own language, so the player does not have to know to look for it.
+		# Withholding the place does not make the room a puzzle; it makes the player walk the room first,
+		# which is the failing-at-it-first shape this game spent a night removing. Withhold the other
+		# player's state and keep the room's own places named.
+		if (r.get("by", []) as Array).has("surface") and r.has("surface_cell"):
+			srow["surface_cell"] = (r["surface_cell"] as Array).duplicate()
+		out["repairs"].append(srow)
 	return out
 
 static func under(state, reg, live_only: bool = false) -> Dictionary:
@@ -295,6 +345,7 @@ static func under(state, reg, live_only: bool = false) -> Dictionary:
 			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
 		"sway": _sway(under_actor, int(state.data["tick"])),
+		"span": _span_weight(state, room_def),
 		"nook": _landing_improvement(state),
 		"met": _landing_met(state),
 		"stations": [],
