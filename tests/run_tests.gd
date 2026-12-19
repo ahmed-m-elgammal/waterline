@@ -21,7 +21,7 @@ const Debug := preload("res://src/core/debug.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 186
+const EXPECTED_CHECKS := 192
 
 var passed := 0
 var failed := 0
@@ -61,6 +61,7 @@ func _initialize() -> void:
 	_t_fixture_clearance()
 	_t_shared_copy_is_clean()
 	_t_debug_surfaces_are_guarded()
+	_t_repair_survives_a_failed_payout()
 	builtin_checks = passed + failed
 	_run_lane_tests()
 	if builtin_checks != EXPECTED_CHECKS:
@@ -534,6 +535,10 @@ func _t_projection_lint() -> void:
 	leak5["rejected"] = [{"reason": "no clutch has caught"}]
 	check(_lint_has(Lint.check("surface", leak5), "per_client_only_field"), "a rejection reason may not ride a projection")
 
+	var leak_money := s_view.duplicate(true)
+	leak_money["chit"] = 10
+	check(_lint_has(Lint.check("surface", leak_money), "key_belongs_to_other_layer"), "a town balance on a screen is refused")
+
 	var leak_shop := s_view.duplicate(true)
 	leak_shop["shop"] = [{"id": "tool.brass_lamp", "affordable": true, "balance": 40}]
 	check(_lint_has(Lint.check("surface", leak_shop), "undeclared_projection_field"), "a wallet number in the shop payload is refused")
@@ -801,6 +806,27 @@ func _t_economy_persistence_and_race() -> void:
 	failed.step()
 	check(not bool(failed.submit({"verb": "commit_repair", "actor": "surface", "repair": claim["repair"]})["ok"]), "a failed town save rejects repair")
 	check(not bool(failed.state.repair(claim["repair"])["committed"]) and not failed_town.has_repair(claim["repair"]) and failed.state.balance("pair", "salvage") == 0, "a failed durable claim changes neither committed state nor balance")
+
+class WalletFailTown extends "res://src/meta/town_store.gd":
+	## A store that saves the repair but cannot write a wallet: the one real payout failure.
+	func set_wallet_currency(currency: String, amount: int) -> void:
+		return
+
+func _t_repair_survives_a_failed_payout() -> void:
+	print("[a payout that fails does not undo the repair]")
+	var reg := _reg()
+	var town := WalletFailTown.new(TMP + "/town_flaky.json")
+	town.load_or_seed()
+	var sim := WorldSim.new(reg, town, null)
+	sim.start_session("room.shaft_nine", "pair.flaky", "sess.flaky")
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	var r := sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})
+	check(bool(r["ok"]), "the commit itself succeeds")
+	check(bool(sim.state.repair("repair.shaft_nine.stair").get("committed", false)), "the repair reads as committed")
+	check(bool(town.has_repair("repair.shaft_nine.stair")), "the town keeps the repair")
+	check(bool(r.get("reward_error", false)), "the failed payout is flagged on the receipt")
+	check(int(town.wallet().get("chit", 0)) == 0, "the chit was not minted")
 
 func _t_utility_privacy_and_lifecycle() -> void:
 	print("[utility lifecycle and role privacy]")

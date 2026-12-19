@@ -56,6 +56,24 @@ in fixtures, no real user data in any save, sample or test file. Test data is in
 lane needs a credential to run something, it comes from the vault at run time and never touches a
 file that can be committed.
 
+## Ruling: what a repair may pay
+
+A repair may pay the pair and the town. It may never pay the profile, and it may never grant a tool
+or an unlock. The reason the profile is banned is the reason the whole game exists: nothing follows
+the player, so no repair ever becomes a transaction for them personally. A pair wallet that dies with
+the session and a town wallet that belongs to the town are both fine, because neither makes the
+kindness into a wage.
+
+The town wallet must always read as the town's, never as the player's. No screen may show a town
+balance in the player's own account. The lint refuses wallet-shaped keys in a projection, so a lane
+that wants to show the player their own currency has to ask for a named field and say whose money it
+is.
+
+The repair row and the payout are two writes to the same store: the repair lands first and stays, and
+a payout that fails is flagged on the receipt (`reward_error`), never retried. Do not build an outbox
+and do not add a second ledger. If anyone ever wants to separate those writes further, that
+separation is a design decision that goes to main.
+
 ## The pinned read is a room-layout constraint, not a tuning knob
 
 A survey tool gives a free reading for a short window, and the fork a player must decide at has to sit

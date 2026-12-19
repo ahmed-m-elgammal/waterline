@@ -58,8 +58,9 @@ docs/                 MODULE_CONTRACT.md (the boundary), DATA_SCHEMA.md (how to 
 
 ## Counts, and why they are pinned
 
-- 136 built-in assertions in `tests/run_tests.gd`, pinned by `EXPECTED_CHECKS`.
+- 192 built-in assertions in `tests/run_tests.gd`, pinned by `EXPECTED_CHECKS`.
 - 68 lane assertions discovered at runtime (L1 59, L4 9), each file declaring its own `CHECKS`.
+- 262 total in the main suite once the two guard assertions are counted.
 - 30 persistence assertions in L3's own process.
 - 69 network assertions in L4's own process, over real UDP sockets.
 
