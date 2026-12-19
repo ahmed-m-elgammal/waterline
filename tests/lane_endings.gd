@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 69
+const CHECKS := 73
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -44,6 +44,7 @@ func run(h) -> void:
 	_t_a_partial_record_gets_the_fallback(h, reg)
 	_t_the_landing_remembers_a_meeting(h, reg)
 	_t_a_run_where_nobody_moved(h, reg)
+	_t_the_towns_last_repair(h, reg)
 
 # --- the vocabulary -----------------------------------------------------------
 ## An ending may only ask what the record answers. The question list lives in code and the clause list
@@ -256,8 +257,8 @@ func _t_a_run_where_nobody_moved(h, reg) -> void:
 	# the fallback would be standing in for a case the game can describe, which is the fault this test
 	# exists because of.
 	var uncovered: Array = []
-	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped"]
-	for mask in range(32):
+	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town"]
+	for mask in range(64):
 		var facts := {"record_complete": true}
 		for i in names.size():
 			facts[names[i]] = bool(mask & (1 << i))
@@ -268,6 +269,34 @@ func _t_a_run_where_nobody_moved(h, reg) -> void:
 
 	var broken := {"record_complete": false, "finished": true, "anyone_acted": true, "someone_stayed_past_the_crossing": true, "someone_held_a_span_nobody_used": false, "someone_held_after_the_other_stopped": false}
 	h.check(str(Ending.choose_from(broken, reg).get("id", "")) == "ending.unrecorded", "and the fallback is left for the record that cannot be trusted")
+
+## The town's scale rather than a room's. A town has a finite number of repairs; the pair who commit
+## the last one close it, and that is an ending rather than a state they sit in. The fact is read from
+## the town through the one path the sim already uses and latched in the record, so an ending still
+## reads only the record and never reaches for the town itself.
+func _t_the_towns_last_repair(h, reg) -> void:
+	print("[the pair who commit the town's last repair get the town's ending]")
+	var path := "user://endings_town.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	for r in reg.of_type("repair"):
+		var rid := str((r as Dictionary).get("id", ""))
+		if rid != REPAIR:
+			town.commit(rid, str((r as Dictionary).get("room", "")), 0)
+	var closing := _play(reg, {"hold": 40, "span": true, "finish": true, "town": town})
+	var rec := Ending.record(closing["sim"].state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.the_last_repair", "the last repair in a town is the town's ending", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["the_last_repair_in_the_town"]), "and the record says why")
+	h.check(not JSON.stringify(Views.surface(closing["sim"].state, reg)).contains("last_repair"), "the fact is in the record and not on a screen somebody is still playing on")
+	var open_path := "user://endings_town_open.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(open_path))
+	var open_town := TownStore.new(open_path)
+	open_town.load_or_seed()
+	var ordinary := _play(reg, {"hold": 40, "span": true, "finish": true, "town": open_town})
+	h.check(str(Ending.record(ordinary["sim"].state, reg).get("ending", "")) == "ending.stayed", "a town with work left still gives the pair their own ending")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(open_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and

@@ -46,6 +46,7 @@ func _init() -> void:
 		"span_cleared_tick": -1,
 		"crossing_complete": false,
 		"crossing_complete_tick": -1,
+		"last_repair_in_town": false,
 		"session_closed": false,
 		"session_closed_at": -1,
 		"session_closed_reason": ""
@@ -353,6 +354,15 @@ func crossing_complete() -> bool:
 
 func crossing_complete_tick() -> int:
 	return int(data["crossing_complete_tick"])
+
+## The town's scale, not the room's: this session committed the town's last uncommitted repair. Latched
+## because it is true from that tick on, and never projected: what the town now is belongs to the
+## ending, not to a screen somebody is still playing on.
+func note_last_repair() -> void:
+	data["last_repair_in_town"] = true
+
+func last_repair_in_town() -> bool:
+	return bool(data["last_repair_in_town"])
 
 ## Closing the session is what unseals the ending, so only the thing that owns the session's life may
 ## call it: the landing beat when both have arrived, or the connection when a seat leaves or idles

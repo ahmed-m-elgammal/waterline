@@ -4,6 +4,24 @@
   "doc": "The endings. Each one is an account of the same thing, which is whether you were seen. Two of them are crossings and two are not, and the crossing ones differ only in whether someone spent something the room had not asked for. The copy carries no numbers: the record carries the numbers, so an ending cannot flatter a player by rounding a hold or inventing a wait. An ending that would have to guess is not here; the fallback says so instead.",
   "defs": [
     {
+      "id": "ending.the_last_repair",
+      "type": "ending",
+      "title": "There is nothing left in this town to mend",
+      "order": 40,
+      "when": [
+        "record_complete",
+        "the_last_repair_in_the_town"
+      ],
+      "lines": [
+        "Every room in this town has been mended, and yours was the last one.",
+        "That is not an achievement and it is not a dead end. It is a fact about the town: nobody who comes after you has anything here to fix.",
+        "What is left is the crossing, which was always the part that took two people."
+      ],
+      "town_lines": [
+        "There is no work left in this town for the next pair. They get the crossing and the quiet."
+      ]
+    },
+    {
       "id": "ending.stayed",
       "type": "ending",
       "title": "One of you stayed",

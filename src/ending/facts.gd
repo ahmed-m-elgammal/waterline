@@ -19,6 +19,7 @@ const NAMES := [
 	"someone_stayed_past_the_crossing",
 	"someone_held_a_span_nobody_used",
 	"someone_held_after_the_other_stopped",
+	"the_last_repair_in_the_town",
 ]
 
 ## Every clause a designer may write: each question, and its negation.
@@ -80,4 +81,5 @@ static func of(state) -> Dictionary:
 		"someone_stayed_past_the_crossing": stayed,
 		"someone_held_a_span_nobody_used": unused,
 		"someone_held_after_the_other_stopped": after,
+		"the_last_repair_in_the_town": bool(state.last_repair_in_town()),
 	}
