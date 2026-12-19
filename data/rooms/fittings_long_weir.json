@@ -1,0 +1,127 @@
+{
+  "schema": "waterline.defs/1",
+  "doc": "Everything mechanical in The Long Weir. Data only: no GDScript names this room.",
+  "defs": [
+    {
+      "id": "gate.long_weir.east",
+      "type": "gate",
+      "room": "room.long_weir",
+      "channel": 1,
+      "surface_cell": [
+        0,
+        1
+      ],
+      "under_station": "st.east",
+      "drain_rate": 0.7,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "art_ref": "art.sluice",
+      "walk_open_at": 0.5
+    },
+    {
+      "id": "gate.long_weir.west",
+      "type": "gate",
+      "room": "room.long_weir",
+      "channel": 2,
+      "surface_cell": [
+        0,
+        2
+      ],
+      "under_station": "st.west",
+      "drain_rate": 0.7,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "art_ref": "art.sluice",
+      "walk_open_at": 0.5
+    },
+    {
+      "id": "shaft.long_weir.east",
+      "type": "shaft",
+      "room": "room.long_weir",
+      "surface_cell": [
+        2,
+        0
+      ],
+      "under_station": "st.east",
+      "channel": 1,
+      "travel_ticks": 8,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.long_weir.west",
+      "type": "shaft",
+      "room": "room.long_weir",
+      "surface_cell": [
+        3,
+        0
+      ],
+      "under_station": "st.west",
+      "channel": 2,
+      "travel_ticks": 8,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.long_weir.east",
+      "type": "clutch",
+      "room": "room.long_weir",
+      "under_station": "st.east",
+      "channel": 1,
+      "grip_ticks": 260,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.long_weir.west",
+      "type": "clutch",
+      "room": "room.long_weir",
+      "under_station": "st.west",
+      "channel": 2,
+      "grip_ticks": 260,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.long_weir.east",
+      "type": "drive",
+      "room": "room.long_weir",
+      "under_station": "st.east",
+      "torque_per_turn": 0.26,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.long_weir.west",
+      "type": "drive",
+      "room": "room.long_weir",
+      "under_station": "st.west",
+      "torque_per_turn": 0.26,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.long_weir.gate",
+      "type": "repair",
+      "room": "room.long_weir",
+      "requires": {
+        "water_at_most": 0.3
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
+      "grants": [
+        {
+          "op": "repair.commit",
+          "repair": "repair.long_weir.gate"
+        },
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the weir gate is hung"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice"
+    }
+  ]
+}

@@ -37,7 +37,10 @@
         "room.shaft_nine",
         "room.slackwater_weir",
         "room.tide_weir",
-        "room.weir_walk"
+        "room.weir_walk",
+        "room.standing_pool",
+        "room.split_lock",
+        "room.long_weir"
       ],
       "inflow_rows": [
         {
