@@ -81,10 +81,13 @@ func _the_way_up_is_unmarked(h, reg) -> void:
 				marked = true
 		if not marked:
 			unmarked.append(str(rd.get("id", "")))
-	h.check(crossing == 9, "nine rooms have a crossing block", str(crossing))
-	h.check(unmarked.size() == 4,
-		"the way up is unmarked in exactly four of them, and those are four the walker cannot finish",
-		str(unmarked))
+	h.check(crossing >= 9, "the game has crossing rooms to check", str(crossing))
+	# This was a pinned count of four, which was a fact about the content on the day it was written:
+	# four rooms did not mark their way up and the walker could not finish any of them. The content
+	# changed, so the pin became the assertion it was standing in for. A count here would only ever
+	# tell us that the content moved; this tells us whether the fault is back.
+	h.check(unmarked.is_empty(),
+		"every crossing room marks its way up, so a diver can find it", str(unmarked))
 
 # --- 4 and 5. the lift, and the way back --------------------------------------
 func _the_lift_cannot_be_boarded_from_the_exit(h, reg) -> void:
@@ -158,7 +161,10 @@ func _the_lift_cannot_be_boarded_from_the_exit(h, reg) -> void:
 func _the_player_is_deterministic(h, reg) -> void:
 	var a := Driver.run_one(reg, "room.low_market", 4, 1000, {"max_ticks": 400})
 	var b := Driver.run_one(reg, "room.low_market", 4, 1000, {"max_ticks": 400})
-	h.check(bool(a["finished"]) and int(a["ticks"]) == int(b["ticks"]) and int(a["intents"]) == int(b["intents"]),
+	# Whether the run finishes is the sweep's question, not this one: this is only about the player
+	# being the same player twice, which is what makes a diff between two sweeps mean anything.
+	h.check(int(a["ticks"]) == int(b["ticks"]) and int(a["intents"]) == int(b["intents"])
+		and str(a["surface"]["stuck"]) == str(b["surface"]["stuck"]),
 		"a fresh town and the same player make the same run, tick for tick",
 		"%d vs %d" % [int(a["ticks"]), int(b["ticks"])])
 

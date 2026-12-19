@@ -74,6 +74,17 @@ with no finishes behind it is a wall, and an entry with many is a nuisance.
 
 The judgement comes from one table at the top of `sweep.gd`. Change it there, not in the markdown.
 
+## The first suspect is the player
+
+The walker once reported every room in the game as unwinnable, and the game was fine: the player held a
+goal and never reconsidered it, so a repair that came dry while it was walking to a sluice was ignored
+for the rest of the run. A goal is a decision, and a decision has to be revisited when the screen
+changes.
+
+So when a run says a room is broken, check the player before the room. Three questions, in order: did it
+ever see the thing it says is missing; did it have a goal that stopped it looking; and did the game
+refuse it with words, or with silence. A finding that survives those three is a finding.
+
 ## Running it forever
 
 The sweep is the whole thing: point it at `main`, keep the trace, and compare. A room that breaks
