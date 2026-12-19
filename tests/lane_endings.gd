@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 85
+const CHECKS := 88
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -47,6 +47,7 @@ func run(h) -> void:
 	_t_the_towns_last_repair(h, reg)
 	_t_letting_go_early_is_not_a_stay(h, reg, stayed)
 	_t_the_span_closed_under_somebody(h, reg)
+	_t_a_hold_the_cage_carried(h, reg)
 	_t_the_set_is_a_set(h, reg)
 
 # --- the vocabulary -----------------------------------------------------------
@@ -380,6 +381,19 @@ func _t_the_set_is_a_set(h, reg) -> void:
 			overlaps.append(str(mask))
 	h.check(overlaps.is_empty(), "a run cannot be both a pair who tried and a pair who never moved", str(overlaps))
 
+## The other half of the same rule, and the one the tide created. A player who reaches for the brake
+## while the cage is standing at the landing is held to the cage's departure whether they meant it or
+## not. The record must not call that a stay: they asked for five ticks and the mechanism gave them
+## thirty, and the ending that says "one of you stayed" has to be about a choice.
+func _t_a_hold_the_cage_carried(h, reg) -> void:
+	print("[a hold the cage carried is not a stay]")
+	var played := _play(reg, {"hold": 5, "span": true, "finish": true, "cage_away": false})
+	var rec := Ending.record(played["sim"].state, reg)
+	var hold := _hold_row(rec)
+	h.check(not hold.is_empty() and int(hold["held"]["released_at"]) > int(hold["held"]["asked_until"]), "the mechanism held them past what they asked for", str(hold.get("held", {})))
+	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "and the record does not call that a stay")
+	h.check(str(rec.get("ending", "")) != "ending.stayed", "so the ending it earns is not the stay", str(rec.get("ending", "")))
+
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and
 ## the tick the brake was asked for, so a caller can measure the crossing rather than assume it.
@@ -396,6 +410,13 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 	_step(sim, "under", {"verb": "turn_wheel", "turns": 4})
 	sim.step(20)
 	_drain(sim)
+	# A hold taken while the cage is standing at the landing is carried to its departure whether the
+	# player meant it or not, because the mechanism keeps its promise about the ride. The honest way to
+	# choose when to let go is to take the brake before the cage arrives or after it has gone, so these
+	# scenarios wait for it to go: then the asked tick is honoured to the tick and the record shows a
+	# choice rather than a promise being kept.
+	if bool(opts.get("cage_away", true)):
+		_wait(sim, func() -> bool: return str(sim.state.actor("under")["lift"]) == "missed")
 	_walk(sim, "surface", "7,2")
 	_step(sim, "surface", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.south"})
 	sim.step(10)
