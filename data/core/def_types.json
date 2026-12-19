@@ -629,6 +629,17 @@
         },
         "auto_commit_repairs": {
           "kind": "bool"
+        },
+        "walk": {
+          "kind": "dict",
+          "doc": "Travel cost for rooms that author no crossing beat.",
+          "fields": {
+            "ticks_per_cell": {
+              "kind": "int",
+              "required": true,
+              "min": 1
+            }
+          }
         }
       }
     },

@@ -13,13 +13,13 @@ static func run(session, trace: Array = []) -> Dictionary:
 		"steps": []
 	}
 	# 1. The surface player walks to the north shaft mouth and drops the keyed plumb.
-	_step(session, trace, out, "surface", {"verb": "walk", "to": "3,1"})
+	_walk(session, trace, out, "surface", "3,1")
 	_step(session, trace, out, "surface", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.north"})
 	session.tick(10)
 	trace.append("tick 10: channel selected = %d" % int(session.sim.state.data["selected_channel"].get("room.shaft_nine", -1)))
 
 	# 2. The under player walks to the west bay, feels the clutch that caught, and turns the wheel.
-	_step(session, trace, out, "under", {"verb": "walk", "to": "st.west"})
+	_walk(session, trace, out, "under", "st.west")
 	_step(session, trace, out, "under", {"verb": "grip_clutch", "clutch": "clutch.shaft_nine.west"})
 	_step(session, trace, out, "under", {"verb": "turn_wheel", "turns": 4})
 	session.tick(20)
@@ -44,7 +44,7 @@ static func run(session, trace: Array = []) -> Dictionary:
 		out["inherited"] = true
 	else:
 		_step(session, trace, out, "surface", {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"})
-	_step(session, trace, out, "surface", {"verb": "walk", "to": "10,1"})
+	_walk(session, trace, out, "surface", "10,1")
 	_step(session, trace, out, "surface", {"verb": "place_lantern", "node": "landing.east"})
 
 	var st = session.sim.state
@@ -54,6 +54,16 @@ static func run(session, trace: Array = []) -> Dictionary:
 	out["lanterns"] = (st.data["lanterns"] as Array).size()
 	out["lift_missed"] = bool(st.data["actors"]["under"].get("lift_missed", false))
 	return out
+
+## Walks are routes now, not teleports: submit, then let the clock run until the actor arrives.
+static func _walk(session, trace: Array, out: Dictionary, layer: String, to: String) -> Dictionary:
+	var r := _step(session, trace, out, layer, {"verb": "walk", "to": to})
+	if bool(r.get("ok", false)):
+		var guard := 0
+		while not (session.sim.state.actor(layer).get("walk", {}) as Dictionary).is_empty() and guard < 400:
+			session.tick(1)
+			guard += 1
+	return r
 
 static func _step(session, trace: Array, out: Dictionary, layer: String, intent: Dictionary) -> Dictionary:
 	var r: Dictionary = session.submit(layer, intent)

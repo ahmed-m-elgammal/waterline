@@ -40,7 +40,10 @@
         "meeting",
         "lantern"
       ],
-      "auto_commit_repairs": false
+      "auto_commit_repairs": false,
+      "walk": {
+        "ticks_per_cell": 4
+      }
     }
   ]
 }

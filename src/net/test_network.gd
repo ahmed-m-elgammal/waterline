@@ -78,6 +78,11 @@ func _authority_test() -> void:
 	_check(local.view("other").is_empty(), "unknown local layers fail closed instead of falling through to under")
 	_check(not local.submit("other", {"verb": "walk", "actor": "surface", "to": "3,1"})["ok"], "unknown local seat cannot submit as surface")
 	_check(local.submit("surface", {"verb": "walk", "actor": "under", "to": "3,1"})["ok"], "Loopback keeps caller-selected seat, not payload actor")
+	# Walks are priced routes now: let the surface player arrive before reading the view.
+	var guard := 0
+	while not (local.sim.state.actor("surface").get("walk", {}) as Dictionary).is_empty() and guard < 400:
+		local.tick(1)
+		guard += 1
 	var copy := local.view("surface")
 	copy["you"]["cell"][0] = -1
 	if not copy["events"].is_empty():
@@ -106,6 +111,7 @@ func _disconnect_test() -> void:
 	_check(not _send(host, "b", {"verb": "turn_wheel", "turns": 1.9}), "a fractional turn is not rounded into a valid move")
 	_check(not _send(host, "b", {"verb": "turn_wheel", "turns": 1, "layer": "surface"}), "an extra intent field fails closed")
 	_check(_send(host, "a", {"verb": "walk", "to": "3,1"}), "surface walks to the plumb point")
+	host.tick(40)
 	_check(_send(host, "a", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.north"}), "surface drops the plumb")
 	host.tick(10)
 	_check(_send(host, "b", {"verb": "walk", "to": "st.west"}), "under finds their drive")

@@ -123,10 +123,10 @@ func _tick() -> void:
 	_drain()
 	_check_repairs()
 	Economy.expire_readings(state, reg, ctx)
+	_advance_walk("surface")
+	_advance_walk("under")
 	if not crossing.is_empty():
 		_advance_lift()
-		_advance_walk("surface")
-		_advance_walk("under")
 		if bool(state.brake().get("held", false)) and state.tick() >= int(state.brake()["release_tick"]):
 			state.set_brake({"held": false})
 			if state.is_crossing_cell(state.actor("surface")["cell"]):
@@ -339,20 +339,24 @@ func _do_walk(actor: String, to: String) -> Dictionary:
 		if parts.size() != 2 or not parts[0].strip_edges().is_valid_int() or not parts[1].strip_edges().is_valid_int():
 			return _reject("walk", actor, "surface walk target must be 'x,y'")
 		var cell := [int(parts[0].strip_edges()), int(parts[1].strip_edges())]
-		if not crossing.is_empty():
-			return _walk_surface(cell)
-		if not _walkable("surface", cell):
-			return _reject("walk", actor, "surface cell %s is blocked or outside the room" % str(cell))
-		state.set_actor("surface", {"cell": cell})
-		Economy.actor_moved(state, reg, ctx, actor)
-		return _ok("walk", actor, "surface at %s" % str(cell))
-	if not crossing.is_empty():
-		return _walk_under(to)
-	if not _station_cell(to).is_empty():
-		state.set_actor("under", {"station": to})
-		Economy.actor_moved(state, reg, ctx, actor)
-		return _ok("walk", actor, "under at %s" % to)
-	return _reject("walk", actor, "no station '%s' in %s" % [to, room_id])
+		return _walk_surface(cell)
+	if crossing.is_empty():
+		return _walk_under_legacy(to)
+	return _walk_under(to)
+
+## The same priced route in a room with no crossing beat: station to station, paying ticks per cell.
+func _walk_under_legacy(dest: String) -> Dictionary:
+	var you: Dictionary = state.actor("under")
+	if not (you.get("walk", {}) as Dictionary).is_empty():
+		return _reject("walk", "under", "you are still on your way")
+	if str(you.get("station", "")) == dest:
+		return _ok("walk", "under", "you are already there")
+	var from: Array = you.get("cell", _station_cell(str(you.get("station", ""))))
+	var steps: Array = []
+	if not _append_under_route(steps, from, dest):
+		return _reject("walk", "under", "there's no way to that station")
+	_begin_walk("under", steps)
+	return _ok("walk", "under", "on your way to %s" % dest)
 
 # --- spatial crossing ---------------------------------------------------------
 func _walkable(layer: String, cell: Array) -> bool:
@@ -397,7 +401,10 @@ func _same_cell(a: Array, b: Array) -> bool:
 	return a.size() == 2 and b.size() == 2 and int(a[0]) == int(b[0]) and int(a[1]) == int(b[1])
 
 func _walk_ticks() -> int:
-	return maxi(1, int(crossing.get("walk_ticks_per_cell", 1)))
+	var authored := int(crossing.get("walk_ticks_per_cell", 0))
+	if authored > 0:
+		return authored
+	return maxi(1, int(rules.get("walk", {}).get("ticks_per_cell", 4)))
 
 func _begin_walk(actor: String, steps: Array) -> void:
 	state.set_actor(actor, {"walk": {"steps": steps, "next_tick": state.tick() + _walk_ticks()}})
@@ -489,7 +496,7 @@ func _advance_walk(actor: String) -> void:
 	if next.has("station"):
 		var station := str(next["station"])
 		state.set_actor(actor, {"station": station})
-		if station == str(crossing["under_lift_exit_station"]) and str(you["lift"]) == "riding":
+		if crossing.has("under_lift_exit_station") and station == str(crossing["under_lift_exit_station"]) and str(you["lift"]) == "riding":
 			state.set_actor(actor, {"lift": "arrived"})
 	state.advance_route(actor, state.tick() + _walk_ticks())
 

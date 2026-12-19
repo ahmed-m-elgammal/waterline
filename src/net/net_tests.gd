@@ -28,6 +28,10 @@ func run(h) -> void:
 	s.start("room.shaft_nine", "pair.net", "sess.net")
 	var walked := s.submit("under", {"verb": "walk", "to": "st.west", "actor": "surface"})
 	h.check(bool(walked.get("ok", false)), "the connection's layer wins over a forged payload actor")
+	var guard := 0
+	while not (s.sim.state.actor("under").get("walk", {}) as Dictionary).is_empty() and guard < 400:
+		s.tick(1)
+		guard += 1
 	h.check(str(s.view("under")["you"]["station"]) == "st.west", "the under actor moved")
 	h.check(not bool(s.submit("under", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.north"}).get("ok", false)), "the under connection cannot drop a plumb")
 	h.check(not bool(s.submit("surface", {"verb": "turn_wheel", "turns": 1}).get("ok", false)), "the surface connection cannot turn the wheel")

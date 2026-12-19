@@ -100,6 +100,21 @@ func _reg() -> DefRegistry:
 	reg.load_all("res://data")
 	return reg
 
+## Walk, then let the clock run until the actor is standing still. Walks are priced routes now.
+## Submit a walk and wait for it to finish. Walks cost ticks in every room now.
+func _walk_to(sim, layer: String, to: String) -> bool:
+	var r: Dictionary = sim.submit({"verb": "walk", "actor": layer, "to": to})
+	if not bool(r.get("ok", false)):
+		return false
+	_arrive(sim, layer)
+	return true
+
+func _arrive(sim, layer: String) -> void:
+	var guard := 0
+	while not (sim.state.actor(layer).get("walk", {}) as Dictionary).is_empty() and guard < 400:
+		sim.step(1)
+		guard += 1
+
 func _new_sim(reg, town = null, profile = null) -> WorldSim:
 	var sim := WorldSim.new(reg, town, profile)
 	sim.start_session("room.shaft_nine", "pair.test", "sess.test")
@@ -173,6 +188,7 @@ func _t_projection_firewall() -> void:
 	var reg := _reg()
 	var sim := _new_sim(reg)
 	sim.submit({"verb": "walk", "actor": "surface", "to": "3,1"})
+	_arrive(sim, "surface")
 	sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.north"})
 	sim.step(10)
 	var s := JSON.stringify(Views.surface(sim.state, reg), "", true).to_lower()
@@ -214,6 +230,7 @@ func _t_solo_surface_cannot_finish() -> void:
 	var reg := _reg()
 	var sim := _new_sim(reg)
 	sim.submit({"verb": "walk", "actor": "surface", "to": "3,1"})
+	_arrive(sim, "surface")
 	sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.north"})
 	sim.step(200)
 	var refused := sim.submit({"verb": "turn_wheel", "actor": "surface", "turns": 5})
@@ -230,6 +247,7 @@ func _t_solo_under_cannot_finish() -> void:
 	var reg := _reg()
 	var sim := _new_sim(reg)
 	sim.submit({"verb": "walk", "actor": "under", "to": "st.west"})
+	_arrive(sim, "under")
 	var grip := sim.submit({"verb": "grip_clutch", "actor": "under", "clutch": "clutch.shaft_nine.west"})
 	check(bool(grip["ok"]) and str(grip.get("detail", "")).contains("nothing caught"), "the clutch is slack with no channel selected")
 	for _i in 6:
@@ -342,10 +360,12 @@ func _t_new_channel_is_data_only() -> void:
 	var sim := WorldSim.new(reg, null, null)
 	sim.start_session("room.shaft_nine", "pair.third", "sess.third")
 	sim.submit({"verb": "walk", "actor": "surface", "to": "8,2"})
+	_arrive(sim, "surface")
 	var drop := sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": "shaft.shaft_nine.third"})
 	check(bool(drop["ok"]), "the new shaft takes a plumb", str(drop.get("reason", "")))
 	sim.step(6)
 	sim.submit({"verb": "walk", "actor": "under", "to": "st.east"})
+	_arrive(sim, "under")
 	var grip := sim.submit({"verb": "grip_clutch", "actor": "under", "clutch": "clutch.shaft_nine.third"})
 	check(bool(grip["ok"]) and str(grip.get("detail", "")).contains("caught"), "the new clutch caught on channel 3", str(grip.get("detail", "")))
 	sim.submit({"verb": "turn_wheel", "actor": "under", "turns": 5})
@@ -596,6 +616,7 @@ func _t_lantern_node_is_a_place() -> void:
 	var reg := _reg()
 	var sim := _new_sim(reg)
 	sim.submit({"verb": "walk", "actor": "surface", "to": "10,1"})
+	_arrive(sim, "surface")
 	var junk := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "buy my course at example dot com"})
 	check(not bool(junk["ok"]), "free text is refused at the sim")
 	check((sim.state.data["lanterns"] as Array).is_empty(), "and nothing was persisted")
@@ -895,14 +916,14 @@ func _t_authored_economy_fixtures() -> void:
 	Wallets.grant(sim.state, "service_tab", 2, reg, sim.ctx, "surface")
 	var buy := {"verb": "buy", "actor": "surface", "def": "tool.lane_glass"}
 	check(not bool(sim.submit(buy)["ok"]), "a request made away from a rack does not fit or charge")
-	check(bool(sim.submit({"verb": "walk", "actor": "surface", "to": "1,4"})["ok"]) and bool(sim.submit(buy)["ok"]), "the room's same-layer rack enables fitting")
+	check(_walk_to(sim, "surface", "1,4") and bool(sim.submit(buy)["ok"]), "the room's same-layer rack enables fitting")
 	var read := {"verb": "use_tool", "actor": "surface", "tool": "tool.lane_glass"}
 	check(not bool(sim.submit(read)["ok"]), "a rack is not a survey mark")
-	check(bool(sim.submit({"verb": "walk", "actor": "surface", "to": "2,4"})["ok"]) and bool(sim.submit(read)["ok"]), "an authored matching mark starts the read")
-	check(bool(sim.submit({"verb": "walk", "actor": "under", "to": "st.test_echo"})["ok"]) and bool(sim.submit({"verb": "use_tool", "actor": "under", "tool": "tool.echo_fork"})["ok"]), "an Under mark is reachable through its neutral station")
+	check(_walk_to(sim, "surface", "2,4") and bool(sim.submit(read)["ok"]), "an authored matching mark starts the read")
 	sim.step(10)
 	check(bool(sim.submit({"verb": "use_tool", "actor": "surface", "tool": "tool.lane_glass", "pin": true})["ok"]), "the real fixture can pin an authored reading")
-	check(bool(sim.submit({"verb": "walk", "actor": "surface", "to": "4,4"})["ok"]) and not Economy.reading(sim.state, "surface").is_empty(), "the player can carry a pin to a nearby fork")
-	check(bool(sim.submit({"verb": "walk", "actor": "surface", "to": "10,4"})["ok"]) and Economy.reading(sim.state, "surface").is_empty(), "a player leaving the configured locality loses the pin immediately")
-	sim.step(5)
+	check(_walk_to(sim, "surface", "4,4") and not Economy.reading(sim.state, "surface").is_empty(), "the player can carry a pin to a nearby fork")
+	check(_walk_to(sim, "surface", "10,4") and Economy.reading(sim.state, "surface").is_empty(), "a player leaving the configured locality loses the pin immediately")
+	check(_walk_to(sim, "under", "st.test_echo") and bool(sim.submit({"verb": "use_tool", "actor": "under", "tool": "tool.echo_fork"})["ok"]), "an Under mark is reachable through its neutral station")
+	sim.step(20)
 	check(not Economy.reading(sim.state, "under").is_empty(), "the other role's survey continues on its own fixture clock")
