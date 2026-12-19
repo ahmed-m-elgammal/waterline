@@ -59,10 +59,9 @@ func _the_lantern_node_is_silent(h, reg) -> void:
 	s.start(room, "pair.t", "sess.t")
 	var wrong := s.submit("surface", {"verb": "place_lantern", "node": "landing"})
 	var right := s.submit("surface", {"verb": "place_lantern", "node": node})
-	# This asserted the silence, which was the bug: a guessed node was refused with an empty reason, in
-	# every room, and this test made that look intended. A player that only sees its own screen found it.
-	var wrong_reason := str(wrong.get("reason", ""))
-	h.check(not bool(wrong.get("ok", false)) and wrong_reason.contains(node),
+	# This used to assert the silence, which was the fault: a guessed node was refused with an empty
+	# reason and this test made that look intended. The room names its own landing now.
+	h.check(not bool(wrong.get("ok", false)) and str(wrong.get("reason", "")).contains(node),
 		"the lantern refuses a guessed node and names the room's own landing", str(wrong))
 	h.check(str(right.get("reason", "")) != "",
 		"the same verb at the same place says something once the node is right", str(right))
@@ -159,9 +158,10 @@ func _the_lift_cannot_be_boarded_from_the_exit(h, reg) -> void:
 	# This asserted that the way back was closed, which was the fault: riding up into a room that is not
 	# held is a mistake the game invites, and a dead end punished it with a fault instead of with time.
 	var back := s.submit("under", {"verb": "walk", "to": other})
-	var back_ok := bool(back.get("ok", false))
+	# This used to assert a dead end, which was the fault: riding up into a room that is not held is a
+	# mistake the game invites, and it costs the climb and the lift cycle rather than the run.
 	var back_detail := str(back.get("detail", "")) + str(back.get("reason", ""))
-	h.check(back_ok and back_detail.find("climb back down") >= 0,
+	h.check(bool(back.get("ok", false)) and back_detail.find("climb back down") >= 0,
 		"a diver who rides up into an unheld room can climb back down", str(back))
 
 # --- 6. the same run twice is the same run ------------------------------------

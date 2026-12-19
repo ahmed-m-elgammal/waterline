@@ -24,6 +24,9 @@ extends RefCounted
 ##     chose to hold the brake (the mechanic) or was never given a chance to board (a fault).
 
 const DEAD_TICKS := 90
+## A shaft this player has just dropped on is not dead for as long as a refusal is: the weight lands in
+## a few ticks and the diver is either there or not. This was 90 and it outlived the player's patience.
+const SPENT_SHAFT_TICKS := 45
 const NODE_GUESS := "landing"
 
 ## Breadth-first over the cells a projection says are walkable.
@@ -128,7 +131,10 @@ class Player extends RefCounted:
 		rng.seed = seed_value
 		patience = 170 + rng.randi_range(0, 80)
 		riding_first = rng.randf() < 0.5
-		hold_ticks = 30 + rng.randi_range(0, 25)
+		# Long enough to cover a slow walk across a span. A hold that ends before the other player is
+		# across closes the bridge under them, and a person holding for somebody they cannot see holds
+		# for longer than they think they need to.
+		hold_ticks = 70 + rng.randi_range(0, 25)
 		# Going to the way up and waiting there is the obvious thing to do with a finished room. It is
 		# also the thing this game may not allow, and that is worth finding out half the time.
 		waits_at_the_exit = rng.randf() < 0.5
@@ -139,14 +145,38 @@ class Player extends RefCounted:
 		view = v
 		tick = int(v.get("tick", tick))
 		visited[str(_place())] = true
+		if layer == "surface":
+			for st0 in view.get("shafts", []):
+				var sd0: Dictionary = st0
+				var sid0 := str(sd0.get("id", ""))
+				if bool(sd0.get("loaded", false)):
+					if not learned.has("loaded_since|" + sid0):
+						learned["loaded_since|" + sid0] = tick
+				else:
+					learned.erase("loaded_since|" + sid0)
+			_check_drops()
 		if layer == "under":
+			var sp0 := str(view.get("span", "no span"))
+			if sp0 == "loaded":
+				learned["saw_load"] = true
+			elif sp0 == "clear" and bool(learned.get("saw_load", false)):
+				learned["crossed"] = true
 			_feel_the_cage()
+			# "That sluice is already open" is about the catch that was holding when it was said. A
+			# catch that has let go means the next weight on that channel is new work at the same bay,
+			# and a room with a sluice that falls shut needs that bay again.
+			for st in view.get("stations", []):
+				var sd: Dictionary = st
+				if not bool(sd.get("caught", false)):
+					learned.erase("open|" + str(sd.get("id", "")))
 		var sig := _signature()
 		if sig != last_sig:
 			last_sig = sig
 			idle_since = tick
 		var limit := patience
-		if bool(learned.get("wait_at_landing", false)):
+		if bool(learned.get("wait_at_landing", false)) or bool(learned.get("own_wait", false)):
+			# It has done a thing and is waiting for the room to answer. A person waits far longer
+			# for an answer to their own action than for something to turn up.
 			limit = patience * 3
 		if tick - idle_since >= limit and stuck.is_empty() and not left:
 			# A person does not stand in a room forever. This is the moment they decide to leave, and
@@ -223,15 +253,28 @@ class Player extends RefCounted:
 
 	# --- the surface ----------------------------------------------------------
 	func _surface() -> Dictionary:
+		# Standing on the landing with the work done, the lamp is the act. It is the one verb that tells
+		# this player what the room still wants, and a person who has walked to the landing does not look
+		# around it instead of asking. The refusal is the answer, not a failure.
+		var me0: Array = view.get("you", {}).get("cell", [])
+		var landing0: Array = view.get("doors", {}).get("landing", [])
+		if _same(me0, landing0) and _repairs_done() and bool(learned.get("moved", false)) \
+				and not _is_dead("lantern|" + _node_name()):
+			goal = {}
+			return {"verb": "place_lantern", "node": _node_name()}
 		if not goal.is_empty() and not _surface_goal_valid():
 			goal = {}
 		if goal.is_empty():
 			goal = _surface_goal()
 		if not goal.is_empty():
 			return _surface_pursue()
-		if _waiting_on_the_world():
-			# A weight is in the air. Watching it fall is the work.
-			return {}
+		# A person who has finished the work does not stand at a shaft waiting for it to do something.
+		# They walk the room looking for the way on, and in a room with a crossing the way on is the
+		# bridge, which is walkable only while the other side holds it.
+		if not _repairs_done() and (_waiting_on_the_world() or _shaft_soon()):
+			# A weight is in the air, or the shaft worth dropping on is one this player used a moment
+			# ago. Either way it knows what it is waiting for, so this is a wait, not an ending.
+			return _idle("the weight is down and nothing has come of it yet", "wait_partner")
 		var me: Array = view.get("you", {}).get("cell", [])
 		var look := _look_step(me)
 		if not look.is_empty():
@@ -239,6 +282,10 @@ class Player extends RefCounted:
 			return _surface_pursue()
 		if _repairs_done():
 			return _idle("the work is done and there is no way from here to the landing", "cannot_reach")
+		for k in learned.keys():
+			var nk := str(k)
+			if nk.begins_with("no_effect|") and _is_dead(nk):
+				return _idle("the weight went down %s and the sluice it feeds never moved" % nk.substr(10), "wait_partner")
 		if not bool(learned.get("dropped", false)):
 			return _idle("nothing on this screen can be acted on: no repair, no sluice, no landing", "nothing_to_do")
 		# The weights are down and nothing has come of them yet. That is not the same as having no
@@ -246,9 +293,33 @@ class Player extends RefCounted:
 		# outlives its patience, and then it is a pair deadlock.
 		return _idle("the weights are down and nothing has come of them yet", "wait_partner")
 
+	## A shaft worth dropping on that is only excluded because this player used it a moment ago.
+	func _shaft_soon() -> bool:
+		if bool(learned.get("wait_at_landing", false)) and _repairs_done() and not bool(learned.get("short", false)):
+			return false
+		for s in view.get("shafts", []):
+			var sd: Dictionary = s
+			var id := str(sd.get("id", ""))
+			if not _is_dead("shaft|" + id) or _is_dead("no_effect|" + id):
+				continue
+			if not _channel_has_gate(int(sd.get("channel", -1))):
+				continue
+			if _gate_open_of(int(sd.get("channel", -1))) < 0.99:
+				return true
+		return false
+
+	## A weight is in the air, which is a reason to watch rather than drop another. It stops being one
+	## when it has not moved for longer than a fall takes: by then it has landed, whatever the screen
+	## still says about it. A player that waits for a load to stop being loaded waits for ever.
+	func _shaft_in_the_air(sd: Dictionary) -> bool:
+		if not bool(sd.get("loaded", false)):
+			return false
+		var id := str(sd.get("id", ""))
+		return tick - int(learned.get("loaded_since|" + id, tick)) < 8 + pace * 2
+
 	func _waiting_on_the_world() -> bool:
 		for s in view.get("shafts", []):
-			if bool((s as Dictionary).get("loaded", false)):
+			if _shaft_in_the_air(s as Dictionary):
 				return true
 		return false
 
@@ -256,13 +327,17 @@ class Player extends RefCounted:
 		var me: Array = view.get("you", {}).get("cell", [])
 		for r in view.get("repairs", []):
 			var rd: Dictionary = r
-			if bool(rd.get("committed", false)) or not bool(rd.get("available", false)):
+			if bool(rd.get("committed", false)):
 				continue
 			var id := str(rd.get("id", ""))
 			if _is_dead("commit|" + id) or bool(learned.get("not_mine|" + id, false)):
 				continue
 			# A dry repair is the room asking to be fixed. It does not say where it is, so a person
-			# tries it from where they stand and learns the spot from the refusal.
+			# tries it from where they stand and learns the spot from the refusal. A repair whose spot
+			# this player has been told is worth standing at even before it opens: this room's near side
+			# is a pocket, and standing still in it is an act.
+			if not bool(rd.get("available", false)) and not learned.has("repair_cell|" + id):
+				continue
 			learned["wait_at_landing"] = false
 			return {"kind": "commit", "id": id, "cell": learned.get("repair_cell|" + id, [])}
 		if _waiting_on_the_world():
@@ -281,9 +356,16 @@ class Player extends RefCounted:
 			learned["wait_at_landing"] = false
 		# The work is done: the lamp is the next thing a person does, and if the room wants more
 		# channels it will say so. Pushing a sluice from half open to wide open is not a plan.
-		if _repairs_done() and not bool(learned.get("short", false)) and not _is_dead("lantern|" + _node_name()):
+		# The lamp is also the room's own answer to "how many channels does this still want". A person
+		# who has been given a number asks again once the work has moved: a count asked once is a
+		# count from before the last weight went down.
+		# The landing, whenever there is a way to it. An open crossing is the way to the landing and not
+		# one more place to look: it is the only thing a surface player can do with it, and the only
+		# moment it can be done. Being short of channels is not a reason to stay on this side either -
+		# the landing says what it still wants when the lamp is offered.
+		if _repairs_done():
 			var lamp := _landing_goal(me)
-			if not lamp.is_empty():
+			if not lamp.is_empty() and not _is_dead("lantern|" + _node_name()):
 				return lamp
 		var shaft := _pick_shaft(me)
 		if not shaft.is_empty():
@@ -315,19 +397,25 @@ class Player extends RefCounted:
 				for r in view.get("repairs", []):
 					var rd: Dictionary = r
 					if str(rd.get("id", "")) == cid:
-						return bool(rd.get("available", false)) and not bool(rd.get("committed", false))
+						if bool(rd.get("committed", false)):
+							return false
+						# Told where it is, this player waits there for it to open.
+						return bool(rd.get("available", false)) or learned.has("repair_cell|" + cid)
 				return false
 			"shaft":
 				# Something dry to fix outranks a sluice. A person drops what they were doing.
 				for r in view.get("repairs", []):
 					var rd: Dictionary = r
-					if bool(rd.get("available", false)) and not bool(rd.get("committed", false)):
-						if not _is_dead("commit|" + str(rd.get("id", ""))):
-							return false
+					var rid0 := str(rd.get("id", ""))
+					if bool(rd.get("committed", false)):
+						continue
+					var named := learned.has("repair_cell|" + rid0)
+					if (bool(rd.get("available", false)) or named) and not _is_dead("commit|" + rid0):
+						return false
 				for s in view.get("shafts", []):
 					var sd: Dictionary = s
 					if str(sd.get("id", "")) == str(goal.get("id", "")):
-						if bool(sd.get("loaded", false)):
+						if _shaft_in_the_air(sd):
 							# it is in the air: wait, and do not drop a second one
 							return false
 						return _gate_open_of(int(sd.get("channel", -1))) < 0.99
@@ -347,6 +435,13 @@ class Player extends RefCounted:
 				if cell.is_empty():
 					return {"verb": "commit_repair", "repair": str(goal.get("id", ""))}
 				if _same(me, cell):
+					for r in view.get("repairs", []):
+						var rd3: Dictionary = r
+						if str(rd3.get("id", "")) == str(goal.get("id", "")) and not bool(rd3.get("available", false)):
+							# Standing at the place the room named, waiting for it to open. That is a
+							# thing to do, and it is what this room wants while the other side works.
+							learned["own_wait"] = true
+							return {}
 					return {"verb": "commit_repair", "repair": str(goal.get("id", ""))}
 				return _walk_cell(me, cell, "commit|" + str(goal.get("id", "")))
 			"shaft":
@@ -374,12 +469,15 @@ class Player extends RefCounted:
 
 	func _walk_cell(me: Array, cell: Array, key: String) -> Dictionary:
 		var route := Nav.path(me, cell, view.get("grid", [0, 0]), view.get("blocked", []))
-		if route.is_empty():
+		if route.is_empty() and not _same(me, cell):
 			# no way from here to there right now. A person does not keep pushing at a shut door.
 			_mark_dead(key)
 			goal = {}
 			return {}
-		return {"verb": "walk", "to": _cell_str(route[0])}
+		# The walk takes the place, not the next step. A person says "the landing" and walks there; a
+		# player that re-asks for one cell at a time spends its whole pace standing still, and at a
+		# slow pace that is the difference between a finished room and a run that runs out of time.
+		return {"verb": "walk", "to": _cell_str(cell)}
 
 	## A sluice opens when a weight goes down a shaft and somebody underneath takes the load. This
 	## player can only do the half it can see: pick a shaft whose way is still shut, get to its mouth,
@@ -388,7 +486,7 @@ class Player extends RefCounted:
 		if bool(learned.get("wait_at_landing", false)) and _repairs_done() and not bool(learned.get("short", false)):
 			return {}
 		for s in view.get("shafts", []):
-			if bool((s as Dictionary).get("loaded", false)):
+			if _shaft_in_the_air(s as Dictionary):
 				# the weight is in the air; a person watches it fall rather than dropping another
 				return {}
 		var untouched: Array = []
@@ -397,6 +495,10 @@ class Player extends RefCounted:
 			var sd: Dictionary = s
 			var id := str(sd.get("id", ""))
 			if _is_dead("shaft|" + id):
+				continue
+			if _is_dead("no_effect|" + id):
+				# This weight went down this shaft and its sluice did not move. A person stops
+				# throwing weights at the same shaft.
 				continue
 			if not _channel_has_gate(int(sd.get("channel", -1))):
 				# The screen shows the shafts and the sluices. A shaft on a channel with no sluice
@@ -505,6 +607,20 @@ class Player extends RefCounted:
 			if at == "" or at == str(view.get("you", {}).get("station", "")):
 				return {"kind": "commit", "id": rid, "cell": []}
 			return {"kind": "commit", "id": rid, "cell": [], "to": at}
+		# A catch that is holding and has a wheel on it is work in hand, and it is the only thing on
+		# this screen that runs out: the grip lets go on its own, and a weight nobody turned the wheel
+		# on is a weight thrown away. It outranks the lift, which comes again.
+		for s in view.get("stations", []):
+			var sd: Dictionary = s
+			if bool(sd.get("caught", false)) and bool(sd.get("has_drive", false)) \
+					and not bool(learned.get("open|" + str(sd.get("id", "")), false)):
+				return {"kind": "bay", "id": str(sd.get("id", ""))}
+		# The crossing. With the work done and a bay free, this side holds the bridge: not for a number
+		# of ticks but until the span goes light, which is the only thing in the game that says the other
+		# player is across. It gives up on its own patience, so a partner who never comes cannot hang it.
+		if _span_room() and not bool(learned.get("crossed", false)) and work_done \
+				and not bool(learned.get("no_brake", false)) and not bool(learned.get("crossing_given_up", false)):
+			return {"kind": "hold"}
 		# A cage standing at the stop outranks a wheel that is already loaded: it is the only thing
 		# on this screen that will not wait.
 		if work_done and not exit.is_empty() and not arrived and cage == "open" and not bool(learned.get("stranded", false)):
@@ -517,10 +633,6 @@ class Player extends RefCounted:
 		if work_done and not exit.is_empty() and not arrived and cage == "swaying" and holds_done < 1 \
 				and not bool(learned.get("no_brake", false)) and not bool(learned.get("stranded", false)):
 			return {"kind": "brake"}
-		for s in view.get("stations", []):
-			var sd: Dictionary = s
-			if bool(sd.get("caught", false)) and bool(sd.get("has_drive", false)):
-				return {"kind": "bay", "id": str(sd.get("id", ""))}
 		if not work_done or exit.is_empty() or arrived:
 			# Nothing has caught and the room is not finished: the weight is the other side's to drop.
 			return {}
@@ -528,6 +640,21 @@ class Player extends RefCounted:
 			return {}
 		if cage == "gone" or cage == "settling":
 			# The cage has gone. A person does not wait for the next one for ever: there are stairs.
+			# But a diver whose own catches are slack has not finished here, whatever the repairs say:
+			# the next weight down this shaft has to be caught, and a person who wants to be caught
+			# with it is standing at the bay rather than climbing. This room wants presence, not a
+			# search for a better place to stand.
+			if _any_catch_slack():
+				return {}
+			if str(view.get("you", {}).get("station", "")) == exit \
+					and tick - int(learned.get("stairs_at", -100000)) < DEAD_TICKS:
+				# It has climbed and the room is still not held. A person does not walk up and down
+				# the stairs looking for a better place to stand: they go back to the bay they were
+				# working and wait for the weight. Presence, not a search.
+				var post := str(learned.get("bay_last", ""))
+				if post != "" and post != exit:
+					return {"kind": "post", "id": post}
+				return {}
 			return {"kind": "stairs"}
 		if bool(learned.get("stranded", false)):
 			return {}
@@ -543,6 +670,15 @@ class Player extends RefCounted:
 
 	func _under_goal_valid() -> bool:
 		var kind := str(goal.get("kind", ""))
+		# A catch that is holding and has a wheel on it is work in hand with a clock on it, so any
+		# other goal stops being valid the moment one appears. This is what a diver walking to the
+		# lift has to notice: the weight they were waiting for has arrived behind them.
+		if kind != "bay":
+			for st2 in view.get("stations", []):
+				var sdd: Dictionary = st2
+				if bool(sdd.get("caught", false)) and bool(sdd.get("has_drive", false)) \
+						and not bool(learned.get("open|" + str(sdd.get("id", "")), false)):
+					return false
 		# A dry repair this side can take is a reason to stop what it is doing, so any other goal
 		# stops being valid the moment one appears.
 		if kind != "commit":
@@ -566,11 +702,31 @@ class Player extends RefCounted:
 						return bool((r as Dictionary).get("available", false)) and not bool((r as Dictionary).get("committed", false))
 				return false
 			"bay":
+				var bid := str(goal.get("id", ""))
+				if bool(learned.get("open|" + bid, false)):
+					return false
 				for s in view.get("stations", []):
 					var sd: Dictionary = s
-					if str(sd.get("id", "")) == str(goal.get("id", "")):
+					if str(sd.get("id", "")) == bid:
+						# A catch that has let go takes the "already open" memory with it: the next
+						# plumb on this channel is new work at the same bay.
+						if not bool(sd.get("caught", false)):
+							learned.erase("open|" + bid)
 						return bool(sd.get("caught", false))
 				return false
+			"post":
+				var pid := str(goal.get("id", ""))
+				for s2 in view.get("stations", []):
+					var pd: Dictionary = s2
+					if str(pd.get("id", "")) == pid:
+						return not bool(pd.get("caught", false))
+				return false
+			"hold":
+				if not _span_room() or bool(learned.get("crossed", false)):
+					return false
+				if bool(learned.get("crossing_given_up", false)):
+					return false
+				return tick - int(learned.get("hold_start", tick)) <= 240
 			"exit", "exit_wait", "stairs", "be_ready", "release":
 				return str(view.get("you", {}).get("cage", "still")) != "empty"
 			"brake":
@@ -586,10 +742,16 @@ class Player extends RefCounted:
 				if to != "" and me != to:
 					return {"verb": "walk", "to": to}
 				return {"verb": "commit_repair", "repair": str(goal.get("id", ""))}
+			"post":
+				var pid2 := str(goal.get("id", ""))
+				if me != pid2:
+					return {"verb": "walk", "to": pid2}
+				return {}
 			"bay":
 				var id := str(goal.get("id", ""))
 				if me != id:
 					return {"verb": "walk", "to": id}
+				learned["bay_last"] = id
 				var torque := 0.0
 				for s in view.get("stations", []):
 					if str((s as Dictionary).get("id", "")) == id:
@@ -617,6 +779,20 @@ class Player extends RefCounted:
 					return {"verb": "walk", "to": brake2}
 				going_up = true
 				return {"verb": "walk", "to": _station_of_kind("lift_exit")}
+			"hold":
+				# One hold, ended by the cue. The duration handed to the verb is only the patience: the
+				# hold is released the moment the span reads clear, and abandoned if it never does.
+				if str(view.get("span", "no span")) == "clear":
+					goal = {}
+					return {"verb": "release_brake"}
+				if not bool(view.get("brake", {}).get("held", false)):
+					learned["hold_start"] = int(learned.get("hold_start", tick))
+					if tick - int(learned.get("hold_start", tick)) > 240:
+						learned["crossing_given_up"] = true
+						goal = {}
+						return {}
+					return {"verb": "hold_brake", "ticks": 240}
+				return {}
 			"release":
 				return {"verb": "release_brake"}
 			"be_ready":
@@ -670,13 +846,23 @@ class Player extends RefCounted:
 		acts.append({"tick": tick, "verb": verb, "to": _intent_target(intent), "ok": ok,
 			"said": str(result.get("detail", result.get("reason", "")))})
 		if ok:
+			learned["own_wait"] = false
+			if verb == "walk":
+				learned["moved"] = true
 			if verb == "drop_plumb":
 				learned["dropped"] = true
+				var dsid := str(intent.get("shaft", ""))
+				learned["drop_gate|" + dsid] = _gate_open_of(_channel_of_shaft(dsid))
+				learned["drop_tick|" + dsid] = tick
+				learned["drop_count|" + dsid] = int(learned.get("drop_count|" + dsid, 0)) + 1
+				learned["drop_total"] = int(learned.get("drop_total", 0)) + 1
 				# That weight is spent. Dropping another on the same shaft before it has been taken
 				# would only reset the catch underneath and throw away the load already on the wheel.
-				_mark_dead("shaft|" + str(intent.get("shaft", "")))
+				dead["shaft|" + str(intent.get("shaft", ""))] = tick - (DEAD_TICKS - SPENT_SHAFT_TICKS)
 				goal = {}
 			# A verb that worked can still be the moment the game tells this player it is stuck.
+			if verb == "walk" and str(goal.get("kind", "")) == "stairs":
+				learned["stairs_at"] = tick
 			if verb == "walk" and detail.find("already there") >= 0 and str(intent.get("to", "")) == _station_of_kind("lift_exit"):
 				learned["stranded"] = true
 				_idle("standing at the way up: the cage is here and the game says I am already there", "irrecoverable")
@@ -688,6 +874,11 @@ class Player extends RefCounted:
 				var cell := _cell_from_text(said)
 				if not cell.is_empty():
 					learned["repair_cell|" + str(intent.get("repair", ""))] = cell
+					# The room named the place. That is the room telling this player what to do next, so
+					# it becomes the goal now, not a note kept for later: a player that hears the place
+					# and goes back to dropping a weight is not listening.
+					goal = {"kind": "commit", "id": str(intent.get("repair", "")), "cell": cell}
+					learned["wait_at_landing"] = false
 				elif said.find("other side of the water") >= 0:
 					# Not this player's to take, at any time. A person stops asking.
 					learned["not_mine|" + str(intent.get("repair", ""))] = true
@@ -706,6 +897,8 @@ class Player extends RefCounted:
 					var have := _int_after(said, "has held")
 					learned["short"] = have < need
 					learned["wait_at_landing"] = false
+					learned["probe_at"] = tick
+					learned["probe_drops"] = int(learned.get("drop_total", 0))
 				elif said.find("isn't ready") >= 0:
 					# "Not ready" is about the landing, not about the work. It is only a reason to
 					# stand still if this player does not already know the room wants another channel.
@@ -751,7 +944,11 @@ class Player extends RefCounted:
 				else:
 					goal = {}
 			"turn_wheel":
-				pass
+				if said.find("already open") >= 0 or said.find("as far open") >= 0:
+					# It said the work at this bay is done. A person stops turning and goes to look
+					# for the next thing, and does not need to be told twice.
+					learned["open|" + str(view.get("you", {}).get("station", ""))] = true
+					goal = {}
 
 	# --- the honest "I have nothing" ------------------------------------------
 	func _idle(reason: String, category: String) -> Dictionary:
@@ -760,6 +957,8 @@ class Player extends RefCounted:
 			# report only when the wait outlives its patience.
 			if complaint.is_empty():
 				complaint = {"category": category, "reason": reason}
+			if category == "wait_partner":
+				learned["own_wait"] = true
 			return {}
 		if stuck.is_empty():
 			stuck = {
@@ -830,6 +1029,17 @@ class Player extends RefCounted:
 				return str(sd.get("id", ""))
 		return ""
 
+	func _span_room() -> bool:
+		return str(view.get("span", "no span")) != "no span"
+
+	## A bay on this side that is not holding anything. The diver's own work, on the diver's screen.
+	func _any_catch_slack() -> bool:
+		for s in view.get("stations", []):
+			var sd: Dictionary = s
+			if bool(sd.get("has_drive", false)) and not bool(sd.get("caught", false)):
+				return true
+		return false
+
 	## Every sluice this screen shows has begun to move.
 	func _all_gates_started() -> bool:
 		var gates: Array = view.get("gates", [])
@@ -854,6 +1064,30 @@ class Player extends RefCounted:
 			elif digits != "":
 				break
 		return int(digits) if digits != "" else -1
+
+	func _channel_of_shaft(id: String) -> int:
+		for s in view.get("shafts", []):
+			if str((s as Dictionary).get("id", "")) == id:
+				return int((s as Dictionary).get("channel", -1))
+		return -1
+
+	## A weight that went down and moved nothing. Three of those down the same shaft is a person
+	## noticing the shaft is not doing anything for that sluice, and it stops being worth a weight.
+	func _check_drops() -> void:
+		for k in learned.keys():
+			var key := str(k)
+			if not key.begins_with("drop_tick|"):
+				continue
+			var id := key.substr(10)
+			if tick - int(learned.get(key, 0)) < 10 + pace * 2:
+				continue
+			if int(learned.get("drop_count|" + id, 0)) < 3:
+				continue
+			var now := _gate_open_of(_channel_of_shaft(id))
+			if absf(now - float(learned.get("drop_gate|" + id, 0.0))) < 0.05:
+				if not _is_dead("no_effect|" + id):
+					_mark_dead("no_effect|" + id)
+				learned.erase("drop_count|" + id)
 
 	func _channel_has_gate(channel: int) -> bool:
 		for g in view.get("gates", []):
