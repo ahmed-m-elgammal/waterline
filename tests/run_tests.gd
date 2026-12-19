@@ -1160,7 +1160,7 @@ func _t_the_surface_perceives_the_cage_and_nothing_else() -> void:
 		held.step(1)
 		guard += 1
 	var seen := str(Views.surface(held.state, reg).get("cage", ""))
-	check(seen == "went_up_empty" or seen == "leaving_empty", "the surface can tell that a cage went up empty", seen)
+	check(seen == "went up empty" or seen == "leaving empty", "the surface can tell that a cage went up empty", seen)
 
 func _t_a_landing_you_cannot_leave_from_fails_the_build() -> void:
 	print("[a landing you cannot leave from fails the build]")

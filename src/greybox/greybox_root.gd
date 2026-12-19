@@ -46,7 +46,14 @@ func _ready() -> void:
 	profile.load()
 	session = Session.Loopback.new(reg, town, profile)
 	session.start("room.shaft_nine", "pair.greybox", "sess.greybox")
-	summary = Scenario.run(session, trace)
+	# --stop-at N cuts the run at tick N and draws that moment. A run's end state is the least
+	# informative frame it has: the empty cage, the held brake and the sacrifice are all mid-crossing.
+	var opts := {}
+	if args.has("--stop-at"):
+		var si := args.find("--stop-at")
+		if si + 1 < args.size():
+			opts["stop_at_tick"] = int(str(args[si + 1]))
+	summary = Scenario.run(session, trace, opts)
 	if Debug.enabled():
 		for line in trace:
 			print("  " + str(line))

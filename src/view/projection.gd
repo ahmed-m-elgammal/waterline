@@ -205,13 +205,13 @@ static func _cage_seen(actor: Dictionary, tick: int) -> String:
 			var eta := int(actor.get("lift_next_arrival", 0)) - tick
 			return "coming" if eta >= 0 and eta <= 10 else "still"
 		"available":
-			return "waiting_at_the_stop"
+			return "at the stop"
 		"riding":
 			return "rising"
 		"arrived":
 			return "empty"
 		"missed":
-			return "went_up_empty" if tick - int(actor.get("lift_missed_tick", -99)) >= 8 else "leaving_empty"
+			return "went up empty" if tick - int(actor.get("lift_missed_tick", -99)) >= 8 else "leaving empty"
 		_:
 			return "still"
 
