@@ -29,7 +29,8 @@
       "when": [
         "record_complete",
         "finished",
-        "someone_stayed_past_the_crossing"
+        "someone_stayed_past_the_crossing",
+        "!the_diver_rode_the_lift"
       ],
       "lines": [
         "You both came out at the same landing and saw each other once.",
@@ -49,7 +50,8 @@
       "when": [
         "record_complete",
         "finished",
-        "someone_held_a_span_nobody_used"
+        "someone_held_a_span_nobody_used",
+        "!the_diver_rode_the_lift"
       ],
       "lines": [
         "You both came out at the same landing.",
