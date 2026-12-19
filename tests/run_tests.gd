@@ -19,11 +19,12 @@ const Lint := preload("res://src/view/projection_lint.gd")
 const Debug := preload("res://src/core/debug.gd")
 const Fitting := preload("res://src/econ/fitting.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
+const ClockRules := preload("res://src/core/clock_rules.gd")
 
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 230
+const EXPECTED_CHECKS := 236
 
 var passed := 0
 var failed := 0
@@ -49,6 +50,7 @@ func _initialize() -> void:
 	_t_determinism()
 	_t_new_channel_is_data_only()
 	_t_no_tool_can_finish_a_room()
+	_t_seconds_are_seconds()
 	_t_brake_is_free()
 	_t_use_tool_pin_param()
 	_t_commit_refused_when_the_town_cannot_save()
@@ -955,6 +957,30 @@ func _run_lane_tests() -> void:
 	passed += h.passed
 	failed += h.failed
 	failures.append_array(h.failures)
+
+## A deadline a player sits through is written in seconds, and the clock slowing down must not make it
+## longer. This is the bug that put a three-second queue wait at ten seconds when tick_hz moved.
+func _t_seconds_are_seconds() -> void:
+	print("[seconds are seconds, ticks are not]")
+	check(ClockRules.ticks_for_seconds(3, 10) == 30, "three seconds at 10 Hz is thirty ticks")
+	check(ClockRules.ticks_for_seconds(3, 3) == 9, "three seconds at 3 Hz is nine ticks, not thirty")
+	check(ClockRules.ticks_for_seconds(120, 3) == 360, "two minutes at 3 Hz is six times the ticks and the same two minutes")
+	# The queue actually uses it: with no tick field in the rules, the wait is seconds long whatever
+	# the clock is doing.
+	var queue := Session.PairQueue.new()
+	queue.request("peer.a")
+	queue.request("peer.b")
+	var slow := {"tick_hz": 3, "pair_size": 2, "pairing": {"mode": "pair_queue", "min_wait_seconds": 3}}
+	queue.tick(8)
+	check(queue.try_pair(slow).is_empty(), "at 3 Hz the queue does not match before three seconds")
+	queue.tick(1)
+	check(not queue.try_pair(slow).is_empty(), "at 3 Hz the queue matches after three seconds")
+	# And while both numbers exist they must agree, or retiring the tick field changes the deadline.
+	var root := _copy_data("case_pairing_seconds")
+	_mutate(root, "rules/session_rules.json", func(d):
+		(d["defs"][0]["pairing"] as Dictionary)["min_wait_seconds"] = 9)
+	var issues := _validate(root)
+	check(_codes(issues).has("pairing_deadlines_disagree"), "a seconds field that contradicts its tick field fails the build", str(_codes(issues)))
 
 func _t_brake_is_free() -> void:
 	print("[the bridge brake is free]")

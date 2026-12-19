@@ -645,6 +645,16 @@
               "kind": "int",
               "required": true,
               "min": 1
+            },
+            "min_wait_seconds": {
+              "kind": "int",
+              "min": 0,
+              "doc": "How long a pair waits in the queue before it is matched, in seconds. Default 3. This is the field that survives: min_wait_ticks is retired once the clock split lands."
+            },
+            "idle_timeout_seconds": {
+              "kind": "int",
+              "min": 1,
+              "doc": "How long a seat may sit idle before its run closes, in seconds. Default 120. This is the field that survives: idle_timeout_ticks is retired once the clock split lands."
             }
           }
         },
@@ -674,6 +684,11 @@
           "kind": "dict",
           "required": true,
           "doc": "The slowest pace we still call a deliberate player, in ticks per action. The lift window is derived from it: one and a half times the walk from the brake to the exit at this pace, so only a wrong guess at the timing costs a run."
+        },
+        "snapshot_hz": {
+          "kind": "int",
+          "min": 1,
+          "doc": "How often a snapshot is delivered, in hertz. Deliberately a separate number from tick_hz: simulation rate and delivery rate are two decisions, and a snapshot interval derived from tick_hz means tuning how fast a body walks changes what the network does."
         }
       }
     },

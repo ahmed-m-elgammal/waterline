@@ -7,6 +7,7 @@ extends RefCounted
 const Fitting := preload("res://src/econ/fitting.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
+const ClockRules := preload("res://src/core/clock_rules.gd")
 const Economy := preload("res://src/econ/economy.gd")
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Lint := preload("res://src/view/projection_lint.gd")
@@ -276,6 +277,23 @@ func _check_semantics() -> void:
 				continue
 			if not src_text.contains(str(k)):
 				_add("error", "unread_rule_field", "session_rule/%s" % str(rule.get("id", "")), "'%s' is declared in the rules and read by nothing in src" % str(k))
+
+	# Two numbers for one deadline is a migration, not a design. While a deadline has both a tick field
+	# and a seconds field they must say the same thing, or the day the tick field is retired the wait
+	# silently changes length. This is the check that would have caught the queue wait going from three
+	# seconds to ten when tick_hz moved.
+	for rule in reg.of_type("session_rule"):
+		var hz := int(rule.get("tick_hz", 0))
+		var pairing: Dictionary = rule.get("pairing", {})
+		for base: String in ["min_wait", "idle_timeout"]:
+			var ticks_key := base + "_ticks"
+			var seconds_key := base + "_seconds"
+			if not pairing.has(ticks_key) or not pairing.has(seconds_key):
+				continue
+			var stated_ticks := int(pairing[ticks_key])
+			var implied := ClockRules.ticks_for_seconds(int(pairing[seconds_key]), hz)
+			if stated_ticks != implied:
+				_add("error", "pairing_deadlines_disagree", "session_rule/%s" % str(rule.get("id", "")), "%s says %d ticks and %s says %d seconds, which is %d ticks at %d Hz" % [ticks_key, stated_ticks, seconds_key, int(pairing[seconds_key]), implied, hz])
 
 	# The inflow table is a curve a designer reads, so it must be a curve.
 	for rule in reg.of_type("session_rule"):

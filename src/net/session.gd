@@ -2,6 +2,7 @@ extends RefCounted
 ## Trusted session boundary. Only the simulation owns and mutates the WorldState.
 
 const WorldSim := preload("res://src/sim/world_sim.gd")
+const ClockRules := preload("res://src/core/clock_rules.gd")
 const Views := preload("res://src/view/projection.gd")
 
 class Authority extends RefCounted:
@@ -124,7 +125,11 @@ class PairQueue extends RefCounted:
 			return {}
 		if _order.size() < 2:
 			return {}
-		var min_wait := int(pairing.get("min_wait_ticks", 0))
+		# Seconds, not ticks, unless an older rules file still only has the tick field. The queue wait
+		# is a thing a player sits through, so it must not get longer because the simulation got slower.
+		var min_wait := int(pairing.get("min_wait_ticks", -1))
+		if min_wait < 0:
+			min_wait = ClockRules.ticks_for_seconds(int(pairing.get("min_wait_seconds", 3)), int(rules.get("tick_hz", 10)))
 		if _tick - int(_since[_order[1]]) < min_wait:
 			return {}
 		var surface: String = _order.pop_front()
