@@ -39,6 +39,11 @@
               "id": "st.lantern_stair.drag_hook",
               "cell": [22, 3],
               "kind": "tool_bay"
+            },
+            {
+              "id": "st.stair",
+              "cell": [3, 3],
+              "kind": "lift_exit"
             }
           ]
         }
@@ -55,8 +60,8 @@
       "crossing": {
         "surface_cells": [[9,6]],
         "under_brake_station": "st.mid",
-        "under_lift_exit_station": "st.north",
-        "under_lift_detour_stations": ["st.mid", "st.north"],
+        "under_lift_exit_station": "st.stair",
+        "under_lift_detour_stations": ["st.mid", "st.stair"],
         "physical": true
       },
       "under_start_station": "st.mid",

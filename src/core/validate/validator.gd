@@ -1033,7 +1033,7 @@ func _cell_key(cell: Array) -> String:
 		return "?"
 	return "%d,%d" % [int(cell[0]), int(cell[1])]
 
-func _reachable(grid: Array, blocked: Dictionary, start: Array) -> Dictionary:
+func _reachable_from(grid: Array, blocked: Dictionary, start: Array) -> Dictionary:
 	var seen: Dictionary = {}
 	var begin := _cell_key(start)
 	if begin == "?" or blocked.has(begin):
@@ -1077,7 +1077,7 @@ func _check_room_facts() -> void:
 			for g in reg.for_room("gate", rid):
 				if not opened.has(int(g.get("channel", 0))):
 					blocked[_cell_key(g.get("surface_cell", [0, 0]))] = true
-			reach = _reachable(grid, blocked, room.get("doors", {}).get("surface_entry", [0, 0]))
+			reach = _reachable_from(grid, blocked, room.get("doors", {}).get("surface_entry", [0, 0]))
 			var grew := false
 			for s in shafts:
 				var ch := int(s.get("channel", 0))
@@ -1109,6 +1109,34 @@ func _check_room_facts() -> void:
 			"brake_to_exit_cells": CrossingWindow.cells_between(room),
 			"lift_window_ticks": CrossingWindow.window_ticks(room, rules),
 		}
+
+	# The under layer's version of the surface sweep, and the runtime one rather than the map one. A
+	# work bay is only a bay if a body can stand on it during play: it must be reachable from the under
+	# entry, and it must not be the lift exit, because the walk to the exit is refused until the lift
+	# is ready. A bay on the exit is a channel nobody can work.
+	for room in reg.of_type("room"):
+		var rid5 := str(room.get("id", ""))
+		var under5: Dictionary = room.get("layers", {}).get("under", {})
+		var ugrid: Array = under5.get("grid", [0, 0])
+		var ublocked: Dictionary = {}
+		for b in under5.get("blocked", []):
+			ublocked[_cell_key(b)] = true
+		var under_reach := _reachable_from(ugrid, ublocked, room.get("doors", {}).get("under_entry", [0, 0]))
+		var exit_id5 := str((room.get("crossing", {}) as Dictionary).get("under_lift_exit_station", ""))
+		var bays: Dictionary = {}
+		for t in ["clutch", "drive"]:
+			for d in reg.for_room(t, rid5):
+				bays[str(d.get("under_station", ""))] = true
+		for sid in bays.keys():
+			var cell: Array = []
+			for st in under5.get("stations", []):
+				if str(st.get("id", "")) == str(sid):
+					cell = st.get("cell", [])
+			if not exit_id5.is_empty() and str(sid) == exit_id5:
+				_add("error", "bay_is_the_lift_exit", "room/%s" % rid5, "station '%s' is a work bay and the lift exit; the walk to the exit is refused until the lift, so that channel cannot be worked" % str(sid))
+			elif not under_reach.has(_cell_key(cell)):
+				_add("error", "bay_unreachable", "room/%s" % rid5, "work bay '%s' at %s cannot be walked to from the under entry" % [str(sid), str(cell)])
+
 	room_facts["ticks"] = {
 		"tick_hz": int(rules.get("tick_hz", 10)),
 		"slowest_ticks_per_action": pace,
