@@ -1,0 +1,7 @@
+{
+ "commit": "2c043f8",
+ "runs": 130,
+ "finished": 0,
+ "finished_with_node_hint": 42,
+ "note": "main at 2c043f8: the projection still does not carry the lantern node, so no room can be finished by a projection-only player"
+}
