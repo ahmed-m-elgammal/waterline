@@ -15,7 +15,7 @@ const Validator := preload("res://src/core/validate/validator.gd")
 
 const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 70
+const CHECKS := 78
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:
@@ -34,6 +34,7 @@ func run(h) -> void:
 	_t_fixtures_keep_clear(h, reg)
 	_t_under_fixtures_have_a_station(h, reg)
 	_t_read_fork_is_worth_a_pin(h, reg)
+	_t_no_room_is_a_cycle(h, reg)
 	_t_crossing_is_conditional(h, reg)
 
 ## Each run starts from a town with nothing in it, or the payout test reads last run's commits.
@@ -254,6 +255,72 @@ func _t_a_repair_cannot_buy_power(h, reg) -> void:
 		codes.append(str(i.get("code", "")))
 	h.check(codes.has("repair_pays_profile"), "a repair may not pay the profile", str(codes))
 	h.check(codes.has("repair_grants_a_thing"), "a repair may not hand over a tool", str(codes))
+
+
+## A channel whose shaft mouth can only be reached through the gate that shaft opens is a cycle, and
+## the room cannot be won at any pace. This is an order-of-reachability question, not a distance one:
+## stand where you can, open what that lets you open, repeat. A chain passes; a cycle strands a shaft.
+func _key(cell: Array) -> String:
+	return "%d,%d" % [int(cell[0]), int(cell[1])]
+
+func _reach(grid: Array, blocked: Dictionary, start: Array) -> Dictionary:
+	var seen := {}
+	var begin := _key(start)
+	if blocked.has(begin):
+		return seen
+	seen[begin] = true
+	var queue: Array = [start]
+	var head := 0
+	while head < queue.size():
+		var cur: Array = queue[head]
+		head += 1
+		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			var n := [int(cur[0]) + int(d[0]), int(cur[1]) + int(d[1])]
+			if int(n[0]) < 0 or int(n[1]) < 0 or int(n[0]) >= int(grid[0]) or int(n[1]) >= int(grid[1]):
+				continue
+			var k := _key(n)
+			if seen.has(k) or blocked.has(k):
+				continue
+			seen[k] = true
+			queue.append(n)
+	return seen
+
+func _t_no_room_is_a_cycle(h, reg) -> void:
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		var surface: Dictionary = room.get("layers", {}).get("surface", {})
+		var grid: Array = surface.get("grid", [0, 0])
+		var closed := {}
+		for b in surface.get("blocked", []):
+			closed[_key(b)] = true
+		for c in room.get("crossing", {}).get("surface_cells", []):
+			closed[_key(c)] = true
+		var opened := {}
+		var order: Array = []
+		var shafts: Array = reg.for_room("shaft", rid)
+		var reach := {}
+		while true:
+			var blocked := closed.duplicate()
+			for g in reg.for_room("gate", rid):
+				if not opened.has(int(g.get("channel", 0))):
+					blocked[_key(g.get("surface_cell", [0, 0]))] = true
+			reach = _reach(grid, blocked, room.get("doors", {}).get("surface_entry", [0, 0]))
+			var grew := false
+			for s in shafts:
+				var ch := int(s.get("channel", 0))
+				if opened.has(ch):
+					continue
+				if reach.has(_key(s.get("surface_cell", [0, 0]))):
+					opened[ch] = true
+					order.append(ch)
+					grew = true
+			if not grew:
+				break
+		var stuck: Array = []
+		for s in shafts:
+			if not reach.has(_key(s.get("surface_cell", [0, 0]))):
+				stuck.append(str(s.get("id", "")))
+		h.check(stuck.is_empty(), "%s: every shaft mouth can be reached, in some order" % rid, "%s order=%s" % [str(stuck), str(order)])
 
 # --- content rules ------------------------------------------------------------
 func _machinery(reg, rid) -> Dictionary:
