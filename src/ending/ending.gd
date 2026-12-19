@@ -141,10 +141,16 @@ static func account(state) -> Array:
 			row["did"] = "tried"
 			row["refused"] = str(act.get("refused", ""))
 		if act.has("hold"):
-			row["held"] = {
-				"asked_until": int((act["hold"] as Dictionary).get("asked_until", 0)),
-				"released_at": int((act["hold"] as Dictionary).get("release", 0))
+			var hold: Dictionary = act["hold"]
+			var span: Dictionary = {
+				"asked_until": int(hold.get("asked_until", 0)),
+				"released_at": int(hold.get("release", 0))
 			}
+			if hold.has("ended_at"):
+				# What actually happened, beside what was asked for. Both belong in the account: the gap
+				# between them is the only place a player's own choice is visible.
+				span["ended_at"] = int(hold["ended_at"])
+			row["held"] = span
 		out.append(row)
 	return out
 

@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 73
+const CHECKS := 78
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -45,6 +45,7 @@ func run(h) -> void:
 	_t_the_landing_remembers_a_meeting(h, reg)
 	_t_a_run_where_nobody_moved(h, reg)
 	_t_the_towns_last_repair(h, reg)
+	_t_letting_go_early_is_not_a_stay(h, reg, stayed)
 
 # --- the vocabulary -----------------------------------------------------------
 ## An ending may only ask what the record answers. The question list lives in code and the clause list
@@ -297,6 +298,29 @@ func _t_the_towns_last_repair(h, reg) -> void:
 	h.check(str(Ending.record(ordinary["sim"].state, reg).get("ending", "")) == "ending.stayed", "a town with work left still gives the pair their own ending")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(open_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+## A player can ask for a long hold and give it up. The request stays in the record, because it is what
+## they asked for, but the stay is decided by the tick the brake actually let go. This is the same rule
+## as the forced hold, with the player doing the forcing rather than the mechanism.
+func _t_letting_go_early_is_not_a_stay(h, reg, stayed: Dictionary) -> void:
+	print("[letting go early is not a stay]")
+	var asked: Variant = _play(reg, {"hold": 40, "span": true, "finish": false})["sim"]
+	h.check(bool(asked.state.brake().get("held", false)), "the brake is still held when a run ends with hands on it")
+	asked.state.set_brake({"held": false})
+	var live := _hold_row({"account": Ending.account(asked.state)})
+	h.check(not live.is_empty() and int(live["held"].get("ended_at", -1)) > 0, "and letting go records the tick it happened", str(live.get("held", {})))
+
+	# The same record with the release before the crossing: the request is untouched, the stay is gone.
+	var fresh: Variant = _play(reg, {"hold": 40, "span": true, "finish": true})["sim"]
+	var rec := Ending.record(fresh.state, reg)
+	var hold := _hold_row(rec)
+	h.check(not hold.is_empty() and int(hold["held"]["asked_until"]) > int(fresh.state.span_cleared_tick()), "the request still outlives the crossing in the record", str(hold))
+	for a in fresh.state.acts():
+		if (a as Dictionary).has("hold"):
+			(a as Dictionary)["hold"]["ended_at"] = int(fresh.state.span_cleared_tick()) - 1
+	var early := Ending.record(fresh.state, reg)
+	h.check(not bool(early["facts"]["someone_stayed_past_the_crossing"]), "a hold given up before the crossing is not a stay")
+	h.check(str(early.get("ending", "")) != "ending.stayed", "and the ending it earned is withdrawn", str(early.get("ending", "")))
 
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and

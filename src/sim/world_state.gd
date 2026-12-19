@@ -277,7 +277,28 @@ func brake() -> Dictionary:
 	return data["brake"]
 
 func set_brake(values: Dictionary) -> void:
+	var was_held := bool(data["brake"].get("held", false))
 	data["brake"].merge(values, true)
+	if was_held and not bool(data["brake"].get("held", false)):
+		# The tick the brake actually let go, whatever let it go: the schedule, a hand, or the room
+		# ending. Every release path goes through here, so a hold's real end is recorded once and in one
+		# place. Without it a player could ask for 240 ticks, give up after twenty, and the record would
+		# still say they stayed.
+		note_brake_released(tick())
+
+## Stamps the live hold's real end. The request is still in the record beside it: what was asked for
+## and what was done are different numbers, and only the second one is something a player did.
+func note_brake_released(at: int) -> void:
+	var acts: Array = data["acts"]
+	for i in range(acts.size() - 1, -1, -1):
+		var act: Dictionary = acts[i]
+		if not act.has("hold"):
+			continue
+		var hold: Dictionary = act["hold"]
+		if not hold.has("ended_at"):
+			hold["ended_at"] = at
+			act["hold"] = hold
+		return
 
 func set_crossing_cells(cells: Array, physical: bool) -> void:
 	data["crossing_cells"] = cells.duplicate(true)

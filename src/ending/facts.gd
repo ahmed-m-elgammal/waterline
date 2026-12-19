@@ -52,14 +52,16 @@ static func of(state) -> Dictionary:
 	var finished := bool(state.crossing_complete())
 	var span := int(state.span_cleared_tick())
 
-	# Someone asked to keep holding after the surface was already across. The number the record keeps
-	# is what the player asked for, not what the mechanism made them do: a hold that outlasted the
-	# crossing because the lift window would not let go is not a choice, and calling it one would be
-	# the log flattering a player.
+	# Someone asked to keep holding after the surface was already across, and the hold actually ran that
+	# long. Two numbers decide it: what they asked for, and what happened. A request the player gave up
+	# is not a stay, any more than a hold the mechanism would not let go of is a choice. When the record
+	# carries no release, the scheduled end is the best the record has and it is used, because that is
+	# what happened in every run recorded before early release existed.
 	var stayed := false
 	for a in holds:
 		var hold: Dictionary = (a as Dictionary)["hold"]
-		if span >= 0 and int(hold.get("asked_until", 0)) > span:
+		var ended := int(hold.get("ended_at", hold.get("release", 0)))
+		if span >= 0 and ended > span:
 			stayed = true
 
 	# A hold on a span nobody ever stepped on. Only meaningful in a finished run: an unfinished run
