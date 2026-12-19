@@ -7,6 +7,7 @@ extends RefCounted
 const Fitting := preload("res://src/econ/fitting.gd")
 const SL := preload("res://src/core/defs/schema_loader.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
+const ClockRules := preload("res://src/core/clock_rules.gd")
 const Economy := preload("res://src/econ/economy.gd")
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Lint := preload("res://src/view/projection_lint.gd")
@@ -282,6 +283,23 @@ func _check_semantics() -> void:
 			if not src_text.contains(str(k)):
 				_add("error", "unread_rule_field", "session_rule/%s" % str(rule.get("id", "")), "'%s' is declared in the rules and read by nothing in src" % str(k))
 
+	# Two numbers for one deadline is a migration, not a design. While a deadline has both a tick field
+	# and a seconds field they must say the same thing, or the day the tick field is retired the wait
+	# silently changes length. This is the check that would have caught the queue wait going from three
+	# seconds to ten when tick_hz moved.
+	for rule in reg.of_type("session_rule"):
+		var hz := int(rule.get("tick_hz", 0))
+		var pairing: Dictionary = rule.get("pairing", {})
+		for base: String in ["min_wait", "idle_timeout"]:
+			var ticks_key := base + "_ticks"
+			var seconds_key := base + "_seconds"
+			if not pairing.has(ticks_key) or not pairing.has(seconds_key):
+				continue
+			var stated_ticks := int(pairing[ticks_key])
+			var implied := ClockRules.ticks_for_seconds(int(pairing[seconds_key]), hz)
+			if stated_ticks != implied:
+				_add("error", "pairing_deadlines_disagree", "session_rule/%s" % str(rule.get("id", "")), "%s says %d ticks and %s says %d seconds, which is %d ticks at %d Hz" % [ticks_key, stated_ticks, seconds_key, int(pairing[seconds_key]), implied, hz])
+
 	# The inflow table is a curve a designer reads, so it must be a curve.
 	for rule in reg.of_type("session_rule"):
 		var last := -1
@@ -327,7 +345,10 @@ func _check_semantics() -> void:
 		if dist < 0:
 			_add("error", "brake_to_exit_unreachable", "room/%s" % str(room.get("id", "")), "there is no under route from the brake station to the lift exit")
 		elif window < needed:
-			_room_warning("brake_to_exit_short", str(room.get("id", "")), "the walk from the brake to the exit is %d cells, %d ticks at the slowest pace, so the window needs %d and this room gives %d" % [dist, dist * maxi(1, pace), needed, window])
+			# The lift is a tide: it arrives on this window whether or not anyone is ready. If the gap
+			# between arrivals is shorter than the walk, the sacrifice is unwinnable and the room is
+			# asking a pair to lose a lift they could not have caught. That is an error, not a taste.
+			_add("error", "brake_to_exit_short", "room/%s" % str(room.get("id", "")), "the walk from the brake to the exit is %d cells, %d ticks at the slowest pace, so the gap between arrivals needs %d and this room gives %d" % [dist, dist * maxi(1, pace), needed, window])
 		var override := int(crossing2.get("lift_window_ticks", 0))
 		if override > 0 and str(crossing2.get("lift_window_reason", "")).is_empty():
 			_add("error", "window_override_without_reason", "room/%s" % str(room.get("id", "")), "a room that overrides the derived lift window must say why")
@@ -341,6 +362,87 @@ func _check_semantics() -> void:
 		var bg: Dictionary = reg.get_def(brake_gate)
 		if bg.get("type") != "gate" or str(bg.get("room", "")) != rid:
 			_add("error", "brake_gate_not_in_room", "room/%s" % rid, "brake_gate '%s' is not a gate of this room" % brake_gate)
+
+	# One family: a room must be traversable with every gate closed. Each of these was found by a person
+	# looking at a picture rather than by a test, and each is the same shape - the room is only
+	# passable by accident, through the very thing the player has to open.
+	for room in reg.of_type("room"):
+		var rid4 := str(room.get("id", ""))
+		var surface_layer: Dictionary = room.get("layers", {}).get("surface", {})
+		var under_layer: Dictionary = room.get("layers", {}).get("under", {})
+		var surface_walls: Dictionary = {}
+		for b in surface_layer.get("blocked", []):
+			surface_walls[str(b)] = true
+		for g in reg.for_room("gate", rid4):
+			surface_walls[str((g as Dictionary).get("surface_cell", []))] = true
+		var entry: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [])
+		var surface_reach := _reachable(entry, surface_layer.get("grid", [0, 0]), surface_walls)
+		# A mouth may legitimately sit behind another channel's gate, so this is a fixpoint rather than a
+		# single walk: open every gate whose own shaft mouth is already in reach, recompute, repeat. What
+		# is left unreachable is a room no sequence can work. L6's guard, in the validator so a broken
+		# room cannot be built rather than only measured.
+		var gate_cells: Dictionary = {}
+		for g in reg.for_room("gate", rid4):
+			gate_cells[str((g as Dictionary).get("surface_cell", []))] = str((g as Dictionary).get("id", ""))
+		var mouth_of_channel: Dictionary = {}
+		for sh in reg.for_room("shaft", rid4):
+			var mo: Array = (sh as Dictionary).get("surface_cell", [])
+			if mo.size() == 2:
+				mouth_of_channel[int((sh as Dictionary).get("channel", -1))] = [int(mo[0]), int(mo[1])]
+		var open_cells: Dictionary = {}
+		var changed := true
+		var rounds := 0
+		var seen_cells: Dictionary = {}
+		while changed and rounds < 32:
+			rounds += 1
+			changed = false
+			var passable: Dictionary = surface_walls.duplicate()
+			for gkey in open_cells.keys():
+				passable.erase(str(gkey))
+			seen_cells = _reachable(entry, surface_layer.get("grid", [0, 0]), passable)
+			for g in reg.for_room("gate", rid4):
+				var gkey2 := str((g as Dictionary).get("surface_cell", []))
+				if open_cells.has(gkey2):
+					continue
+				var mouth: Array = mouth_of_channel.get(int((g as Dictionary).get("channel", -1)), [])
+				if mouth.is_empty():
+					continue
+				if seen_cells.has(str(mouth)):
+					open_cells[gkey2] = true
+					changed = true
+		for sh2 in reg.for_room("shaft", rid4):
+			var mouth2: Array = (sh2 as Dictionary).get("surface_cell", [])
+			if mouth2.size() != 2:
+				continue
+			var mkey := str([int(mouth2[0]), int(mouth2[1])])
+			if seen_cells.has(mkey) or gate_cells.has(mkey):
+				continue
+			_room_warning("shaft_mouth_unreachable", rid4, "the mouth of '%s' at %s never comes into reach, so no sequence opens its channel" % [str((sh2 as Dictionary).get("id", "")), mkey])
+		var under_walls: Dictionary = {}
+		for b in under_layer.get("blocked", []):
+			under_walls[str(b)] = true
+		var start_station := str(room.get("under_start_station", ""))
+		var station_cells: Dictionary = {}
+		for st in under_layer.get("stations", []):
+			station_cells[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		if station_cells.has(start_station):
+			var under_reach := _reachable(station_cells[start_station], under_layer.get("grid", [0, 0]), under_walls)
+			for sid in station_cells.keys():
+				if not under_reach.has(str(station_cells[sid])):
+					_add("error", "station_unreachable", "room/%s" % rid4, "station '%s' at %s cannot be reached from the start station %s" % [str(sid), str(station_cells[sid]), start_station])
+
+	# A crossing block must say whether the crossing is physical. A silent absence is how every shipped
+	# room ended up with a lift that never ran while every test stayed green: the flag was optional, so
+	# nobody set it, and nothing noticed for a whole night.
+	for room in reg.of_type("room"):
+		var rid5 := str(room.get("id", ""))
+		var crossing5: Dictionary = room.get("crossing", {})
+		if crossing5.is_empty():
+			continue
+		if not crossing5.has("physical"):
+			_add("error", "crossing_physical_undeclared", "room/%s" % rid5, "a crossing block must declare physical, true or false")
+		elif not bool(crossing5.get("physical", false)) and str(crossing5.get("physical_reason", "")).is_empty():
+			_add("error", "crossing_physical_without_reason", "room/%s" % rid5, "a crossing that is not physical needs a written reason")
 
 	# A room with no crossing has no lift window at all, and that must be visible rather than deriving to
 	# nothing quietly: the window question simply does not apply there, and a designer should be told.
@@ -683,6 +785,27 @@ func _positioned_nodes(reg, room: Dictionary, layer_name: String, station_cells:
 	return out
 
 ## Every key the rules declare, nested groups included: a dead setting hides just as well inside a block.
+## Every cell reachable from a start cell across a layer grid, avoiding walls. The set is the point: a
+## room that can only be crossed through a gate it has not opened yet has a hole in it.
+func _reachable(from: Array, grid: Array, walls: Dictionary) -> Dictionary:
+	var seen: Dictionary = {}
+	if from.size() != 2 or grid.size() != 2:
+		return seen
+	var start := Vector2i(int(from[0]), int(from[1]))
+	seen[str([start.x, start.y])] = true
+	var queue: Array = [start]
+	while not queue.is_empty():
+		var cur: Vector2i = queue.pop_front()
+		for step in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = cur + step
+			if n.x < 0 or n.y < 0 or n.x >= int(grid[0]) or n.y >= int(grid[1]):
+				continue
+			if walls.has(str([n.x, n.y])) or seen.has(str([n.x, n.y])):
+				continue
+			seen[str([n.x, n.y])] = true
+			queue.append(n)
+	return seen
+
 ## Cells from a to b across a layer grid, avoiding blocked cells. -1 when there is no route.
 ## A warning a room is allowed to keep, with a reason. An exception with no reason is an error, and an
 ## exception whose warning never fires is reported, so the list cannot fill with dead justifications.

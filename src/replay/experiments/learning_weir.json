@@ -1,0 +1,14 @@
+{
+  "doc": "The same learning run in the room with the longest walk and the tightest window relative to its geometry. Also carries a competent player who takes the other side of the bet: leaves the bays for the brake as soon as the cage stirs, betting the room is already held.",
+  "room": "room.weir_walk",
+  "runs": 3,
+  "seed": 5150,
+  "max_ticks": 900,
+  "stall_ticks": 240,
+  "pairs": [
+    ["first_time", "first_time"],
+    ["helper", "leaves_early"],
+    ["leaves_early", "leaves_early"],
+    ["helper", "helper"]
+  ]
+}

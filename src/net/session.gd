@@ -2,6 +2,7 @@ extends RefCounted
 ## Trusted session boundary. Only the simulation owns and mutates the WorldState.
 
 const WorldSim := preload("res://src/sim/world_sim.gd")
+const ClockRules := preload("res://src/core/clock_rules.gd")
 const Views := preload("res://src/view/projection.gd")
 
 class Authority extends RefCounted:
@@ -58,6 +59,14 @@ class Authority extends RefCounted:
 	func tick(n: int = 1) -> void:
 		if started and n > 0:
 			_sim.step(n)
+
+	## Ends the run and unseals the ending. The trusted host calls this when a seat leaves or idles
+	## out; the sim calls it itself when the landing ritual completes. Nothing else may publish an
+	## ending, because a session that ended while the pair was still playing would leak the record.
+	func end_session(reason: String) -> bool:
+		if not started:
+			return false
+		return bool(_sim.end_session(reason))
 
 	func view(layer: String) -> Dictionary:
 		if not started:
@@ -116,7 +125,11 @@ class PairQueue extends RefCounted:
 			return {}
 		if _order.size() < 2:
 			return {}
-		var min_wait := int(pairing.get("min_wait_ticks", 0))
+		# Seconds, not ticks, unless an older rules file still only has the tick field. The queue wait
+		# is a thing a player sits through, so it must not get longer because the simulation got slower.
+		var min_wait := int(pairing.get("min_wait_ticks", -1))
+		if min_wait < 0:
+			min_wait = ClockRules.ticks_for_seconds(int(pairing.get("min_wait_seconds", 3)), int(rules.get("tick_hz", 10)))
 		if _tick - int(_since[_order[1]]) < min_wait:
 			return {}
 		var surface: String = _order.pop_front()

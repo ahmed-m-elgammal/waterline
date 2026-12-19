@@ -56,7 +56,8 @@
         "surface_cells": [[9,6]],
         "under_brake_station": "st.mid",
         "under_lift_exit_station": "st.north",
-        "under_lift_detour_stations": ["st.mid", "st.north"]
+        "under_lift_detour_stations": ["st.mid", "st.north"],
+        "physical": true
       },
       "under_start_station": "st.mid",
       "channels_demanded": 3

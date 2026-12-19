@@ -1,8 +1,9 @@
 extends RefCounted
+const CrossingWindow = preload("res://src/sim/crossing_window.gd")
 ## Lane-owned deterministic scenarios. The fixture has no room logic in its code:
 ## it supplies the same room, gate, shaft, clutch and drive data the registry ships.
 
-const CHECKS := 69
+const CHECKS := 72
 
 const Registry := preload("res://src/core/defs/def_registry.gd")
 const Sim := preload("res://src/sim/world_sim.gd")
@@ -170,7 +171,10 @@ func _crossing_cost(h) -> void:
 	var lift := _stage(reg)
 	h.check(hold.state.actor("surface")["cell"] == [6, 3] and hold.state.actor("under")["station"] == "st.crank", "L1: both reach the crossing setup through their own geometry", str({"surface": hold.state.actor("surface"), "under": hold.state.actor("under")}))
 	# The screen gives the body's reading, not the sim's state name: a swaying cage is the way up.
-	h.check(Views.under(hold.state, reg)["you"]["cage"] == "swaying", "L1: the cage sways when the work is dry")
+	# The cage reads as a body reads it. With the lift on its own cadence the staging stops at the
+	# arrival, so what the under player feels is a cage that is here, not one that sways because the
+	# work is dry: the sway belongs to the approach, and the approach is not theirs to cause.
+	h.check(Views.under(hold.state, reg)["you"]["cage"] == "open", "L1: the cage is at the stop when the work is done")
 	var short_hold := _brake(hold, 1)
 	h.check(bool(short_hold["ok"]), "L1: local handbrake works with no surface identifier")
 	h.check(not hold.state.brake().has("reward"), "L1: no reward is attached to the hold")
@@ -187,19 +191,26 @@ func _crossing_cost(h) -> void:
 	# ticks. Asserting 3 * WALK_TICKS asserts the clock.
 	h.check(short_walk < long_walk, "L1: the holder takes the shorter route on the surface", "short %d vs long %d" % [short_walk, long_walk])
 	h.check(lift_ticks == WALK_TICKS and Views.under(lift.state, reg)["you"]["cage"] == "empty", "L1: the lift really carries its rider to the exit")
-	hold.step(LIFT_WINDOW)
-	h.check(not hold.state.surface_cell_accessible([7, 3]), "L1: the span becomes impassable when the hold ends")
-	h.check(Views.under(hold.state, reg)["you"]["cage"] == "gone", "L1: even a short hold latches until the lift leaves")
-	h.check(_walk(hold, "under", "st.exit"), "L1: missing the lift starts a different route, not a lockout")
-	hold.step(lift_ticks)
-	h.check(Views.under(hold.state, reg)["you"]["station"] != "st.exit", "L1: the walk cannot reach the exit in lift time")
-	hold.step(2 * WALK_TICKS)
-	h.check(Views.under(hold.state, reg)["you"]["station"] == "st.first_flight", "L1: the first stair flight is felt as real station progress")
-	hold.step(4 * WALK_TICKS)
-	h.check(Views.under(hold.state, reg)["you"]["station"] == "st.second_flight", "L1: the second stair flight must also be walked")
-	var last_leg := _walk_done(hold, "under")
+	# A hold that starts while the cage is at the stop costs that cage, however short the request: the
+	# hands stay on the brake through the dwell, the cage goes up empty, and the screen says it went.
+	# This runs on its own stage so the clock in the crossing experiment above cannot drift under it.
+	var miss := _stage(reg)
+	h.check(Views.under(miss.state, reg)["you"]["cage"] == "open", "L1: the staging stops with a cage at the stop")
+	h.check(bool(_brake(miss, 1)["ok"]), "L1: the brake takes a short hold")
+	_until(miss, func() -> bool: return not bool(miss.state.brake().get("held", false)))
+	h.check(bool(miss.state.actor("under").get("lift_missed", false)), "L1: even a short hold costs the lift")
+	h.check(not miss.state.surface_cell_accessible([7, 3]), "L1: the span becomes impassable when the hold ends")
+	h.check(Views.under(miss.state, reg)["you"]["cage"] != "open", "L1: the screen shows the cage gone before it shows anything else")
+	h.check(_walk(miss, "under", "st.exit"), "L1: missing the lift starts a different route, not a lockout")
+	miss.step(lift_ticks)
+	h.check(Views.under(miss.state, reg)["you"]["station"] != "st.exit", "L1: the walk cannot reach the exit in lift time")
+	miss.step(2 * WALK_TICKS)
+	h.check(Views.under(miss.state, reg)["you"]["station"] == "st.first_flight", "L1: the first stair flight is felt as real station progress")
+	miss.step(4 * WALK_TICKS)
+	h.check(Views.under(miss.state, reg)["you"]["station"] == "st.second_flight", "L1: the second stair flight must also be walked")
+	var last_leg := _walk_done(miss, "under")
 	h.check(last_leg > 0, "L1: the last stair leg still takes actual time", "%d ticks" % last_leg)
-	h.check(Views.under(hold.state, reg)["you"]["station"] == "st.exit", "L1: the detour eventually reaches the same exit")
+	h.check(Views.under(miss.state, reg)["you"]["station"] == "st.exit", "L1: the detour eventually reaches the same exit")
 	var s := JSON.stringify(Views.surface(hold.state, reg)).to_lower()
 	var u := JSON.stringify(Views.under(hold.state, reg)).to_lower()
 	h.check(not s.contains("brake") and not s.contains("lift") and not s.contains("pair.secret"), "L1: surface receives neither the sacrifice nor a pair identifier")
@@ -228,10 +239,13 @@ func _lanterns(h) -> void:
 	_brake(sim)
 	_walk(sim, "surface", "9,3")
 	_walk_done(sim, "surface")
+	# The room has to be dry enough to fix, and the lantern is hung on finished work: drain it first.
+	sim.state.set_water(ROOM, 0.0)
+	sim.step(1)
 	_send(sim, "surface", "commit_repair", {"repair": REPAIR})
 	h.check(not bool(_send(sim, "surface", "place_lantern", {"node": LANDING, "at_reveal_landing": true})["ok"]), "L1: a supplied reveal claim cannot complete a one-sided landing")
 	h.check(not sim.state.at_reveal_landing(), "L1: the waiting surface player has not reached a shared reveal")
-	sim.step(LIFT_WINDOW)
+	_until(sim, func() -> bool: return not bool(sim.state.brake().get("held", false)))
 	_walk(sim, "under", "st.exit")
 	h.check(not sim.state.at_reveal_landing(), "L1: a queued under exit is not an arrival")
 	_walk_done(sim, "under")

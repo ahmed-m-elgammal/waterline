@@ -4,12 +4,15 @@ extends RefCounted
 ## One active crossing per town writer; waiting pairs are FIFO and may leave at any time.
 
 const Session := preload("res://src/net/session.gd")
+const ClockRules := preload("res://src/core/clock_rules.gd")
 
 var _reg
 var _town
 var _room: String
 var _rules: Dictionary
 var _idle_ticks: int
+## Delivery rate, read from the rules and never derived from tick_hz.
+var _snapshot_hz: int
 var _queue := Session.PairQueue.new()
 var _clock := 0
 var _serial := 0
@@ -24,7 +27,15 @@ func _init(registry, town, room: String) -> void:
 	_town = town
 	_room = room
 	_rules = registry.rules().duplicate(true)
-	_idle_ticks = int(_rules.get("pairing", {}).get("idle_timeout_ticks", 0))
+	# Seconds, not ticks, unless an older rules file still only has the tick field. A seat that idles
+	# for two minutes idles for two minutes whatever the tick rate is.
+	var pairing: Dictionary = _rules.get("pairing", {})
+	_idle_ticks = int(pairing.get("idle_timeout_ticks", -1))
+	if _idle_ticks < 0:
+		_idle_ticks = ClockRules.ticks_for_seconds(int(pairing.get("idle_timeout_seconds", 120)), int(_rules.get("tick_hz", 10)))
+	# Delivery rate is its own number. It is never tick_hz and must never be derived from it: a snapshot
+	# interval that follows the simulation turns tuning how fast a body walks into a network change.
+	_snapshot_hz = int(_rules.get("snapshot_hz", 10))
 
 func is_configured() -> bool:
 	return (
@@ -33,6 +44,7 @@ func is_configured() -> bool:
 		and int(_rules.get("pair_size", 0)) == 2
 		and _rules.get("pairing", {}).get("mode") == "pair_queue"
 		and _idle_ticks > 0
+		and _snapshot_hz > 0
 	)
 
 func connected(peer: String) -> void:
@@ -131,6 +143,11 @@ func _start_crossing(pair: Dictionary) -> void:
 	_crossing.start(_room, pair["pair_id"], _session_id)
 
 func _end_crossing(peer: String, reason: String) -> void:
+	# Close the run before the crossing is dropped: a seat leaving or idling out is an ending, and the
+	# fourth ending exists precisely for it. The seal holds either way, because this is the only caller
+	# outside the sim's own landing ritual.
+	if _crossing != null:
+		_crossing.end_session(reason)
 	for member: String in _seats:
 		if _connected.has(member):
 			if member == peer:

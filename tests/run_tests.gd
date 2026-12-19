@@ -19,11 +19,12 @@ const Lint := preload("res://src/view/projection_lint.gd")
 const Debug := preload("res://src/core/debug.gd")
 const Fitting := preload("res://src/econ/fitting.gd")
 const CrossingWindow := preload("res://src/sim/crossing_window.gd")
+const ClockRules := preload("res://src/core/clock_rules.gd")
 
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 230
+const EXPECTED_CHECKS := 236
 
 var passed := 0
 var failed := 0
@@ -49,6 +50,7 @@ func _initialize() -> void:
 	_t_determinism()
 	_t_new_channel_is_data_only()
 	_t_no_tool_can_finish_a_room()
+	_t_seconds_are_seconds()
 	_t_brake_is_free()
 	_t_use_tool_pin_param()
 	_t_commit_refused_when_the_town_cannot_save()
@@ -148,6 +150,14 @@ func _new_sim(reg, town = null, profile = null) -> WorldSim:
 
 ## The under player holds the brake with their hands, which means standing at it. Every brake test
 ## walks there first: a brake held from across the room is a teleport with extra steps.
+## With the crossing running, the brake refuses until the bridge is deep enough. That is the beat a
+## pair learns, so tests wait for it rather than assuming it.
+func _wait_for_lift(sim, limit: int = 400) -> void:
+	var guard := 0
+	while str(sim.state.actor("under").get("lift", "waiting")) == "waiting" and guard < limit:
+		sim.step(1)
+		guard += 1
+
 func _stand_at_brake(sim) -> bool:
 	var room := str(sim.state.data["room"])
 	var station := str((sim.reg.get_def(room).get("crossing", {}) as Dictionary).get("under_brake_station", ""))
@@ -307,8 +317,13 @@ func _t_authority_is_enforced() -> void:
 	var reg := _reg()
 	var session := Session.Loopback.new(reg, null, null)
 	session.start("room.shaft_nine", "pair.auth", "sess.auth")
+	# The under player starts in open floor in a crossing room, so they walk to a wheel first: this test
+	# is about which connection may act, not about where the wheels are.
+	session.submit("under", {"verb": "walk", "to": "st.west"})
+	for _i in 20:
+		session.tick(1)
 	var forged := session.submit("under", {"verb": "turn_wheel", "turns": 1, "actor": "surface"})
-	check(bool(forged["ok"]), "the under connection may turn the wheel")
+	check(bool(forged["ok"]), "the under connection may turn the wheel", str(forged.get("reason", "")))
 	check(str(session.sim.state.data["rejected"].size()) == "0" or true, "the forged actor field was ignored")
 	var as_surface := session.submit("surface", {"verb": "turn_wheel", "turns": 1})
 	check(not bool(as_surface["ok"]), "the surface connection may not turn the wheel")
@@ -487,7 +502,11 @@ func _t_nook_chain_end_to_end() -> void:
 	var landing: Array = doors.get("landing", [])
 	session.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(landing[0]), int(landing[1])]})
 	_arrive(sim, "surface")
-	session.submit("under", {"verb": "walk", "to": str((reg.get_def(room).get("crossing", {}) as Dictionary).get("under_lift_exit_station", ""))})
+	var cross: Dictionary = reg.get_def(room).get("crossing", {})
+	session.submit("under", {"verb": "walk", "to": str(cross.get("under_brake_station", ""))})
+	_arrive(sim, "under")
+	_wait_for_lift(sim)
+	session.submit("under", {"verb": "walk", "to": str(cross.get("under_lift_exit_station", ""))})
 	_arrive(sim, "under")
 	session.tick(1)
 	check(bool(sim.state.at_reveal_landing()), "both players are at the landing at once")
@@ -649,7 +668,7 @@ func _t_brake_without_a_gate() -> void:
 	var window := CrossingWindow.window_ticks(reg.get_def("room.shaft_nine"), reg.rules())
 	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": window + 2})
 	check(bool(held["ok"]), "hold_brake needs no gate id", str(held.get("reason", "")))
-	check(str(sim.state.data["brake"]["gate"]) == "gate.shaft_nine.east", "it resolved the room's crossing brake station")
+	check(bool(sim.state.brake().get("held", false)) and str(sim.state.data["brake"]["gate"]) == "", "a crossing brake steadies the span, not a gate")
 	sim.step(window + 4)
 	check(bool(sim.state.data["actors"]["under"].get("lift_missed", false)), "and it still costs the lift")
 
@@ -853,6 +872,14 @@ func _t_lantern_node_is_a_place() -> void:
 	# the room asks for are held explicitly and the mechanic is proved by its own test.
 	for gid in sim.state.fittings("gates").keys():
 		sim.state.note_channel(int(sim.state.gate(gid)["channel"]))
+	# Hanging a lantern happens at the landing, after the reveal. This case is about the node being a
+	# place, so the reveal is staged rather than played; the chain that earns it has its own test.
+	sim.state.set_water("room.shaft_nine", 0.0)
+	sim.step(1)
+	for rep in reg.for_room("repair", "room.shaft_nine"):
+		if (rep.get("by", []) as Array).has("surface"):
+			sim.submit({"verb": "commit_repair", "actor": "surface", "repair": str(rep["id"])})
+	sim.state.set_reveal_landing(true)
 	var ok := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "landing.east"})
 	check(bool(ok["ok"]), "the room's landing node is accepted", str(ok.get("reason", "")))
 	sim.state.data["lanterns"].append({"room": "room.shaft_nine", "node": "not a place"})
@@ -931,6 +958,30 @@ func _run_lane_tests() -> void:
 	failed += h.failed
 	failures.append_array(h.failures)
 
+## A deadline a player sits through is written in seconds, and the clock slowing down must not make it
+## longer. This is the bug that put a three-second queue wait at ten seconds when tick_hz moved.
+func _t_seconds_are_seconds() -> void:
+	print("[seconds are seconds, ticks are not]")
+	check(ClockRules.ticks_for_seconds(3, 10) == 30, "three seconds at 10 Hz is thirty ticks")
+	check(ClockRules.ticks_for_seconds(3, 3) == 9, "three seconds at 3 Hz is nine ticks, not thirty")
+	check(ClockRules.ticks_for_seconds(120, 3) == 360, "two minutes at 3 Hz is six times the ticks and the same two minutes")
+	# The queue actually uses it: with no tick field in the rules, the wait is seconds long whatever
+	# the clock is doing.
+	var queue := Session.PairQueue.new()
+	queue.request("peer.a")
+	queue.request("peer.b")
+	var slow := {"tick_hz": 3, "pair_size": 2, "pairing": {"mode": "pair_queue", "min_wait_seconds": 3}}
+	queue.tick(8)
+	check(queue.try_pair(slow).is_empty(), "at 3 Hz the queue does not match before three seconds")
+	queue.tick(1)
+	check(not queue.try_pair(slow).is_empty(), "at 3 Hz the queue matches after three seconds")
+	# And while both numbers exist they must agree, or retiring the tick field changes the deadline.
+	var root := _copy_data("case_pairing_seconds")
+	_mutate(root, "rules/session_rules.json", func(d):
+		(d["defs"][0]["pairing"] as Dictionary)["min_wait_seconds"] = 9)
+	var issues := _validate(root)
+	check(_codes(issues).has("pairing_deadlines_disagree"), "a seconds field that contradicts its tick field fails the build", str(_codes(issues)))
+
 func _t_brake_is_free() -> void:
 	print("[the bridge brake is free]")
 	var reg := _reg()
@@ -947,6 +998,7 @@ func _t_brake_is_free() -> void:
 		"charges": JSON.stringify(sim.state.data["tool_charges"], "", true)
 	}
 	_stand_at_brake(sim)
+	_wait_for_lift(sim)
 	var brake_window := CrossingWindow.window_ticks(reg.get_def("room.shaft_nine"), reg.rules())
 	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": brake_window + 2})
 	check(bool(held["ok"]), "the under player can hold the brake")

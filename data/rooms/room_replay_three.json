@@ -50,7 +50,8 @@
         "surface_cells": [[12,1]],
         "under_brake_station": "st.brake",
         "under_lift_exit_station": "st.low",
-        "under_lift_detour_stations": ["st.low", "st.mid", "st.high", "st.brake"]
+        "under_lift_detour_stations": ["st.low", "st.mid", "st.high", "st.brake"],
+        "physical": true
       },
       "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does. The brake shaft mouth at [12,7] is reached from the low bay along the bottom, so channel 4 can be selected with every gate shut.",
       "under_start_station": "st.brake",
@@ -137,9 +138,10 @@
         "surface_cells": [[7,1],[8,1]],
         "under_brake_station": "st.far",
         "under_lift_exit_station": "st.near",
-        "under_lift_detour_stations": ["st.near", "st.far"]
+        "under_lift_detour_stations": ["st.near", "st.far"],
+        "physical": true
       },
-      "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held.",
+      "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held. Deliberate: the brake station and the lift exit are also the only two bays, so the under player has nowhere to stand that is not a bay or the way out. That is the tightest version of the sacrifice in the game, and this is the room that teaches the cost fastest.",
       "under_start_station": "st.far",
       "channels_demanded": 2
     }
