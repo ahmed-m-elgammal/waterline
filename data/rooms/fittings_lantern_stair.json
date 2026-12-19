@@ -171,17 +171,8 @@
       "type": "fixture",
       "room": "room.lantern_stair",
       "layer": "surface",
-      "cell": [11, 10],
+      "cell": [11, 13],
       "label": "Lane glass (rack)",
-      "art_ref": "art.fixture_rack"
-    },
-    {
-      "id": "fixture.lantern_stair.lane_fork",
-      "type": "fixture",
-      "room": "room.lantern_stair",
-      "layer": "surface",
-      "cell": [7, 10],
-      "label": "Lane fork (marker)",
       "art_ref": "art.fixture_rack"
     },
     {

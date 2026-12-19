@@ -259,32 +259,47 @@ func _t_under_fixtures_have_a_station(h, reg) -> void:
 			var key := "%d,%d" % [int(c[0]), int(c[1])]
 			h.check(by_cell.has(key), "%s: under fixture %s has a station on its own cell" % [rid, str(f.get("id", ""))], key)
 
-## The read fork: the rack and the fork are close enough to carry a read between them, far enough
-## that the free window is spent getting there, and round a corner so the fixture cannot resolve it.
+## The read fork is ordinary geometry, not a fixture. In the agreed adapter a tool-less fixture is a
+## fitting rack and therefore a purchase point, so a fork registered as one would let a player buy at
+## the fork. The test asserts the walk, not a stored distance.
+const FORK_CELL := [11, 8]
+
 func _t_read_fork_is_worth_a_pin(h, reg) -> void:
 	var rid := "room.lantern_stair"
 	var rack: Array = []
-	var fork: Array = []
 	for f in reg.for_room("fixture", rid):
-		var label := str(f.get("label", ""))
-		if label.begins_with("Lane glass"):
+		if str(f.get("label", "")).begins_with("Lane glass"):
 			rack = f.get("cell", [])
-		elif label.begins_with("Lane fork"):
-			fork = f.get("cell", [])
-	h.check(rack.size() == 2 and fork.size() == 2, "the long stair places both the rack and the lane fork", "%s %s" % [str(rack), str(fork)])
-	if rack.size() != 2 or fork.size() != 2:
+	h.check(rack.size() == 2, "the long stair places the Lane glass rack", str(rack))
+	if rack.size() != 2:
 		return
 	var room: Dictionary = reg.get_def(rid)
 	var surface: Dictionary = room.get("layers", {}).get("surface", {})
-	var blocked: Array = []
-	for b in surface.get("blocked", []):
-		blocked.append(b)
-	for c in room.get("crossing", {}).get("surface_cells", []):
-		blocked.append(c)
-	var steps := _walk_steps(surface.get("grid", [0, 0]), blocked, rack, fork)
-	h.check(steps > 0, "the lane fork can be walked to", str(steps))
+	var crossing: Array = room.get("crossing", {}).get("surface_cells", [])
+	var blocked: Array = (surface.get("blocked", []) as Array).duplicate(true)
+	var fork: Array = FORK_CELL
+	var at_fork: Array = []
+	for f in reg.for_room("fixture", rid):
+		var c: Array = f.get("cell", [0, 0])
+		if int(c[0]) == int(fork[0]) and int(c[1]) == int(fork[1]):
+			at_fork.append(str(f.get("id", "")))
+	h.check(at_fork.is_empty(), "nothing is for sale at the lane fork", str(at_fork))
+	var free_path := _path(blocked, surface.get("grid", [0, 0]), rack, fork)
+	var shut_blocked: Array = blocked.duplicate(true)
+	for c in crossing:
+		shut_blocked.append(c)
+	var shut_path := _path(shut_blocked, surface.get("grid", [0, 0]), rack, fork)
+	h.check(free_path.size() > 0, "the lane fork can be walked to")
+	h.check(free_path.size() == shut_path.size(), "holding the brake does not shorten the approach", "%d vs %d" % [free_path.size(), shut_path.size()])
+	var touched := 0
+	for c in free_path:
+		for x in crossing:
+			if int(c[0]) == int(x[0]) and int(c[1]) == int(x[1]):
+				touched += 1
+	h.check(touched == 0, "no step of the approach crosses the span", str(touched))
 	var carry: int = maxi(absi(int(fork[0]) - int(rack[0])), absi(int(fork[1]) - int(rack[1])))
 	h.check(carry <= 5, "the fork is inside the five-cell carry area", "%d cells" % carry)
+	var steps: int = free_path.size() - 1
 	h.check(steps >= 15 and steps <= 25, "the fork is six to ten seconds of travel from the rack", "%d cells" % steps)
 	h.check(not _line_of_sight(blocked, rack, fork), "a wall sits between the rack and the fork")
 	var pace := int(room.get("crossing", {}).get("walk_ticks_per_cell", 4))
@@ -292,13 +307,13 @@ func _t_read_fork_is_worth_a_pin(h, reg) -> void:
 	var seconds := float(steps * pace) / float(hz)
 	h.check(seconds >= 6.0 and seconds <= 10.0, "at the room's pace the fork is 6 to 10 seconds away", "%.1fs" % seconds)
 
-func _walk_steps(grid: Array, blocked: Array, from: Array, to: Array) -> int:
+func _path(blocked: Array, grid: Array, from: Array, to: Array) -> Array:
 	var b := {}
 	for c in blocked:
 		b["%d,%d" % [int(c[0]), int(c[1])]] = true
 	var start := "%d,%d" % [int(from[0]), int(from[1])]
 	var goal := "%d,%d" % [int(to[0]), int(to[1])]
-	var seen := {start: 0}
+	var parent := {start: ""}
 	var queue: Array = [from]
 	var head := 0
 	while head < queue.size():
@@ -306,17 +321,24 @@ func _walk_steps(grid: Array, blocked: Array, from: Array, to: Array) -> int:
 		head += 1
 		var key := "%d,%d" % [int(cur[0]), int(cur[1])]
 		if key == goal:
-			return int(seen[key])
+			var out: Array = []
+			var step := key
+			while step != "":
+				var parts := step.split(",")
+				out.append([int(parts[0]), int(parts[1])])
+				step = str(parent.get(step, ""))
+			out.reverse()
+			return out
 		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
 			var n := [int(cur[0]) + int(d[0]), int(cur[1]) + int(d[1])]
 			if int(n[0]) < 0 or int(n[1]) < 0 or int(n[0]) >= int(grid[0]) or int(n[1]) >= int(grid[1]):
 				continue
 			var nk := "%d,%d" % [int(n[0]), int(n[1])]
-			if seen.has(nk) or b.has(nk):
+			if parent.has(nk) or b.has(nk):
 				continue
-			seen[nk] = int(seen[key]) + 1
+			parent[nk] = key
 			queue.append(n)
-	return -1
+	return []
 
 func _line_of_sight(blocked: Array, a: Array, b: Array) -> bool:
 	var x0 := int(a[0]); var y0 := int(a[1])

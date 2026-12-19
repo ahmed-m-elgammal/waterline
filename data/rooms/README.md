@@ -67,9 +67,16 @@ away, and a walk costs no ticks. So walls and the long way round are drawn but n
 holding the brake costs them their lift and buys the surface player nothing they cannot do in one
 intent. The geometry is authored for the day that lands; the decision is not live yet.
 
-## On purpose: the brake and the pin fight each other
+## The lane fork is geometry, not a fixture
 
-In Lantern Stair the lane fork is 20 cells from the Lane glass rack, and holding the crossing at
-[9,6] makes it 12. That is deliberate. A player who pinned a read and then chose to hold the brake
-made two decisions that cost each other, and that tension is the point. Do not tidy it away by
-moving the fork or the span closer together.
+The fork in Lantern Stair is a cell, not a def. In the agreed adapter a tool-less fixture is a
+fitting rack and therefore a purchase point, so a fork registered as a fixture would let a player buy
+at the fork. Keep tool-less fixtures where people fit and swap, and put a tool id on a separate
+survey mark.
+
+The fork must also be a walk no crossing can shorten. The Lane glass rack stands at [11,13] and the
+fork is [11,8]: five cells apart in a straight line, fifteen cells of walking round the end of the
+east counter at [16,10], no line of sight, and the whole approach inside the east bay so holding the
+brake changes none of it. That is deliberate. Coupling the brake to the pin's value would make
+holding the brake for the other player quietly cost them their purchase, and an invisible
+punishment for a kindness is the opposite of what this game is for.
