@@ -314,3 +314,11 @@ The under player turns a wheel that only stores load when a clutch has actually 
 turns the wheel on a fixed schedule is asserting the clock, not the design: with free movement the
 under player reaches the bay before the plumb has finished falling, and an empty wheel stores nothing.
 Wait for the catch.
+
+## Every mechanic arrives with the test that fails when it is deleted
+
+A validated field that nothing reads looks finished. Three times tonight a mechanic was authored,
+validated, and load-bearing nowhere: channels_needed, the fitting grant, and the reveal. Each looked
+done until someone asked what would break if it were removed. So a new mechanic ships with the test
+that fails when it is deleted, not only the test that passes while it exists. That is the difference
+between a data-driven game and a data-driven game that lies.
