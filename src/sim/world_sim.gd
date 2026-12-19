@@ -736,6 +736,7 @@ func _advance_walk(actor: String) -> void:
 			state.set_actor(actor, {"arrived_reveal": true})
 			if str(you["lift"]) == "riding":
 				state.set_actor(actor, {"lift": "arrived", "lift_return_at": state.tick() + _lift_dwell()})
+				state.note_rode_lift()
 	state.advance_route(actor, state.tick() + _walk_ticks())
 
 func _update_reveal_landing() -> void:

@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 325
+const EXPECTED_CHECKS := 330
 
 var passed := 0
 var failed := 0
@@ -86,6 +86,7 @@ func _initialize() -> void:
 	_t_the_town_makes_the_next_pair_drier()
 	_t_the_threshold_opens_full()
 	_t_a_dead_catch_does_not_keep_a_load()
+	_t_the_record_knows_whether_they_rode()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -1076,6 +1077,43 @@ func _t_a_dead_catch_does_not_keep_a_load() -> void:
 		if str(ev.get("name", "")).contains("slack") or str(ev.get("note", "")).contains("slack"):
 			told = true
 	check(told, "and the diver is told the load went slack", str(sim.state.events_for("under")))
+
+## THE ONE CLAUSE THAT PRICES THE SACRIFICE. A rider holds the brake to let the other side cross exactly
+## as a holder does, so every clause about holding fires for both of them, and the pair who rode out leave
+## with the same account as the pair who climbed unless the record knows which one they did. It is knowable
+## at the close and nothing recorded it.
+func _t_the_record_knows_whether_they_rode() -> void:
+	print("[the record knows whether the diver rode or climbed]")
+	var reg := _reg()
+	var room: Dictionary = reg.get_def("room.shaft_nine")
+	var crossing: Dictionary = room["crossing"]
+	var brake := str(crossing["under_brake_station"])
+	var exit := str(crossing["under_lift_exit_station"])
+	# Rode: stand at the brake, wait for the cage, step into it.
+	var rode := _new_sim(reg)
+	_stand_at_brake(rode)
+	var guard := 0
+	while str(rode.state.actor("under")["lift"]) != "available" and guard < 400:
+		rode.step(1)
+		guard += 1
+	rode.submit({"verb": "walk", "actor": "under", "to": exit})
+	_arrive(rode, "under")
+	check(bool(rode.state.rode_lift()), "a diver who came up in the cage is recorded as having ridden")
+	# Climbed: wait for the cage to go without them, then take the stairs.
+	var climbed := _new_sim(reg)
+	_stand_at_brake(climbed)
+	guard = 0
+	while str(climbed.state.actor("under")["lift"]) != "missed" and guard < 600:
+		climbed.step(1)
+		guard += 1
+	check(str(climbed.state.actor("under")["lift"]) == "missed", "a cage comes and goes without them")
+	climbed.submit({"verb": "walk", "actor": "under", "to": exit})
+	_arrive(climbed, "under")
+	check(not bool(climbed.state.rode_lift()), "and a diver who came up the stairs is not")
+	check(str(climbed.state.actor("under")["station"]) == exit, "the stairs do put them at the top", str(climbed.state.actor("under")["station"]))
+	var facts_rode: Dictionary = Facts.of(rode.state)
+	var facts_climbed: Dictionary = Facts.of(climbed.state)
+	check(bool(facts_rode["the_diver_rode_the_lift"]) != bool(facts_climbed["the_diver_rode_the_lift"]), "so the two pairs leave with different records")
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")

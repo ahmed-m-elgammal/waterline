@@ -46,6 +46,7 @@ func _init() -> void:
 		"acts": [],
 		"acts_dropped": 0,
 		"span_cleared_tick": -1,
+		"rode_lift": false,
 		"span_forced": false,
 		"crossing_complete": false,
 		"crossing_complete_tick": -1,
@@ -433,6 +434,15 @@ func span_forced() -> bool:
 func note_crossing_complete() -> void:
 	data["crossing_complete"] = true
 	data["crossing_complete_tick"] = tick()
+
+## Did the diver come up in the cage rather than up the stairs? Latched at the moment they arrive at the
+## top, because it is the one fact that separates a pair who rode out from a pair who climbed, and the
+## ending cannot work it out afterwards: both of them held the brake to let the other side cross.
+func note_rode_lift() -> void:
+	data["rode_lift"] = true
+
+func rode_lift() -> bool:
+	return bool(data.get("rode_lift", false))
 
 func crossing_complete() -> bool:
 	return bool(data["crossing_complete"])
