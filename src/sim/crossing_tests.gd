@@ -372,6 +372,11 @@ class LandingTown extends RefCounted:
 	func committed_in_room(_room: String) -> Array:
 		return []
 
+	## The inflow row is indexed by the town's total now, so a stub town has to answer it. This one is a
+	## town with nothing committed, which is what these tests are about.
+	func committed_total() -> int:
+		return 0
+
 	func wallet() -> Dictionary:
 		return {}
 

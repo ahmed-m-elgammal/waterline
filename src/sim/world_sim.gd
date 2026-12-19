@@ -78,9 +78,12 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 
 	# Inflow, not decay: the room's opening water and the channels it needs come from a table a
 	# designer can read, indexed by how many repairs the town has already committed here.
+	# THE TOWN'S PROGRESS, NOT THE ROOM'S. A fresh pair are supposed to find the town easier because of
+	# what other pairs did, in any room. Indexing this by the room's own repairs meant every room opened
+	# at the first row on a first lap and the town's progress changed nothing until a room was revisited.
 	var behind := 0
 	if ctx.get("town") != null:
-		behind = ctx["town"].committed_in_room(room).size()
+		behind = int(ctx["town"].committed_total())
 	var row: Dictionary = _inflow_row(behind)
 	state.set_water(room, float(row.get("start_water", 1.0)))
 	# A room can never ask for more channels than it has: the table says what the town's history makes

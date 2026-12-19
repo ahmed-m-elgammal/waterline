@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 307
+const EXPECTED_CHECKS := 311
 
 var passed := 0
 var failed := 0
@@ -83,6 +83,7 @@ func _initialize() -> void:
 	_t_the_way_back_is_open()
 	_t_a_wheel_with_nothing_left_to_move_says_so()
 	_t_the_span_takes_weight()
+	_t_the_town_makes_the_next_pair_drier()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -970,6 +971,37 @@ func _t_the_span_takes_weight() -> void:
 		if not before_keys.has(k):
 			added.append(k)
 	check(added == ["span"] or added.is_empty(), "the cue adds one field and no others", str(added))
+
+## The town's progress, not the room's. A fresh pair are supposed to find the town easier because of what
+## other pairs did, in ANY room. Indexed by the room's own repairs, every room opened at the first row on
+## a first lap and the town's progress changed nothing until a room was revisited.
+func _t_the_town_makes_the_next_pair_drier() -> void:
+	print("[the town's repairs make a fresh room drier, wherever they were made]")
+	var reg := _reg()
+	var rules: Dictionary = reg.rules()
+	var rows: Array = rules.get("inflow_rows", [])
+	var path := TMP + "/town_total.json"
+	DirAccess.remove_absolute(path)
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var fresh := WorldSim.new(reg, town, null)
+	fresh.start_session("room.shaft_nine", "pair.fresh", "session.fresh")
+	var fresh_water := float(fresh.state.water("room.shaft_nine"))
+	check(absf(fresh_water - float(rows[0]["start_water"])) < 0.001, "a fresh town opens the first row", str(fresh_water))
+	# Commit repairs in a DIFFERENT room, then open shaft_nine again.
+	var elsewhere: Array = reg.for_room("repair", "room.bindery")
+	check(not elsewhere.is_empty(), "the bindery has repairs to commit")
+	for r in elsewhere:
+		town.commit(str((r as Dictionary)["id"]), "room.bindery", 1)
+	var after := WorldSim.new(reg, town, null)
+	after.start_session("room.shaft_nine", "pair.after", "session.after")
+	var after_water := float(after.state.water("room.shaft_nine"))
+	check(after_water < fresh_water - 0.001, "work done in another room opens this one drier", "%s vs %s" % [str(after_water), str(fresh_water)])
+	var expected := fresh_water
+	for r in rows:
+		if int((r as Dictionary).get("repairs", 0)) <= town.committed_total():
+			expected = float((r as Dictionary)["start_water"])
+	check(absf(after_water - expected) < 0.001, "and it opens at the row the town's total earns", "%s vs %s" % [str(after_water), str(expected)])
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")
