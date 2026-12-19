@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 94
+const CHECKS := 91
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -46,7 +46,6 @@ func run(h) -> void:
 	_t_a_run_where_nobody_moved(h, reg)
 	_t_the_towns_last_repair(h, reg)
 	_t_letting_go_early_is_not_a_stay(h, reg, stayed)
-	_t_the_span_closed_under_somebody(h, reg)
 	_t_a_hold_the_cage_carried(h, reg)
 	_t_breaking_the_promise(h, reg)
 	_t_the_rider_gets_their_own_ending(h, reg)
@@ -266,7 +265,7 @@ func _t_a_run_where_nobody_moved(h, reg) -> void:
 	# the fallback would be standing in for a case the game can describe, which is the fault this test
 	# exists because of.
 	var uncovered: Array = []
-	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town", "the_span_closed_under_somebody"]
+	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town", "the_hold_was_spent_on_an_empty_bridge"]
 	for mask in range(128):
 		var facts := {"record_complete": true}
 		for i in names.size():
@@ -334,21 +333,6 @@ func _t_letting_go_early_is_not_a_stay(h, reg, stayed: Dictionary) -> void:
 	h.check(str(early.get("ending", "")) != "ending.stayed", "and the ending it earned is withdrawn", str(early.get("ending", "")))
 
 ## THE ENDING THIS TEST USED TO PLAY IS NOW UNREACHABLE, and that is the ruling rather than a gap.
-## ending.span_closed needed a span that shut under a body: one player lets go while the other is out on
-## the bridge, the bridge drops, and the one on it is put back and has to walk round. The brake cannot be
-## released while the span is weighted, so a bridge no longer falls out from under a player, and no run can
-## earn this ending. The copy is still in data/endings/endings.json and the endings lane decides whether to
-## re-author it against a rule that can happen or drop it; what this asserts is that play can no longer
-## make it, which is the fact the suite should hold on to.
-func _t_the_span_closed_under_somebody(h, reg) -> void:
-	print("[the span closed under somebody]")
-	var played := _play(reg, {"hold": 4, "span": true, "span_path": ["8,0", "10,0"], "finish": true})
-	var sim: Variant = played["sim"]
-	h.check(not sim.state.span_forced(), "the bridge does not shut under somebody any more", str(sim.state.span_cleared_tick()))
-	var rec := Ending.record(sim.state, reg)
-	h.check(str(rec.get("ending", "")) != "ending.span_closed", "and no run can earn the ending that needed it", str(rec.get("ending", "")))
-	h.check(not bool(rec["facts"]["the_span_closed_under_somebody"]), "the fact is false, not merely unused")
-
 ## Nine endings is a set, so it has to behave like one: every whole record earns exactly one, and the
 ## only overlaps are the two that are deliberate. The town's scale outranks the room's, so the last
 ## repair wins over whatever the pair also did, and their account is still underneath. And a second
@@ -362,8 +346,8 @@ func _t_the_set_is_a_set(h, reg) -> void:
 		ids.append(str(d.get("id", "")))
 	ids.sort()
 	var expected := ["ending.came_round", "ending.did_not_land", "ending.kept_holding", "ending.never_started",
-		"ending.plain_crossing", "ending.rode_up", "ending.span_closed", "ending.stayed", "ending.the_last_repair", "ending.unrecorded"]
-	h.check(ids == expected, "the shipped set is exactly the ten this lane has watched fire", str(ids))
+		"ending.plain_crossing", "ending.rode_up", "ending.stayed", "ending.the_last_repair", "ending.unrecorded"]
+	h.check(ids == expected, "the shipped set is exactly the nine this lane has watched fire", str(ids))
 
 	var overlaps: Array = []
 	# The endings are not mutually exclusive by construction, and pretending otherwise would be the
@@ -373,7 +357,7 @@ func _t_the_set_is_a_set(h, reg) -> void:
 	# worth pinning is that the *specific* finished accounts stay few: a run either stayed, or was
 	# carried round, or had the span shut under it, and only a pair that was pushed back and then held
 	# again can honestly be two of them.
-	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town", "the_span_closed_under_somebody"]
+	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town", "the_hold_was_spent_on_an_empty_bridge"]
 	for mask in range(128):
 		var facts := {"record_complete": true}
 		for i in names.size():
