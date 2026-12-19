@@ -706,7 +706,7 @@ func _advance_walk(actor: String) -> void:
 		if actor == "under" and not authored_exit.is_empty() and station == authored_exit and steps.size() == 1:
 			state.set_actor(actor, {"arrived_reveal": true})
 			if str(you["lift"]) == "riding":
-				state.set_actor(actor, {"lift": "arrived"})
+				state.set_actor(actor, {"lift": "arrived", "lift_return_at": state.tick() + _lift_dwell()})
 	state.advance_route(actor, state.tick() + _walk_ticks())
 
 func _update_reveal_landing() -> void:
@@ -786,6 +786,17 @@ func _advance_lift() -> void:
 	elif lift == "available" and state.tick() >= int(you.get("lift_due", 0)):
 		state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick()})
 		state.push_event("lift.missed", "the lift goes up empty", ["under"])
+	elif lift == "arrived" and state.tick() >= int(you.get("lift_return_at", 0)):
+		# A CAGE THAT GOES UP COMES BACK DOWN. It had no way out of "arrived", so once a diver rode up
+		# the pair could never meet again: the surface waited at the landing and the diver was stranded
+		# at the top with nothing to ride. That is not a lift, it is a one-way door with a view.
+		#
+		# The return is not a second chance at the lift they missed. lift_next_arrival was already set a
+		# full window ahead when this cage was offered, so the next arrival is a full cycle away and this
+		# only puts the cage back at the bottom where the next one will come. The cadence does not move
+		# and the sacrifice does not change.
+		state.set_actor("under", {"lift": "waiting"})
+		state.push_event("lift.returned", "the cage goes back down", ["under"])
 
 ## The one moment the room answers a read: the diver is standing at the top of the lift, carried up or
 ## up the stairs. Not when the cage appears and not when it leaves without them, because while the cage
