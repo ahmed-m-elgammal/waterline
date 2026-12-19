@@ -97,7 +97,10 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 			rec["inherited"] = true
 	if ctx.get("town") != null:
 		for l in ctx["town"].lanterns_in_room(room):
-			state.data["lanterns"].append((l as Dictionary).duplicate(true))
+			var rec: Dictionary = l
+			if str(rec.get("node", "")) != _landing_node():
+				continue  # a row from an older canonical set is ignored, never rendered
+			state.data["lanterns"].append({"room": str(rec.get("room", "")), "node": str(rec.get("node", ""))})
 		ctx["town"].bump_pairs()
 	var crossing: Dictionary = room_def.get("crossing", {})
 	if not crossing.is_empty():
@@ -415,11 +418,14 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 			return _reject("commit_repair", actor, str((res as Dictionary).get("detail", "the commit did not land")))
 	return _ok("commit_repair", actor, "committed %s (%d effects)" % [repair_id, results.size()])
 
+func _landing_node() -> String:
+	return str(_room_def().get("doors", {}).get("landing_node", "landing"))
+
 func _do_lantern(actor: String, node: String) -> Dictionary:
-	var doors: Dictionary = _room_def().get("doors", {})
-	if not doors.has(node):
-		return _reject("place_lantern", actor, "'%s' is not a place in this room; a lantern hangs at %s" % [node, str(doors.keys())])
-	var landing: Array = doors.get("landing", [])
+	# A blank rejection: echoing the node back would let a player probe for valid strings.
+	if node != _landing_node():
+		return _reject("place_lantern", actor, "")
+	var landing: Array = _room_def().get("doors", {}).get("landing", [])
 	if actor == "surface":
 		var cell: Array = state.data["actors"]["surface"]["cell"]
 		if cell.size() != 2 or landing.size() != 2 or int(cell[0]) != int(landing[0]) or int(cell[1]) != int(landing[1]):

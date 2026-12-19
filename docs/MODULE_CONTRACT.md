@@ -49,6 +49,13 @@ Nothing else exists. A lane that needs a new directory says so first.
    clutch that has already caught. Two tests assert that either layer alone leaves the room flooded.
    Do not add a verb, tool, or effect that lets one layer open a gate by itself.
 
+## The repo is public
+
+Nothing on any branch may contain what we would not want read: no tokens, no secrets, no credentials
+in fixtures, no real user data in any save, sample or test file. Test data is invented data. If a
+lane needs a credential to run something, it comes from the vault at run time and never touches a
+file that can be committed.
+
 ## One authoritative store per save path
 
 There is exactly one `TownStore` instance per save path in a process, and one `ProfileStore`. Sessions

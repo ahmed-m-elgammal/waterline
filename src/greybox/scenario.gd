@@ -45,7 +45,7 @@ static func run(session, trace: Array = []) -> Dictionary:
 	else:
 		_step(session, trace, out, "surface", {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"})
 	_step(session, trace, out, "surface", {"verb": "walk", "to": "10,1"})
-	_step(session, trace, out, "surface", {"verb": "place_lantern", "node": "landing"})
+	_step(session, trace, out, "surface", {"verb": "place_lantern", "node": "landing.east"})
 
 	var st = session.sim.state
 	out["water"] = st.water("room.shaft_nine")

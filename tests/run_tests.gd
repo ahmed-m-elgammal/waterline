@@ -529,15 +529,16 @@ func _t_lantern_node_is_a_place() -> void:
 	var junk := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "buy my course at example dot com"})
 	check(not bool(junk["ok"]), "free text is refused at the sim")
 	check((sim.state.data["lanterns"] as Array).is_empty(), "and nothing was persisted")
-	var ok := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "landing"})
-	check(bool(ok["ok"]), "the canonical landing is accepted", str(ok.get("reason", "")))
+	check(str(junk.get("reason", "x")) == "", "the rejection is blank and does not echo the input")
+	var ok := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "landing.east"})
+	check(bool(ok["ok"]), "the room's landing node is accepted", str(ok.get("reason", "")))
 	sim.state.data["lanterns"].append({"room": "room.shaft_nine", "node": "not a place"})
 	var view := Views.surface(sim.state, reg)
 	var nodes: Array = []
 	for l in view.get("lanterns", []):
 		nodes.append(str(l.get("node", "")))
 	check(not nodes.has("not a place"), "a junk lantern already in state never reaches a screen", str(nodes))
-	check(nodes.has("landing"), "the real lantern still renders")
+	check(nodes.has("landing.east"), "the real lantern still renders")
 
 func _lint_has(issues: Array, code: String) -> bool:
 	for i in issues:

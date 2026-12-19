@@ -150,7 +150,8 @@
         "landing": [
           10,
           1
-        ]
+        ],
+        "landing_node": "landing.east"
       },
       "repairs": [
         "repair.shaft_nine.stair"

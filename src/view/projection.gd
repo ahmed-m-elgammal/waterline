@@ -7,13 +7,13 @@ extends RefCounted
 ## A lantern node is a place in this room, not free text. Anything that is not a canonical door of
 ## this room never reaches a screen, however it got into the save.
 static func _canonical_lanterns(state, room_def: Dictionary) -> Array:
-	var doors: Dictionary = room_def.get("doors", {})
+	var node := str(room_def.get("doors", {}).get("landing_node", "landing"))
 	var out: Array = []
 	for l in state.data.get("lanterns", []):
 		var rec: Dictionary = l
 		if str(rec.get("room", "")) != str(state.data.get("room", "")):
 			continue
-		if not doors.has(str(rec.get("node", ""))):
+		if str(rec.get("node", "")) != node:
 			continue
 		out.append({"room": str(rec["room"]), "node": str(rec["node"])})
 	return out

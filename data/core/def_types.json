@@ -65,6 +65,10 @@
             "landing": {
               "kind": "cell",
               "required": true
+            },
+            "landing_node": {
+              "kind": "string",
+              "doc": "The canonical node where a lantern may be hung. Defaults to 'landing' when unset."
             }
           }
         },
