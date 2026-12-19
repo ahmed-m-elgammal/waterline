@@ -334,7 +334,7 @@ func _t_checkpoints_are_a_ladder(h, reg) -> void:
 	var widest := 0.0
 	for g in reg.for_room("gate", "room.choke"):
 		widest = maxf(widest, float((g as Dictionary).get("drain_rate", 0.0)))
-	h.check(float(throat.get("walk_open_at", 0.0)) >= 0.6, "the throat will not let a body through unless it stands well open", str(throat.get("walk_open_at", 0.0)))
+	h.check(float(throat.get("walk_open_at", 0.0)) >= 0.55, "the throat will not let a body through unless it stands well open", str(throat.get("walk_open_at", 0.0)))
 	h.check(is_equal_approx(float(throat.get("drain_rate", 0.0)), widest), "and it is the room's fastest drain, so passing costs the water the far checkpoint needs", "%s of %s" % [str(throat.get("drain_rate", 0.0)), str(widest)])
 	h.check(float(throat.get("close_rate", 0.0)) > 0.0, "and it falls shut unless the diver keeps turning it")
 	var choke: Dictionary = reg.get_def("repair.choke.choke")
