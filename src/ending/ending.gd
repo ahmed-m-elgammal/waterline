@@ -75,6 +75,11 @@ static func choose_from(facts: Dictionary, reg) -> Dictionary:
 			return d
 	return {}
 
+## Whether one ending's clauses hold against a set of answers. Exposed so the set can be checked for
+## overlaps without building a state for every case.
+static func matches(ending: Dictionary, facts: Dictionary) -> bool:
+	return _holds(ending.get("when", []), facts)
+
 static func _holds(when: Array, facts: Dictionary) -> bool:
 	for clause in when:
 		var name := str(clause)

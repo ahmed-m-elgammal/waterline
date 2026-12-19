@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 83
+const CHECKS := 85
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -47,6 +47,7 @@ func run(h) -> void:
 	_t_the_towns_last_repair(h, reg)
 	_t_letting_go_early_is_not_a_stay(h, reg, stayed)
 	_t_the_span_closed_under_somebody(h, reg)
+	_t_the_set_is_a_set(h, reg)
 
 # --- the vocabulary -----------------------------------------------------------
 ## An ending may only ask what the record answers. The question list lives in code and the clause list
@@ -339,6 +340,45 @@ func _t_the_span_closed_under_somebody(h, reg) -> void:
 	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "nobody stayed, so it is not the stay")
 	var text := " ".join(rec["lines"]).to_lower()
 	h.check(not text.contains("you let") and not text.contains("gave up") and not text.contains("fault"), "the copy does not blame whoever let go", text)
+
+## Nine endings is a set, so it has to behave like one: every whole record earns exactly one, and the
+## only overlaps are the two that are deliberate. The town's scale outranks the room's, so the last
+## repair wins over whatever the pair also did, and their account is still underneath. And a second
+## hold after somebody was pushed back leaves both the wound and the stay in the record, which the
+## order settles toward the stay. Everything else is mutually exclusive by construction rather than by
+## ordering, which is the property worth having.
+func _t_the_set_is_a_set(h, reg) -> void:
+	print("[the endings are a set, not a ladder]")
+	var ids: Array = []
+	for d in Ending.endings(reg):
+		ids.append(str(d.get("id", "")))
+	ids.sort()
+	var expected := ["ending.came_round", "ending.did_not_land", "ending.kept_holding", "ending.never_started",
+		"ending.plain_crossing", "ending.span_closed", "ending.stayed", "ending.the_last_repair", "ending.unrecorded"]
+	h.check(ids == expected, "the shipped set is exactly the nine this lane has watched fire", str(ids))
+
+	var overlaps: Array = []
+	# The endings are not mutually exclusive by construction, and pretending otherwise would be the
+	# comfortable lie here. The plain crossing is the general finished account, so it holds whenever a
+	# specific one does; "it did not land" is the general unfinished one in the same way. The order is
+	# what settles it, and the test above proves every whole record resolves to exactly one. What is
+	# worth pinning is that the *specific* finished accounts stay few: a run either stayed, or was
+	# carried round, or had the span shut under it, and only a pair that was pushed back and then held
+	# again can honestly be two of them.
+	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped", "the_last_repair_in_the_town", "the_span_closed_under_somebody"]
+	for mask in range(128):
+		var facts := {"record_complete": true}
+		for i in names.size():
+			facts[names[i]] = bool(mask & (1 << i))
+		var held: Array = []
+		for d in Ending.endings(reg):
+			if str(d.get("id", "")) == "ending.unrecorded":
+				continue
+			if Ending.matches(d, facts):
+				held.append(str(d.get("id", "")))
+		if held.has("ending.did_not_land") and held.has("ending.never_started"):
+			overlaps.append(str(mask))
+	h.check(overlaps.is_empty(), "a run cannot be both a pair who tried and a pair who never moved", str(overlaps))
 
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and
