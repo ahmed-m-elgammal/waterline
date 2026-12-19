@@ -155,6 +155,14 @@ func _check_value(value, spec: Dictionary, label: String, where: String) -> void
 							_add("error", "missing_field", where, "%s is missing '%s'" % [label, sub])
 						continue
 					_check_value(value[sub], sspec, "%s.%s" % [label, sub], where)
+				# A nested object that declares its fields is closed, exactly like a def is. Without this
+				# a typo in an optional subfield silently drops the rule it was meant to set: the field is
+				# ignored, nothing fails, and the only way to notice is to read the loader.
+				for sub in value.keys():
+					if ["doc", "notes"].has(str(sub)):
+						continue
+					if not fields.has(sub):
+						_add("error", "unknown_field", where, "%s has '%s' that the schema does not define" % [label, str(sub)])
 		"cell":
 			if typeof(value) != TYPE_ARRAY or value.size() != 2 or typeof(value[0]) != TYPE_INT or typeof(value[1]) != TYPE_INT:
 				_add("error", "bad_cell", where, "%s must be [x, y] ints" % label)

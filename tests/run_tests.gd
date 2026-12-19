@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 272
+const EXPECTED_CHECKS := 273
 
 var passed := 0
 var failed := 0
@@ -56,6 +56,7 @@ func _initialize() -> void:
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
 	_t_a_room_a_diver_cannot_finish_fails_the_build()
+	_t_a_typo_in_a_nested_field_fails_the_build()
 	_t_the_ending_reads_the_stamp_not_the_promise()
 	_t_the_surface_perceives_the_cage_and_nothing_else()
 	_t_a_landing_you_cannot_leave_from_fails_the_build()
@@ -1046,6 +1047,18 @@ func _t_a_room_a_diver_cannot_finish_fails_the_build() -> void:
 ## The ledger carries three numbers for a hold: what the hand asked for, what the brake was promised, and
 ## when it actually came off. A clause that reads the promise instead of the stamp fires "one of you kept
 ## holding" on a pair whose holder gave up after three ticks.
+## A nested object that declares its fields is closed, like a def is. Without that, a typo in an optional
+## subfield silently drops the rule it was meant to set, which is the worst failure mode we have: nothing
+## fails, nothing warns, and the check just stops running.
+func _t_a_typo_in_a_nested_field_fails_the_build() -> void:
+	print("[a typo in a nested field fails the build]")
+	var root := _copy_data("case_nested_typo")
+	_mutate(root, "rules/session_rules.json", func(d):
+		var pairing: Dictionary = d["defs"][0]["pairing"]
+		pairing["min_wait_second"] = 3)
+	var issues := _validate(root)
+	check(_codes(issues).has("unknown_field"), "a misspelled nested field fails the build", str(_codes(issues)))
+
 func _t_the_ending_reads_the_stamp_not_the_promise() -> void:
 	print("[the ending reads the stamp, not the promise]")
 	var state := WorldState.new()
