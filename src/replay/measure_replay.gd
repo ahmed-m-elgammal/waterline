@@ -19,6 +19,10 @@ func _initialize() -> void:
 		_run_timing(h, args)
 		quit(0)
 		return
+	if bool(args.get("stairs", false)):
+		_run_stairs(h, args)
+		quit(0)
+		return
 	if bool(args.get("sacrifice", false)):
 		_run_sacrifice(h, args)
 		quit(0)
@@ -138,6 +142,38 @@ func _run_timing(h, args: Dictionary) -> void:
 		var win_label := str(int(rec["window_ticks"])) if int(rec["window_ticks"]) > 0 else "none"
 		lines.append("%-6d %-8s %-28s %-24s %s" % [pace, win_label, ",".join(gates), ",".join(commits),
 			("L@%d" % int(tl["lantern"])) if tl.has("lantern") else "no"])
+	print("\n".join(lines))
+
+## What the stairs cost: a pair that takes them at every lift, against the session clock. The target
+## is that the longest room puts such a pair at real risk of running out, while a pair that rides
+## finishes comfortably.
+func _run_stairs(h, args: Dictionary) -> void:
+	var rooms: Array = str(args.get("rooms", "room.shaft_nine,room.lantern_stair,room.weir_walk,room.bindery,room.pump_hall")).split(",")
+	var paces: Array = str(args.get("paces", "3,4,5,6,7")).split(",")
+	var runs := int(args.get("runs", 2))
+	var clock := int(args.get("clock", 900))
+	var roster := preload("res://src/replay/players.gd").load_roster()
+	var lines: Array = ["==== THE STAIRS' PRICE ====  session clock %d ticks" % clock]
+	lines.append("%-20s %-6s %-10s %-8s %s" % ["room", "pace", "finished", "ticks", "clock used"])
+	for rid in rooms:
+		for pstr in paces:
+			var pace := int(str(pstr))
+			var done := 0
+			var ticks_sum := 0
+			for i in runs:
+				var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("surface", "first_time"))).duplicate(true)
+				var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, "never_rides").duplicate(true)
+				sp["act_every_ticks"] = pace
+				up["act_every_ticks"] = pace
+				var reg := preload("res://src/core/defs/def_registry.gd").new()
+				reg.load_all("res://data")
+				var town := Harness.fresh_town_with([])
+				var rec: Dictionary = h.run_session(reg, town, str(rid), sp, up, int(args.get("seed", 5150)) + i, {"max_ticks": clock, "stall_ticks": 240})
+				if bool(rec["lantern"]):
+					done += 1
+					ticks_sum += int(rec["ticks"])
+			var avg := int(ticks_sum / maxi(1, done)) if done > 0 else clock
+			lines.append("%-20s %-6d %-10s %-8d %d%%" % [str(rid), pace, "%d/%d" % [done, runs], avg, int(100 * avg / clock)])
 	print("\n".join(lines))
 
 ## The sacrifice: how often an arrival lands while the under player's hands are on the brake, which

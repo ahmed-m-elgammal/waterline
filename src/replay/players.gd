@@ -576,6 +576,8 @@ class Under extends RefCounted:
 		# only thing that separates the two profiles.
 		var holds_first := knows_order or order_guess == "brake_first"
 		var ride := false
+		if bool(p.get("never_rides", false)):
+			holds_first = true
 		match cage:
 			"swaying":
 				# A lift is on its way. Release now and you can be on it; keep holding and you cannot.

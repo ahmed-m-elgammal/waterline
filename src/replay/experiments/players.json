@@ -214,6 +214,27 @@
       "max_brake_holds": 4,
       "brake_cooldown_ticks": 60,
       "rounds_all": true
+    },
+    {
+      "id": "never_rides",
+      "label": "holds the span every time",
+      "act_every_ticks": 4,
+      "turns": 3,
+      "brake_trigger": 0.6,
+      "brake_ticks": 20,
+      "helpfulness": 1.0,
+      "commit_probability": 1.0,
+      "commit_delay_ticks": 0,
+      "shaft_choice": "nearest",
+      "station_choice": "first",
+      "wander_chance": 0.0,
+      "grip_first": true,
+      "notes": "A pair that takes the stairs at every lift. Used to price the stairs: if this pair finishes with the clock to spare, the sacrifice costs nothing.",
+      "max_brake_holds": 4,
+      "brake_cooldown_ticks": 60,
+      "knows_order": true,
+      "order_guess": "brake_first",
+      "never_rides": true
     }
   ]
 }
