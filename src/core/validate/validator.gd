@@ -212,6 +212,10 @@ func _check_effect(effect, label: String, where: String) -> void:
 			_add("error", "unknown_effect_param", where, "%s effect '%s' has param '%s' the op does not define" % [label, op, str(pname)])
 
 func _check_semantics() -> void:
+	# Copy that both roles read may describe what a thing does, never what the other player is doing.
+	for issue in Lint.check_shared_copy(reg):
+		_add("error", str(issue["code"]), str(issue["path"]), str(issue["message"]))
+
 	var rules: Array = reg.of_type("session_rule")
 	if rules.size() != 1:
 		_add("error", "session_rule_count", "data/rules", "exactly one session_rule must exist, found %d" % rules.size())
@@ -315,6 +319,18 @@ func _check_semantics() -> void:
 	# the other player is doing. Same rule as event text, applied to the shop and the meta tree.
 	for issue in Lint.check_shared_copy(reg):
 		_add("error", str(issue["code"]), str(issue["path"]), str(issue["message"]))
+
+	# A repair may pay the pair and the town, never a profile: personal progression is not for sale
+	# from a commit. It may not hand over a tool or an unlock either; those are bought.
+	for rep in reg.of_type("repair"):
+		for e in rep.get("grants", []):
+			var op := str((e as Dictionary).get("op", ""))
+			if op in ["tool.grant", "unlock.grant", "meta.unlock"]:
+				_add("error", "repair_pays_personal_progression", "repair/%s" % str(rep.get("id", "")), "a repair may not grant '%s'" % op)
+			if op == "wallet.grant":
+				var cur: Dictionary = reg.get_def(str((e as Dictionary).get("currency", "")))
+				if str(cur.get("scope", "")) == "profile":
+					_add("error", "repair_pays_personal_progression", "repair/%s" % str(rep.get("id", "")), "a repair may not pay the profile scope; the town's memory is the progression")
 
 	# A repair is the town's memory, never a transaction; WorldState namespaces the balance.
 	for cur in reg.of_type("currency"):

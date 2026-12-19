@@ -21,7 +21,7 @@ const Debug := preload("res://src/core/debug.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 136
+const EXPECTED_CHECKS := 186
 
 var passed := 0
 var failed := 0
@@ -193,6 +193,11 @@ func _t_coop_scenario() -> void:
 	var session := Session.Loopback.new(reg, town, profile)
 	session.start("room.shaft_nine", "pair.coop", "sess.coop")
 	var summary := Scenario.run(session, [])
+	var receipt: Dictionary = {}
+	for step in (summary["steps"] as Array):
+		if str((step as Dictionary).get("verb", "")) == "commit_repair":
+			receipt = step
+	check(not receipt.has("reward_error"), "a clean commit carries no reward_error flag")
 	check(bool(summary["ok"]), "every scripted intent was accepted")
 	check(float(summary["water"]) <= 0.08, "the room drained", "water=%.3f" % float(summary["water"]))
 	check(float(summary["gate_open"]) > 0.5, "the west sluice opened", "open=%.2f" % float(summary["gate_open"]))
@@ -528,6 +533,10 @@ func _t_projection_lint() -> void:
 	var leak5 := s_view.duplicate(true)
 	leak5["rejected"] = [{"reason": "no clutch has caught"}]
 	check(_lint_has(Lint.check("surface", leak5), "per_client_only_field"), "a rejection reason may not ride a projection")
+
+	var leak_shop := s_view.duplicate(true)
+	leak_shop["shop"] = [{"id": "tool.brass_lamp", "affordable": true, "balance": 40}]
+	check(_lint_has(Lint.check("surface", leak_shop), "undeclared_projection_field"), "a wallet number in the shop payload is refused")
 
 	var leak6 := s_view.duplicate(true)
 	leak6["hint"] = "walk left"

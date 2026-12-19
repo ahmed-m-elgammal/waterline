@@ -56,6 +56,14 @@ in fixtures, no real user data in any save, sample or test file. Test data is in
 lane needs a credential to run something, it comes from the vault at run time and never touches a
 file that can be committed.
 
+## The pinned read is a room-layout constraint, not a tuning knob
+
+A survey tool gives a free reading for a short window, and the fork a player must decide at has to sit
+6 to 10 seconds of normal travel from the fixture: outside the free window, inside the carry radius.
+That is a layout constraint on the room. If a future lane wants more thinking time, it moves the fork,
+not the window. Tuning the window makes the information feel worse to use; moving the fork makes the
+mechanic mean something.
+
 ## Rules for a measurement harness
 
 A harness that plays thousands of sessions is a client of the same contracts as a player:

@@ -114,9 +114,24 @@
           "op": "repair.commit",
           "repair": "repair.shaft_nine.stair"
         },
-        {"op": "wallet.grant", "wallet": "pair", "currency": "salvage", "amount": 40},
-        {"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
-        {"op": "wallet.grant", "wallet": "town", "currency": "chit", "amount": 10},
+        {
+          "op": "wallet.grant",
+          "wallet": "pair",
+          "currency": "salvage",
+          "amount": 40
+        },
+        {
+          "op": "wallet.grant",
+          "wallet": "pair",
+          "currency": "service_tab",
+          "amount": 2
+        },
+        {
+          "op": "wallet.grant",
+          "wallet": "town",
+          "currency": "chit",
+          "amount": 10
+        },
         {
           "op": "event.emit",
           "event": "repair.committed",
@@ -125,7 +140,12 @@
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "One-time graybox checkpoint fixture issue. No profile currency, unlocks, or gameplay power."
+      "doc": "One-time graybox checkpoint fixture issue. No profile currency, unlocks, or gameplay power.",
+      "surface_cell": [
+        10,
+        1
+      ],
+      "under_station": "st.west"
     }
   ]
 }

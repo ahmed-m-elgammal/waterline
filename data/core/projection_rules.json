@@ -1,7 +1,7 @@
 {
   "schema": "waterline.schema/1",
   "version": 1,
-  "doc": "Known-leaky shapes for each projection, and the allowlist of keys each side may carry. The lint reads this file, so a new leak is a data change. A key not in allowed_keys fails the build: a lane that invents a seventh read surface gets a failing test, not a review comment. A doors map is a surface-side convenience and may only contain doors a surface player could find.",
+  "doc": "Known-leaky shapes for each projection, and the allowlist of keys each side may carry. The lint reads this file, so a new leak is a data change. A key not in allowed_keys fails the build: a lane that invents a seventh read surface gets a failing test, not a review comment. A doors map is a surface-side convenience and may only contain doors a surface player could find. shop is ids and affordability only, never a wallet number; reading is the player's own private observation.",
   "allowed_keys": {
     "surface": [
       "layer",
@@ -43,7 +43,13 @@
       "stone_wet",
       "stone_dry",
       "brass",
-      "lamp"
+      "lamp",
+      "shop",
+      "affordable",
+      "reading",
+      "value",
+      "pinned",
+      "remaining_ticks"
     ],
     "under": [
       "layer",
@@ -80,7 +86,13 @@
       "stone_wet",
       "stone_dry",
       "brass",
-      "lamp"
+      "lamp",
+      "shop",
+      "affordable",
+      "reading",
+      "value",
+      "pinned",
+      "remaining_ticks"
     ]
   },
   "forbidden_keys": {

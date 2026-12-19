@@ -627,6 +627,9 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 		receipt["reward_error"] = true
 	return receipt
 
+func _landing_node() -> String:
+	return str(_room_def().get("doors", {}).get("landing_node", "landing"))
+
 func _do_lantern(actor: String, node: String) -> Dictionary:
 	if node != _landing_node():
 		return _reject("place_lantern", actor, "")
