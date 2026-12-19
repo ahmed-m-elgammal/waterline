@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ## Public: run(config), partner_matrix(config). Both return plain dictionaries of records.
 ## The measurements themselves live in src/replay/replay_report.gd.
+const Inflow = preload("res://src/sim/inflow.gd")
 
 const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Session := preload("res://src/net/session.gd")
@@ -472,7 +473,9 @@ func _town_snapshot(town, rooms: Array, reg, i: int) -> Dictionary:
 	committed.sort()
 	var water := {}
 	for rid in rooms:
-		var start := float(reg.rules().get("water", {}).get("initial", 1.0)) - 0.35 * float(town.committed_in_room(str(rid)).size())
+		# The sim's own table, not a second curve: a harness that opens a room drier than the game does
+		# measures a different game. water.initial and the 0.35-a-repair guess are both gone.
+		var start := Inflow.opening_water(reg.rules(), town.committed_in_room(str(rid)).size())
 		water[str(rid)] = maxf(0.05, start)
 	var dry := 0
 	for rid in rooms:

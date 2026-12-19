@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 275
+const EXPECTED_CHECKS := 278
 
 var passed := 0
 var failed := 0
@@ -628,6 +628,45 @@ func _t_inflow_table_is_a_curve() -> void:
 	var demanded_sim := WorldSim.new(demanded_reg, null, null)
 	demanded_sim.start_session("room.shaft_nine", "pair.demand", "session.demand")
 	check(demanded_sim.state.channels_required() == 1, "a room's own demand beats the inflow table", str(demanded_sim.state.channels_required()))
+
+	# ONE CURVE. The harness used to read water.initial minus 0.35 a repair, which is 0.30 where the table
+	# says 0.65. Both sides now read Inflow, so the numbers have to be equal for every row the town can
+	# reach, and the authored second curve is refused by the validator.
+	var Inflow := preload("res://src/sim/inflow.gd")
+	var agree := true
+	var detail := ""
+	var reps_w: Array = reg.for_room("repair", "room.slackwater_weir")
+	for n in range(0, rows.size() + 2):
+		var town_n := TownStore.new(TMP + "/town_inflow_n%d.json" % n)
+		DirAccess.remove_absolute(TMP + "/town_inflow_n%d.json" % n)
+		town_n.load_or_seed()
+		for i in range(n):
+			if i < reps_w.size():
+				town_n.commit(str((reps_w[i] as Dictionary)["id"]), "room.slackwater_weir", 1)
+		var sim_n := WorldSim.new(reg, town_n, null)
+		sim_n.start_session("room.slackwater_weir", "pair.n%d" % n, "session.n%d" % n)
+		var played := float(sim_n.state.water("room.slackwater_weir"))
+		var harness := Inflow.opening_water(reg.rules(), town_n.committed_in_room("room.slackwater_weir").size())
+		if absf(played - harness) > 0.001:
+			agree = false
+			detail = "n=%d played %s harness %s" % [n, str(played), str(harness)]
+	check(agree, "the harness opens a room at the water the sim plays", detail)
+
+	# The WorldState 1.0 default is for a state built before a room starts. Play must never read it.
+	var unset: Array = []
+	for rid in rule.get("room_rotation", []):
+		var one := WorldSim.new(reg, TownStore.new(TMP + "/town_has_water.json"), null)
+		one.start_session(str(rid), "pair.has", "session.has")
+		if not one.state.has_water(str(rid)):
+			unset.append(str(rid))
+	check(unset.is_empty(), "every room in the rotation sets its water before play reads it", str(unset))
+
+	# And the second curve cannot come back.
+	var root_w := _copy_data("case_water_initial")
+	_mutate(root_w, "rules/session_rules.json", func(d):
+		(d["defs"][0]["water"] as Dictionary)["initial"] = 1.0)
+	var v_w := _validate(root_w)
+	check(_codes(v_w).has("water_initial_is_derived"), "an authored water.initial fails the build", str(_codes(v_w)))
 
 ## A client must be able to see its own motion. A walker that learns it is in transit only by being
 ## rejected will guess, and every lane that builds on a guessing client builds a guess.

@@ -583,12 +583,6 @@
           "kind": "dict",
           "required": true,
           "fields": {
-            "initial": {
-              "kind": "float",
-              "required": true,
-              "min": 0.0,
-              "max": 1.0
-            },
             "drain_scale": {
               "kind": "float",
               "required": true,

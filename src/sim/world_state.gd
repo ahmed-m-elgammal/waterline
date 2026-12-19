@@ -56,8 +56,14 @@ func _init() -> void:
 	}
 
 # --- water -------------------------------------------------------------------
+## The 1.0 here is what a state holds before a room starts, not a third answer to how wet a room opens.
+## WorldSim.start sets the room's water from Inflow.row_for on the first tick, so play never reads this
+## default; the suite proves that for every room in the rotation rather than trusting it.
 func water(room: String) -> float:
 	return float(data["water"].get(room, 1.0))
+
+func has_water(room: String) -> bool:
+	return data["water"].has(room)
 
 func set_channels_required(n: int) -> void:
 	data["channels_required"] = maxi(1, n)

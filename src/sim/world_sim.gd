@@ -16,6 +16,7 @@ const Economy := preload("res://src/econ/economy.gd")
 
 var reg
 var state: WorldState
+const Inflow = preload("res://src/sim/inflow.gd")
 var rules: Dictionary = {}
 var room_id: String = ""
 ## The window and the dwell cannot change during a session, and deriving them costs two BFS over the
@@ -554,16 +555,10 @@ func _same_cell(a: Array, b: Array) -> bool:
 ## and nothing runs out, and the tick is only when the world gets a chance to change under the player.
 ## A span that closes mid-route therefore closes under someone. Do not make this a number a designer
 ## can raise: that would be a movement economy, and the under player could never see it.
-## The row for this many repairs behind: the greatest row at or below it, and the last row clamps.
+## The row for this many repairs behind. The table lives in Inflow so the sim and the replay harness
+## read one curve instead of two that drifted apart.
 func _inflow_row(repairs_behind: int) -> Dictionary:
-	var rows: Array = rules.get("inflow_rows", [])
-	if rows.is_empty():
-		return {"start_water": 1.0, "channels_needed": 1}
-	var chosen: Dictionary = rows[0]
-	for r in rows:
-		if int((r as Dictionary).get("repairs", 0)) <= repairs_behind:
-			chosen = r
-	return chosen
+	return Inflow.row_for(rules, repairs_behind)
 
 ## Where the under player begins is room data, never array position: a station list that happens to put
 ## the lift exit first used to strand the player, because the way back from the exit is closed.

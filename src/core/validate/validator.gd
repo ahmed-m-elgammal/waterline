@@ -325,6 +325,12 @@ func _check_semantics() -> void:
 				_add("error", "inflow_rows_channels", "session_rule", "channels_needed must be at least 1")
 		if not rows.is_empty() and int((rows[0] as Dictionary).get("repairs", -1)) != 0:
 			_add("error", "inflow_rows_start", "session_rule", "the first row must be the fresh town, repairs 0")
+		# ONE SOURCE FOR WATER. inflow_rows is canonical: the sim plays it, and both the replay harness
+		# and WorldState now derive from it. A second authored curve is how the harness came to open
+		# rooms up to ten times drier than the game does and measure a game nobody plays.
+		# What it does not prove: that the table itself is a good curve, only that it is the only one.
+		if (rule.get("water", {}) as Dictionary).has("initial"):
+			_add("error", "water_initial_is_derived", "session_rule/%s" % str(rule.get("id", "")), "water.initial is a second curve for a fact inflow_rows owns; the row for a fresh town is rows[0].start_water")
 
 	# The walk from the brake to the lift exit is the bet: a player commits to it before the cage
 	# arrives, and the cage no longer announces itself. If the walk gets short the bet disappears and the
