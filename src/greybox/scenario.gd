@@ -34,7 +34,8 @@ static func run(session, trace: Array = []) -> Dictionary:
 	trace.append("drained to %.3f after %d more ticks" % [session.sim.state.water("room.shaft_nine"), guard])
 
 	# 4. The under player holds the bridge brake so the surface player can cross, and misses their lift.
-	_step(session, trace, out, "under", {"verb": "hold_brake", "gate": "gate.shaft_nine.east", "ticks": 30})
+	_walk(session, trace, out, "under", "st.east")
+	_step(session, trace, out, "under", {"verb": "hold_brake", "ticks": 30})
 	session.tick(32)
 
 	# 5. The repair commits permanently into the town, then the lantern goes up at the landing.

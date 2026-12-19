@@ -120,6 +120,21 @@ func _new_sim(reg, town = null, profile = null) -> WorldSim:
 	sim.start_session("room.shaft_nine", "pair.test", "sess.test")
 	return sim
 
+## The under player holds the brake with their hands, which means standing at it. Every brake test
+## walks there first: a brake held from across the room is a teleport with extra steps.
+func _stand_at_brake(sim) -> bool:
+	var room := str(sim.state.data["room"])
+	var station := str((sim.reg.get_def(room).get("crossing", {}) as Dictionary).get("under_brake_station", ""))
+	if station.is_empty() or str(sim.state.actor("under")["station"]) == station:
+		return true
+	if not bool(sim.submit({"verb": "walk", "actor": "under", "to": station}).get("ok", false)):
+		return false
+	var guard := 0
+	while not (sim.state.actor("under").get("walk", {}) as Dictionary).is_empty() and guard < 400:
+		sim.step(1)
+		guard += 1
+	return str(sim.state.actor("under")["station"]) == station
+
 func _codes(issues: Array) -> Array:
 	var out: Array = []
 	for i in issues:
@@ -420,6 +435,7 @@ func _t_brake_without_a_gate() -> void:
 	print("[the under player holds the brake without naming a gate]")
 	var reg := _reg()
 	var sim := _new_sim(reg)
+	_stand_at_brake(sim)
 	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 30})
 	check(bool(held["ok"]), "hold_brake needs no gate id", str(held.get("reason", "")))
 	check(str(sim.state.data["brake"]["gate"]) == "gate.shaft_nine.east", "it resolved the room's crossing brake station")
@@ -474,6 +490,7 @@ func _t_surface_accessor_is_one_way() -> void:
 	var crossing: Dictionary = reg.get_def("room.shaft_nine").get("crossing", {})
 	var mid_cell: Array = (crossing.get("surface_cells", [[0, 0]]) as Array)[1]
 	check(_blocked_has(Views.surface(sim.state, reg), mid_cell), "a crossing cell is blocked while the bridge is not held")
+	_stand_at_brake(sim)
 	sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 10})
 	check(not _blocked_has(Views.surface(sim.state, reg), mid_cell), "holding the bridge opens the crossing cell")
 	var under_view := JSON.stringify(Views.under(sim.state, reg), "", true)
@@ -714,7 +731,8 @@ func _t_brake_is_free() -> void:
 		"lamp": sim.state.inventory_count("tool.brass_lamp"),
 		"charges": JSON.stringify(sim.state.data["tool_charges"], "", true)
 	}
-	var held := sim.submit({"verb": "hold_brake", "actor": "under", "gate": "gate.shaft_nine.east", "ticks": 30})
+	_stand_at_brake(sim)
+	var held := sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 30})
 	check(bool(held["ok"]), "the under player can hold the brake")
 	sim.step(32)
 	check(bool(sim.state.data["actors"]["under"].get("lift_missed", false)), "holding it costs the lift")

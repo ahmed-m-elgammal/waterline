@@ -1,0 +1,68 @@
+# Rooms
+
+A room is content. Nothing here is GDScript, and adding one does not touch code.
+
+## Adding a room: the exact list of files
+
+1. `data/rooms/room_<name>.json` — one `room` def: `title`, `tier`, both layers (grid, blocked
+   cells, and `stations` on the under layer), `doors`, `repairs`, `art_ref`, `fixture_clearance`,
+   and a `crossing` block if the room has a span the under player can hold open.
+2. `data/rooms/fittings_<name>.json` — the machinery: one `gate`, one `shaft`, one `clutch` and one
+   `drive` per channel, the `repair` defs, and one `fixture` def per rack or station.
+3. `data/art/art_refs.json` — one `art_ref` def for the room's tileset, and one for any new object
+   the room introduces.
+4. Run `godot --headless --path . --script res://src/cli/validate_data.gd`.
+
+Two files if you reuse an existing art ref, three otherwise. Nothing else. `tests/lane_l5_rooms.gd`
+picks the new room up only if you add its id to `ROOMS` there; that is a test list, not a
+registration — the game reads every `room` def in `data/`.
+
+## What the validator refuses
+
+- a channel with a gate but no shaft, or no clutch: the surface cannot select it, or the under
+  layer cannot drive it
+- a cell outside its layer's grid
+- a clutch at a station with no drive wheel
+- a shaft or clutch on a channel that has no gate
+- a `crossing` naming a station that is not in the room
+- a fixture outside the grid, on a blocked cell, or within the room's `fixture_clearance` of a
+  gate, shaft, clutch, drive, brake or repair place
+- a room that pays out twice: one room pays once, from its first checkpoint repair, and that repair
+  must carry its own `repair.commit` and be `permanent`, so the town's record stops a second payout
+
+## Fixtures
+
+A fixture is a place a tool lives. It moves nothing and finishes nothing.
+
+```json
+{"id": "fixture.bindery.drain_reed", "type": "fixture", "room": "room.bindery",
+ "layer": "under", "cell": [2, 1], "label": "Drain reed (rack)", "art_ref": "art.fixture_rack"}
+```
+
+`tool` is optional: a fixture with no tool is a rack waiting for one, and one with a tool id is a
+survey mark. Under fixtures also need a neutral station on their own cell, or the under player
+cannot reach them:
+
+```json
+{"id": "st.bindery.drain_reed", "cell": [2, 1], "kind": "tool_bay"}
+```
+
+`fixture_clearance` on the room is how many cells a fixture must keep from the machinery, measured
+Chebyshev on the layer grid. Default 2. A rack next to the thing the room is about invites the
+player to think the tool can do the job, so keep it away.
+
+## The three rooms that ship
+
+| Room | Grid | Channels | Checkpoints | What it is for |
+| --- | --- | --- | --- | --- |
+| `room.slackwater_weir` | 11x7 | 1 | 1 | teaches the chain, pays the first service tabs |
+| `room.bindery` | 15x9 | 2 | 2 | the sacrifice: the span at [7,4] |
+| `room.lantern_stair` | 25x15 | 3 | 2 | the long stair and the read fork |
+
+## What still needs code
+
+`walk` does not check adjacency or reachability: any cell that is not in `blocked` is one intent
+away, and a walk costs no ticks. So walls and the long way round are drawn but not yet priced.
+`crossing.walk_ticks_per_cell` is authored and unused. Until the walk is priced, the under player
+holding the brake costs them their lift and buys the surface player nothing they cannot do in one
+intent. The geometry is authored for the day that lands; the decision is not live yet.

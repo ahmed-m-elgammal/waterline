@@ -91,7 +91,19 @@ func _wheel(sim: Sim) -> bool:
 	return bool(_send(sim, "under", "turn_wheel", {"turns": 5})["ok"])
 
 func _brake(sim: Sim, ticks: int = LIFT_WINDOW) -> Dictionary:
+	_stand_at_brake(sim)
 	return _send(sim, "under", "hold_brake", {"ticks": ticks})
+
+## The brake is held with hands, so the under player stands at it first.
+func _stand_at_brake(sim: Sim) -> void:
+	var station := str(sim._room_def().get("crossing", {}).get("under_brake_station", ""))
+	if station.is_empty() or str(sim.state.actor("under")["station"]) == station:
+		return
+	_send(sim, "under", "walk", {"to": station})
+	var guard := 0
+	while not (sim.state.actor("under").get("walk", {}) as Dictionary).is_empty() and guard < 400:
+		sim.step(1)
+		guard += 1
 
 func _choices(h) -> void:
 	var reg := _fixture()

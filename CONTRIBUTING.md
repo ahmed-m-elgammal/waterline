@@ -29,3 +29,10 @@ get merged and it does not get fixed on main.
 - a new field on either projection without the architect's decision
 - a change to `data/core/` or `data/rules/` without the architect
 - a commit that marks a repair done without the town store confirming the write
+
+## A pushed branch is not a permission
+
+Lanes deliver a bundle. If you push a branch to origin instead, the merge point will fetch it, run
+the full suite on it, and merge it only if it is green: that is the merge point doing its job, not
+your branch having been accepted. Nothing about a successful push means you may push to `main`,
+rebase another lane, or edit a file another lane owns. Only the merge point pushes `main`.

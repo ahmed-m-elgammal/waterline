@@ -194,7 +194,8 @@ func _apply_legacy_brake() -> void:
 		return
 	var left := int(b["ticks_left"]) - 1
 	var held := int(b["held_ticks"]) + 1
-	state.add_gate_open(str(b["gate"]), -0.08)
+	if not str(b.get("gate", "")).is_empty():
+		state.add_gate_open(str(b["gate"]), -0.08)
 	state.set_brake({"ticks_left": left, "held_ticks": held, "held": left > 0})
 	if left <= 0:
 		if held >= int(rules.get("brake", {}).get("lift_window_ticks", 30)):
@@ -243,9 +244,9 @@ func submit(intent: Dictionary) -> Dictionary:
 		return _reject(verb, actor, "unknown layer '%s'" % actor)
 	if not (spec.get("layers", []) as Array).has(actor):
 		return _reject(verb, actor, "the %s layer has no such verb" % actor)
-	if not crossing.is_empty() and verb == "hold_brake" and intent.has("gate"):
+	if _has_span_brake() and verb == "hold_brake" and intent.has("gate"):
 		return _reject(verb, actor, "use the local handbrake without a target")
-	if not crossing.is_empty() and actor == "under":
+	if _has_span_brake() and actor == "under":
 		if bool(state.brake().get("held", false)):
 			return _reject(verb, actor, "your hands are on the brake")
 		if not (state.actor("under").get("walk", {}) as Dictionary).is_empty():
@@ -564,6 +565,13 @@ func _do_turn(actor: String, turns: int) -> Dictionary:
 	state.push_event("wheel.loaded", "the wheel takes the load at %s" % station, ["under"])
 	return _ok("turn_wheel", actor, "torque %.2f into the caught clutch at %s" % [capped, station])
 
+## A room that names a crossing brake station has a span brake, whether or not the lift is simulated.
+func _brake_station() -> String:
+	return str(_room_def().get("crossing", {}).get("under_brake_station", ""))
+
+func _has_span_brake() -> bool:
+	return not crossing.is_empty() or not _brake_station().is_empty()
+
 func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 	if not crossing.is_empty():
 		var you := state.actor("under")
@@ -578,6 +586,18 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 			release = maxi(release, int(you["lift_due"]))
 		state.set_brake({"held": true, "release_tick": release})
 		return _ok("hold_brake", actor, "you keep the bridge steady for %d ticks" % (release - state.tick()))
+	# No lift is simulated here, but the span brake is the same beat: it steadies the crossing cells and,
+	# when the room authors one, a single gate. Which gate is authored, never inferred.
+	var station := _brake_station()
+	if not station.is_empty():
+		if str(state.actor("under")["station"]) != station:
+			return _reject("hold_brake", actor, "you are not at the bridge brake")
+		var span := {"held": true, "ticks_left": ticks, "held_ticks": 0}
+		var steadies := _legacy_brake_gate()
+		if not steadies.is_empty():
+			span["gate"] = steadies
+		state.set_brake(span)
+		return _ok("hold_brake", actor, "you hold the bridge for %d ticks" % ticks)
 	var resolved := gate_id if not gate_id.is_empty() else _legacy_brake_gate()
 	if not state.fittings("gates").has(resolved):
 		return _reject("hold_brake", actor, "there is no brake to hold here")
@@ -585,13 +605,11 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 	state.push_event("brake.held", "the bridge brake is held", ["under"])
 	return _ok("hold_brake", actor, "brake held for %d ticks" % ticks)
 
+## A room with no crossing block still has a handbrake, and which gate it steadies is authored:
+## room.brake_gate. It is never inferred from a gate happening to share the brake station, because
+## that is a coupling nobody wrote and a designer cannot see.
 func _legacy_brake_gate() -> String:
-	var authored: Dictionary = _room_def().get("crossing", {})
-	var station := str(authored.get("under_brake_station", state.actor("under")["station"]))
-	for gid in state.fittings("gates").keys():
-		if str(state.gate(gid)["station"]) == station:
-			return str(gid)
-	return ""
+	return str(_room_def().get("brake_gate", ""))
 
 func _do_commit(actor: String, repair_id: String) -> Dictionary:
 	var r: Dictionary = reg.get_def(repair_id)

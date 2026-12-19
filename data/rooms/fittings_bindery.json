@@ -1,0 +1,160 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "gate.bindery.west",
+      "type": "gate",
+      "room": "room.bindery",
+      "channel": 1,
+      "surface_cell": [5, 0],
+      "under_station": "st.west",
+      "drain_rate": 0.8,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.bindery.east",
+      "type": "gate",
+      "room": "room.bindery",
+      "channel": 2,
+      "surface_cell": [9, 0],
+      "under_station": "st.bind",
+      "drain_rate": 1.0,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "shaft.bindery.north",
+      "type": "shaft",
+      "room": "room.bindery",
+      "surface_cell": [2, 1],
+      "under_station": "st.west",
+      "channel": 1,
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.bindery.east",
+      "type": "shaft",
+      "room": "room.bindery",
+      "surface_cell": [12, 2],
+      "under_station": "st.bind",
+      "channel": 2,
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.bindery.west",
+      "type": "clutch",
+      "room": "room.bindery",
+      "under_station": "st.west",
+      "channel": 1,
+      "grip_ticks": 320,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.bindery.east",
+      "type": "clutch",
+      "room": "room.bindery",
+      "under_station": "st.bind",
+      "channel": 2,
+      "grip_ticks": 320,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.bindery.west",
+      "type": "drive",
+      "room": "room.bindery",
+      "under_station": "st.west",
+      "torque_per_turn": 0.28,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.bindery.east",
+      "type": "drive",
+      "room": "room.bindery",
+      "under_station": "st.bind",
+      "torque_per_turn": 0.28,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.bindery.ledger",
+      "type": "repair",
+      "room": "room.bindery",
+      "requires": {"water_at_most": 0.45},
+      "by": ["surface", "under"],
+      "grants": [
+        {"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
+        {"op": "repair.commit", "repair": "repair.bindery.ledger"},
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the bindery ledger room is dry"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "doc": "First checkpoint: it opens before the floor is dry, so the pair can bank it early and lose it to a mistimed brake hold."
+    },
+    {
+      "id": "repair.bindery.floor",
+      "type": "repair",
+      "room": "room.bindery",
+      "requires": {"water_at_most": 0.1},
+      "by": ["surface", "under"],
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.bindery.floor"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the bindery floor is dry"}
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "doc": "Second checkpoint. No payout: one room pays once, from its first checkpoint."
+    },
+    {
+      "id": "fixture.bindery.tally_book",
+      "type": "fixture",
+      "room": "room.bindery",
+      "layer": "surface",
+      "cell": [9, 3],
+      "label": "Tally book (survey)",
+      "tool": "tool.tally_book",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.bindery.tide_float",
+      "type": "fixture",
+      "room": "room.bindery",
+      "layer": "surface",
+      "cell": [5, 6],
+      "label": "Tide float (rack)",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.bindery.drain_reed",
+      "type": "fixture",
+      "room": "room.bindery",
+      "layer": "under",
+      "cell": [2, 1],
+      "label": "Drain reed (rack)",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.bindery.drag_hook",
+      "type": "fixture",
+      "room": "room.bindery",
+      "layer": "under",
+      "cell": [12, 7],
+      "label": "Drag hook (survey)",
+      "tool": "tool.drag_hook",
+      "art_ref": "art.fixture_rack"
+    }
+  ]
+}

@@ -45,8 +45,11 @@
         "ticks_per_cell": 4
       },
       "room_rotation": [
+        "room.bindery",
+        "room.lantern_stair",
+        "room.low_market",
         "room.shaft_nine",
-        "room.low_market"
+        "room.slackwater_weir"
       ]
     }
   ]

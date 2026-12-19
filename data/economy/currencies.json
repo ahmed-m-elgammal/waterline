@@ -1,13 +1,42 @@
 {
   "schema": "waterline.defs/1",
   "defs": [
-    {"id": "salvage", "type": "currency", "display_name": "Salvage", "symbol": "sv", "scope": "pair", "max": 999,
-     "doc": "Earned and spent inside one session. Dies with the pair."},
-    {"id": "chit", "type": "currency", "display_name": "Town chit", "symbol": "ct", "scope": "town", "max": 9999,
-     "doc": "Persists in the town state. Paid for permanent unlocks."},
-    {"id": "service_tab", "type": "currency", "display_name": "Service tab", "symbol": "st", "scope": "pair", "role_private": true, "max": 3,
-     "doc": "One role-private room-job balance per active occupant; never transfers or rolls over."},
-    {"id": "signal", "type": "currency", "display_name": "Signal", "symbol": "sg", "scope": "profile", "max": 9999,
-     "doc": "Meta progression currency. Earned for repairs, spent on the meta tree."}
+    {
+      "id": "salvage",
+      "type": "currency",
+      "display_name": "Salvage",
+      "symbol": "sv",
+      "scope": "pair",
+      "max": 999,
+      "doc": "Earned and spent inside one session. Dies with the pair."
+    },
+    {
+      "id": "chit",
+      "type": "currency",
+      "display_name": "Town chit",
+      "symbol": "ct",
+      "scope": "town",
+      "max": 9999,
+      "doc": "Persists in the town state. Paid for permanent unlocks."
+    },
+    {
+      "id": "service_tab",
+      "type": "currency",
+      "display_name": "Service tab",
+      "symbol": "st",
+      "scope": "pair",
+      "role_private": true,
+      "max": 3,
+      "doc": "One role-private room-job balance per active occupant; never transfers or rolls over. One grant of 2 pays each role 2, once per room, from that room's first checkpoint repair. The cap is the economy lane's number, not room content's."
+    },
+    {
+      "id": "signal",
+      "type": "currency",
+      "display_name": "Signal",
+      "symbol": "sg",
+      "scope": "profile",
+      "max": 9999,
+      "doc": "Meta progression currency. Earned for repairs, spent on the meta tree."
+    }
   ]
 }

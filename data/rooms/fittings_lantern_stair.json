@@ -1,0 +1,216 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "gate.lantern_stair.one",
+      "type": "gate",
+      "room": "room.lantern_stair",
+      "channel": 1,
+      "surface_cell": [5, 0],
+      "under_station": "st.north",
+      "drain_rate": 0.9,
+      "max_open": 1.0,
+      "open_ticks": 14,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.lantern_stair.two",
+      "type": "gate",
+      "room": "room.lantern_stair",
+      "channel": 2,
+      "surface_cell": [12, 0],
+      "under_station": "st.mid",
+      "drain_rate": 0.9,
+      "max_open": 1.0,
+      "open_ticks": 14,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.lantern_stair.three",
+      "type": "gate",
+      "room": "room.lantern_stair",
+      "channel": 3,
+      "surface_cell": [19, 0],
+      "under_station": "st.south",
+      "drain_rate": 0.9,
+      "max_open": 1.0,
+      "open_ticks": 14,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "shaft.lantern_stair.one",
+      "type": "shaft",
+      "room": "room.lantern_stair",
+      "surface_cell": [2, 1],
+      "under_station": "st.north",
+      "channel": 1,
+      "travel_ticks": 7,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.lantern_stair.two",
+      "type": "shaft",
+      "room": "room.lantern_stair",
+      "surface_cell": [13, 2],
+      "under_station": "st.mid",
+      "channel": 2,
+      "travel_ticks": 7,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.lantern_stair.three",
+      "type": "shaft",
+      "room": "room.lantern_stair",
+      "surface_cell": [20, 1],
+      "under_station": "st.south",
+      "channel": 3,
+      "travel_ticks": 7,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.lantern_stair.one",
+      "type": "clutch",
+      "room": "room.lantern_stair",
+      "under_station": "st.north",
+      "channel": 1,
+      "grip_ticks": 340,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.lantern_stair.two",
+      "type": "clutch",
+      "room": "room.lantern_stair",
+      "under_station": "st.mid",
+      "channel": 2,
+      "grip_ticks": 340,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.lantern_stair.three",
+      "type": "clutch",
+      "room": "room.lantern_stair",
+      "under_station": "st.south",
+      "channel": 3,
+      "grip_ticks": 340,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.lantern_stair.one",
+      "type": "drive",
+      "room": "room.lantern_stair",
+      "under_station": "st.north",
+      "torque_per_turn": 0.26,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.lantern_stair.two",
+      "type": "drive",
+      "room": "room.lantern_stair",
+      "under_station": "st.mid",
+      "torque_per_turn": 0.26,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.lantern_stair.three",
+      "type": "drive",
+      "room": "room.lantern_stair",
+      "under_station": "st.south",
+      "torque_per_turn": 0.26,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.lantern_stair.rail",
+      "type": "repair",
+      "room": "room.lantern_stair",
+      "requires": {"water_at_most": 0.35},
+      "by": ["surface", "under"],
+      "grants": [
+        {"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
+        {"op": "repair.commit", "repair": "repair.lantern_stair.rail"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the stair rail is dry"}
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "doc": "First checkpoint of the long stair."
+    },
+    {
+      "id": "repair.lantern_stair.lamp",
+      "type": "repair",
+      "room": "room.lantern_stair",
+      "requires": {"water_at_most": 0.05},
+      "by": ["surface", "under"],
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.lantern_stair.lamp"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the stair lamp niche is dry"}
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "doc": "Second checkpoint. A pair that fixes both leaves the next pair a room that starts nearly dry."
+    },
+    {
+      "id": "fixture.lantern_stair.brass_lamp",
+      "type": "fixture",
+      "room": "room.lantern_stair",
+      "layer": "surface",
+      "cell": [21, 4],
+      "label": "Brass lamp (survey)",
+      "tool": "tool.brass_lamp",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.lantern_stair.lane_glass",
+      "type": "fixture",
+      "room": "room.lantern_stair",
+      "layer": "surface",
+      "cell": [11, 10],
+      "label": "Lane glass (rack)",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.lantern_stair.lane_fork",
+      "type": "fixture",
+      "room": "room.lantern_stair",
+      "layer": "surface",
+      "cell": [7, 10],
+      "label": "Lane fork (marker)",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.lantern_stair.tide_float",
+      "type": "fixture",
+      "room": "room.lantern_stair",
+      "layer": "surface",
+      "cell": [3, 8],
+      "label": "Tide float (rack)",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.lantern_stair.echo_fork",
+      "type": "fixture",
+      "room": "room.lantern_stair",
+      "layer": "under",
+      "cell": [4, 9],
+      "label": "Echo fork (rack)",
+      "art_ref": "art.fixture_rack"
+    },
+    {
+      "id": "fixture.lantern_stair.drag_hook",
+      "type": "fixture",
+      "room": "room.lantern_stair",
+      "layer": "under",
+      "cell": [22, 3],
+      "label": "Drag hook (survey)",
+      "tool": "tool.drag_hook",
+      "art_ref": "art.fixture_rack"
+    }
+  ]
+}

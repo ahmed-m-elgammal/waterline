@@ -121,6 +121,8 @@ func _disconnect_test() -> void:
 	host.tick(60)
 	_check(_send(host, "a", {"verb": "commit_repair", "repair": REPAIR}) and town.has_repair(REPAIR), "completed cooperative repair really reaches the shared town")
 	_check(_send(host, "b", {"verb": "walk", "to": "st.east"}), "under reaches the brake station")
+	_send(host, "b", {"verb": "walk", "to": "st.east"})
+	host.tick(40)
 	_check(_send(host, "b", {"verb": "hold_brake", "ticks": 30}), "under holds the brake without naming a gate")
 	_check(bool(host.frame_for("b").get("view", {}).get("brake", {}).get("held", false)), "the departure fixture leaves while the bridge brake is held")
 	host.disconnected("b")

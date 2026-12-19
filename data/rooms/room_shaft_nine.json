@@ -193,7 +193,8 @@
         ],
         "walk_ticks_per_cell": 4,
         "lift_window_ticks": 30
-      }
+      },
+      "brake_gate": "gate.shaft_nine.east"
     },
     {
       "id": "room.low_market",

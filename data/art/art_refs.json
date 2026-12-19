@@ -1,16 +1,123 @@
 {
   "schema": "waterline.defs/1",
   "defs": [
-    {"id": "art.shaft_nine.tiles", "type": "art_ref", "kind": "tileset", "source": "res://art/rooms/shaft_nine_tiles.png",
-     "palette": {"water_deep": "#0b1f2a", "water_shallow": "#1d4a5c", "stone_wet": "#2f3b3f", "stone_dry": "#5a5348", "brass": "#a8823c", "lamp": "#e8c46a"},
-     "notes": "16px tiles, 12x8 room sheet. Greybox draws flat rectangles in these colours."},
-    {"id": "art.low_market.tiles", "type": "art_ref", "kind": "tileset", "source": "res://art/rooms/low_market_tiles.png",
-     "palette": {"water_deep": "#0b1f2a", "water_shallow": "#1d4a5c", "stone_wet": "#2f3b3f", "stone_dry": "#5a5348", "brass": "#a8823c", "lamp": "#e8c46a"}},
-    {"id": "art.plumb", "type": "art_ref", "kind": "sprite", "source": "res://art/objects/plumb.png", "notes": "Keyed weight, brass, 8px."},
-    {"id": "art.sluice", "type": "art_ref", "kind": "sprite", "source": "res://art/objects/sluice.png"},
-    {"id": "art.clutch", "type": "art_ref", "kind": "sprite", "source": "res://art/objects/clutch.png"},
-    {"id": "art.drive_wheel", "type": "art_ref", "kind": "sprite", "source": "res://art/objects/drive_wheel.png"},
-    {"id": "art.lantern", "type": "art_ref", "kind": "sprite", "source": "res://art/objects/lantern.png"},
-    {"id": "art.room_ambience", "type": "art_ref", "kind": "audio", "source": "res://audio/rooms/drip_loop.ogg"}
+    {
+      "id": "art.shaft_nine.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/shaft_nine_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      },
+      "notes": "16px tiles, 12x8 room sheet. Greybox draws flat rectangles in these colours."
+    },
+    {
+      "id": "art.low_market.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/low_market_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      }
+    },
+    {
+      "id": "art.plumb",
+      "type": "art_ref",
+      "kind": "sprite",
+      "source": "res://art/objects/plumb.png",
+      "notes": "Keyed weight, brass, 8px."
+    },
+    {
+      "id": "art.sluice",
+      "type": "art_ref",
+      "kind": "sprite",
+      "source": "res://art/objects/sluice.png"
+    },
+    {
+      "id": "art.clutch",
+      "type": "art_ref",
+      "kind": "sprite",
+      "source": "res://art/objects/clutch.png"
+    },
+    {
+      "id": "art.drive_wheel",
+      "type": "art_ref",
+      "kind": "sprite",
+      "source": "res://art/objects/drive_wheel.png"
+    },
+    {
+      "id": "art.lantern",
+      "type": "art_ref",
+      "kind": "sprite",
+      "source": "res://art/objects/lantern.png"
+    },
+    {
+      "id": "art.room_ambience",
+      "type": "art_ref",
+      "kind": "audio",
+      "source": "res://audio/rooms/drip_loop.ogg"
+    },
+    {
+      "id": "art.slackwater_weir.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/slackwater_weir_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      },
+      "notes": "16px tiles, 11x7 room sheet. The first room: a low sill and one sluice."
+    },
+    {
+      "id": "art.bindery.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/bindery_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      },
+      "notes": "16px tiles, 15x9 room sheet. The bindery floor is split by a wall with one span across it."
+    },
+    {
+      "id": "art.lantern_stair.tiles",
+      "type": "art_ref",
+      "kind": "tileset",
+      "source": "res://art/rooms/lantern_stair_tiles.png",
+      "palette": {
+        "water_deep": "#0b1f2a",
+        "water_shallow": "#1d4a5c",
+        "stone_wet": "#2f3b3f",
+        "stone_dry": "#5a5348",
+        "brass": "#a8823c",
+        "lamp": "#e8c46a"
+      },
+      "notes": "16px tiles, 21x12 room sheet. Three bays, two checkpoints, one stair."
+    },
+    {
+      "id": "art.fixture_rack",
+      "type": "art_ref",
+      "kind": "sprite",
+      "source": "res://art/objects/fixture_rack.png",
+      "notes": "A rack or bench a tool sits on. Drawn, never walked."
+    }
   ]
 }

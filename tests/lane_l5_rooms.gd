@@ -1,0 +1,354 @@
+extends RefCounted
+## L5 owns this file. CI discovers it automatically: any res://tests/lane_*.gd with run(harness)
+## is executed, so L5 never edits run_tests.gd or ci.sh.
+##
+## What this proves: three rooms exist as data alone, both layers together can finish each one,
+## neither layer alone can, a repair lowers the next pair's water, a room pays once, fixtures keep
+## clear of the machinery, and the read fork in the long stair sits where a pin is worth buying.
+
+const DefRegistry := preload("res://src/core/defs/def_registry.gd")
+const TownStore := preload("res://src/meta/town_store.gd")
+const Session := preload("res://src/net/session.gd")
+const Views := preload("res://src/view/projection.gd")
+const SL := preload("res://src/core/defs/schema_loader.gd")
+
+const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
+## Declared so a lane file that stops running cannot pass quietly.
+const CHECKS := 61
+const TMP := "user://waterline_l5"
+
+func run(h) -> void:
+	_clean()
+	var reg := DefRegistry.new()
+	reg.load_all("res://data")
+	_t_rooms_are_data_only(h, reg)
+	_t_sizes_increase(h, reg)
+	for rid in ROOMS:
+		_t_two_layers_finish_it(h, reg, rid)
+		_t_neither_layer_alone(h, reg, rid)
+	_t_town_remembers(h, reg)
+	_t_a_room_pays_once(h, reg)
+	_t_fixtures_keep_clear(h, reg)
+	_t_under_fixtures_have_a_station(h, reg)
+	_t_read_fork_is_worth_a_pin(h, reg)
+	_t_crossing_is_conditional(h, reg)
+
+## Each run starts from a town with nothing in it, or the payout test reads last run's commits.
+func _clean() -> void:
+	var d := DirAccess.open(TMP)
+	if d == null:
+		return
+	d.list_dir_begin()
+	var n := d.get_next()
+	while n != "":
+		if not d.current_is_dir():
+			d.remove(n)
+		n = d.get_next()
+	d.list_dir_end()
+
+# --- the lane's whole claim ---------------------------------------------------
+## If a room needs GDScript, a designer cannot add one. No room id may appear in src/.
+func _t_rooms_are_data_only(h, reg) -> void:
+	for rid in ROOMS:
+		h.check(not reg.get_def(rid).is_empty(), "room %s exists as a def" % rid)
+		var found: Array = []
+		for p in SL.list_by_ext("res://src", ".gd"):
+			var f := FileAccess.open(p, FileAccess.READ)
+			if f == null:
+				continue
+			var text := f.get_as_text()
+			f.close()
+			if text.contains(rid):
+				found.append(str(p))
+		h.check(found.is_empty(), "no GDScript names %s" % rid, str(found))
+
+func _t_sizes_increase(h, reg) -> void:
+	var areas: Array = []
+	for rid in ROOMS:
+		var g: Array = reg.get_def(rid).get("layers", {}).get("surface", {}).get("grid", [0, 0])
+		areas.append(int(g[0]) * int(g[1]))
+	var rising := true
+	for i in range(1, areas.size()):
+		if int(areas[i]) <= int(areas[i - 1]):
+			rising = false
+	h.check(rising, "the three rooms grow", str(areas))
+
+## Walks are priced routes now: a walk intent puts the player on a route, not on the cell. A scripted
+## beat waits for the arrival instead of assuming a teleport.
+func _arrive(session, layer: String) -> void:
+	var guard := 0
+	while not (session.sim.state.actor(layer).get("walk", {}) as Dictionary).is_empty() and guard < 400:
+		session.tick(1)
+		guard += 1
+
+# --- play ---------------------------------------------------------------------
+func _play(h, reg, rid, town) -> Dictionary:
+	var session := Session.Loopback.new(reg, town, null)
+	session.start(rid, "pair.l5", "sess.l5")
+	var all_ok := true
+	for s in reg.for_room("shaft", rid):
+		var cell: Array = s.get("surface_cell", [0, 0])
+		var walk := session.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(cell[0]), int(cell[1])]})
+		all_ok = all_ok and bool(walk.get("ok", false))
+		_arrive(session, "surface")
+		var drop := session.submit("surface", {"verb": "drop_plumb", "shaft": str(s["id"])})
+		all_ok = all_ok and bool(drop.get("ok", false))
+		session.tick(int(s.get("travel_ticks", 8)) + 2)
+		var station := str(s.get("under_station", ""))
+		session.submit("under", {"verb": "walk", "to": station})
+		_arrive(session, "under")
+		for c in reg.for_room("clutch", rid):
+			if str(c.get("under_station", "")) == station:
+				session.submit("under", {"verb": "grip_clutch", "clutch": str(c["id"])})
+		session.submit("under", {"verb": "turn_wheel", "turns": 5})
+		session.tick(15)
+		session.submit("under", {"verb": "turn_wheel", "turns": 5})
+		session.tick(15)
+	var guard := 0
+	while guard < 3000:
+		for r in reg.for_room("repair", rid):
+			var rec: Dictionary = session.sim.state.repair(str(r["id"]))
+			if bool(rec.get("available", false)) and not bool(rec.get("committed", false)):
+				session.submit("surface", {"verb": "commit_repair", "repair": str(r["id"])})
+		var done := true
+		for r in reg.for_room("repair", rid):
+			if not bool(session.sim.state.repair(str(r["id"])).get("committed", false)):
+				done = false
+		if done:
+			break
+		session.tick(1)
+		guard += 1
+	return {"session": session, "ok": all_ok, "guard": guard}
+
+func _t_two_layers_finish_it(h, reg, rid) -> void:
+	var town := TownStore.new(TMP + "/town_%s.json" % rid.replace(".", "_"))
+	town.load_or_seed()
+	var played := _play(h, reg, rid, town)
+	var st = played["session"].sim.state
+	h.check(bool(played["ok"]), "%s: every scripted intent was accepted" % rid)
+	var all_committed := true
+	for r in reg.for_room("repair", rid):
+		if not bool(st.repair(str(r["id"])).get("committed", false)):
+			all_committed = false
+	h.check(all_committed, "%s: both layers together finish every repair" % rid, "water=%.3f" % st.water(rid))
+	h.check(st.water(rid) < 0.5, "%s: the room drained" % rid, "water=%.3f" % st.water(rid))
+	var any_open := 0.0
+	for gid in st.data["gates"].keys():
+		any_open += float(st.data["gates"][gid].get("open", 0.0))
+	h.check(any_open > 0.0, "%s: the sluices opened" % rid)
+
+func _t_neither_layer_alone(h, reg, rid) -> void:
+	var surf := Session.Loopback.new(reg, null, null)
+	surf.start(rid, "pair.solo", "sess.solo")
+	for s in reg.for_room("shaft", rid):
+		var cell: Array = s.get("surface_cell", [0, 0])
+		surf.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(cell[0]), int(cell[1])]})
+		_arrive(surf, "surface")
+		surf.submit("surface", {"verb": "drop_plumb", "shaft": str(s["id"])})
+		surf.tick(40)
+	h.check(surf.sim.state.water(rid) > 0.99, "%s: the surface alone leaves it flooded" % rid, "water=%.3f" % surf.sim.state.water(rid))
+	var refused := surf.submit("surface", {"verb": "turn_wheel", "turns": 5})
+	h.check(not bool(refused.get("ok", false)), "%s: the surface cannot turn the wheel" % rid)
+
+	var und := Session.Loopback.new(reg, null, null)
+	und.start(rid, "pair.solo2", "sess.solo2")
+	for st in reg.get_def(rid).get("layers", {}).get("under", {}).get("stations", []):
+		und.submit("under", {"verb": "walk", "to": str(st.get("id", ""))})
+		_arrive(und, "under")
+		und.submit("under", {"verb": "turn_wheel", "turns": 5})
+		und.tick(20)
+	h.check(und.sim.state.water(rid) > 0.99, "%s: the under layer alone leaves it flooded" % rid, "water=%.3f" % und.sim.state.water(rid))
+	h.check(not bool(und.submit("under", {"verb": "drop_plumb", "shaft": str(reg.for_room("shaft", rid)[0]["id"])}).get("ok", false)), "%s: the under layer cannot drop the plumb" % rid)
+
+# --- the town -----------------------------------------------------------------
+func _t_town_remembers(h, reg) -> void:
+	var path := TMP + "/town_remember.json"
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	_play(h, reg, "room.slackwater_weir", town)
+	var again := TownStore.new(path)
+	again.load_or_seed()
+	h.check(again.committed_in_room("room.slackwater_weir").size() == 1, "the weir repair reached the town")
+	var next := Session.Loopback.new(reg, again, null)
+	next.start("room.slackwater_weir", "pair.next", "sess.next")
+	h.check(next.sim.state.water("room.slackwater_weir") < 0.99, "the next pair walks into a drier room", "water=%.2f" % next.sim.state.water("room.slackwater_weir"))
+	h.check(bool(next.sim.state.repair("repair.slackwater_weir.sill").get("inherited", false)), "the inherited repair is marked inherited")
+
+func _t_a_room_pays_once(h, reg) -> void:
+	var path := TMP + "/town_pay.json"
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var played := _play(h, reg, "room.slackwater_weir", town)
+	# A role-private currency is addressed per role: the wallet key is "role/currency", never the bare id.
+	var st = played["session"].sim.state
+	var paid: int = int(st.balance("pair", "surface/service_tab")) + int(st.balance("pair", "under/service_tab"))
+	h.check(int(st.balance("pair", "surface/service_tab")) == 2 and int(st.balance("pair", "under/service_tab")) == 2, "the first checkpoint paid 2 service tabs to each role", "paid %d across the pair" % paid)
+	var again := TownStore.new(path)
+	again.load_or_seed()
+	var second := Session.Loopback.new(reg, again, null)
+	second.start("room.slackwater_weir", "pair.again", "sess.again")
+	h.check(bool(second.sim.state.repair("repair.slackwater_weir.sill").get("committed", false)), "a repaired room is still enterable and still inherited")
+	var replay := second.submit("surface", {"verb": "commit_repair", "repair": "repair.slackwater_weir.sill"})
+	h.check(not bool(replay.get("ok", false)), "a committed repair cannot be committed again, so it cannot pay again")
+	h.check(int(second.sim.state.balance("pair", "surface/service_tab")) == 0 and int(second.sim.state.balance("pair", "under/service_tab")) == 0, "the replay pays nothing", str(second.sim.state.data.get("wallets", {}).get("pair", {})))
+	h.check(again.committed_in_room("room.slackwater_weir").size() == 1, "the town still files exactly one repair for the room")
+
+# --- content rules ------------------------------------------------------------
+func _machinery(reg, rid) -> Dictionary:
+	var room: Dictionary = reg.get_def(rid)
+	var cells := {}
+	for st in room.get("layers", {}).get("under", {}).get("stations", []):
+		cells[str(st.get("id", ""))] = st.get("cell", [])
+	var surface: Array = []
+	var under: Array = []
+	for t in ["gate", "shaft"]:
+		for d in reg.for_room(t, rid):
+			surface.append(d.get("surface_cell", []))
+			under.append(cells.get(str(d.get("under_station", "")), []))
+	for t in ["clutch", "drive"]:
+		for d in reg.for_room(t, rid):
+			under.append(cells.get(str(d.get("under_station", "")), []))
+	var crossing: Dictionary = room.get("crossing", {})
+	if not crossing.is_empty():
+		under.append(cells.get(str(crossing.get("under_brake_station", "")), []))
+	return {"surface": surface, "under": under}
+
+func _t_fixtures_keep_clear(h, reg) -> void:
+	for rid in ROOMS:
+		var room: Dictionary = reg.get_def(rid)
+		var clearance := int(room.get("fixture_clearance", 2))
+		var mach := _machinery(reg, rid)
+		var worst := 99
+		var count := 0
+		for f in reg.for_room("fixture", rid):
+			count += 1
+			var cell: Array = f.get("cell", [0, 0])
+			for n in mach.get(str(f.get("layer", "surface")), []):
+				if typeof(n) != TYPE_ARRAY or n.size() != 2:
+					continue
+				var gap: int = maxi(absi(int(cell[0]) - int(n[0])), absi(int(cell[1]) - int(n[1])))
+				worst = mini(worst, gap)
+		h.check(count >= 4, "%s: places fixtures for the racks" % rid, str(count))
+		h.check(worst > clearance, "%s: no fixture stands inside the room's clearance" % rid, "nearest machinery %d cells" % worst)
+
+func _t_under_fixtures_have_a_station(h, reg) -> void:
+	for rid in ROOMS:
+		var room: Dictionary = reg.get_def(rid)
+		var by_cell := {}
+		for st in room.get("layers", {}).get("under", {}).get("stations", []):
+			var c: Array = st.get("cell", [0, 0])
+			by_cell["%d,%d" % [int(c[0]), int(c[1])]] = str(st.get("id", ""))
+		for f in reg.for_room("fixture", rid):
+			if str(f.get("layer", "")) != "under":
+				continue
+			var c: Array = f.get("cell", [0, 0])
+			var key := "%d,%d" % [int(c[0]), int(c[1])]
+			h.check(by_cell.has(key), "%s: under fixture %s has a station on its own cell" % [rid, str(f.get("id", ""))], key)
+
+## The read fork: the rack and the fork are close enough to carry a read between them, far enough
+## that the free window is spent getting there, and round a corner so the fixture cannot resolve it.
+func _t_read_fork_is_worth_a_pin(h, reg) -> void:
+	var rid := "room.lantern_stair"
+	var rack: Array = []
+	var fork: Array = []
+	for f in reg.for_room("fixture", rid):
+		var label := str(f.get("label", ""))
+		if label.begins_with("Lane glass"):
+			rack = f.get("cell", [])
+		elif label.begins_with("Lane fork"):
+			fork = f.get("cell", [])
+	h.check(rack.size() == 2 and fork.size() == 2, "the long stair places both the rack and the lane fork", "%s %s" % [str(rack), str(fork)])
+	if rack.size() != 2 or fork.size() != 2:
+		return
+	var room: Dictionary = reg.get_def(rid)
+	var surface: Dictionary = room.get("layers", {}).get("surface", {})
+	var blocked: Array = []
+	for b in surface.get("blocked", []):
+		blocked.append(b)
+	for c in room.get("crossing", {}).get("surface_cells", []):
+		blocked.append(c)
+	var steps := _walk_steps(surface.get("grid", [0, 0]), blocked, rack, fork)
+	h.check(steps > 0, "the lane fork can be walked to", str(steps))
+	var carry: int = maxi(absi(int(fork[0]) - int(rack[0])), absi(int(fork[1]) - int(rack[1])))
+	h.check(carry <= 5, "the fork is inside the five-cell carry area", "%d cells" % carry)
+	h.check(steps >= 15 and steps <= 25, "the fork is six to ten seconds of travel from the rack", "%d cells" % steps)
+	h.check(not _line_of_sight(blocked, rack, fork), "a wall sits between the rack and the fork")
+	var pace := int(room.get("crossing", {}).get("walk_ticks_per_cell", 4))
+	var hz := int(reg.rules().get("tick_hz", 10))
+	var seconds := float(steps * pace) / float(hz)
+	h.check(seconds >= 6.0 and seconds <= 10.0, "at the room's pace the fork is 6 to 10 seconds away", "%.1fs" % seconds)
+
+func _walk_steps(grid: Array, blocked: Array, from: Array, to: Array) -> int:
+	var b := {}
+	for c in blocked:
+		b["%d,%d" % [int(c[0]), int(c[1])]] = true
+	var start := "%d,%d" % [int(from[0]), int(from[1])]
+	var goal := "%d,%d" % [int(to[0]), int(to[1])]
+	var seen := {start: 0}
+	var queue: Array = [from]
+	var head := 0
+	while head < queue.size():
+		var cur: Array = queue[head]
+		head += 1
+		var key := "%d,%d" % [int(cur[0]), int(cur[1])]
+		if key == goal:
+			return int(seen[key])
+		for d in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+			var n := [int(cur[0]) + int(d[0]), int(cur[1]) + int(d[1])]
+			if int(n[0]) < 0 or int(n[1]) < 0 or int(n[0]) >= int(grid[0]) or int(n[1]) >= int(grid[1]):
+				continue
+			var nk := "%d,%d" % [int(n[0]), int(n[1])]
+			if seen.has(nk) or b.has(nk):
+				continue
+			seen[nk] = int(seen[key]) + 1
+			queue.append(n)
+	return -1
+
+func _line_of_sight(blocked: Array, a: Array, b: Array) -> bool:
+	var x0 := int(a[0]); var y0 := int(a[1])
+	var x1 := int(b[0]); var y1 := int(b[1])
+	var set := {}
+	for c in blocked:
+		set["%d,%d" % [int(c[0]), int(c[1])]] = true
+	var dx: int = absi(x1 - x0); var dy: int = absi(y1 - y0)
+	var sx: int = 1 if x0 < x1 else -1
+	var sy: int = 1 if y0 < y1 else -1
+	var err: int = dx - dy
+	var x := x0; var y := y0
+	while true:
+		if set.has("%d,%d" % [x, y]):
+			return false
+		if x == x1 and y == y1:
+			return true
+		var e2: int = 2 * err
+		if e2 > -dy:
+			err -= dy
+			x += sx
+		if e2 < dx:
+			err += dx
+			y += sy
+	return true
+
+func _t_crossing_is_conditional(h, reg) -> void:
+	var session := Session.Loopback.new(reg, null, null)
+	session.start("room.bindery", "pair.cross", "sess.cross")
+	var cells: Array = reg.get_def("room.bindery").get("crossing", {}).get("surface_cells", [])
+	var cell: Array = cells[0]
+	var before := _blocked_in(Views.surface(session.sim.state, reg), cell)
+	h.check(before, "the bindery span is shut while the brake is free")
+	session.submit("under", {"verb": "walk", "to": str(reg.get_def("room.bindery").get("crossing", {}).get("under_brake_station", ""))})
+	_arrive(session, "under")
+	session.submit("under", {"verb": "hold_brake", "ticks": 20})
+	var during := _blocked_in(Views.surface(session.sim.state, reg), cell)
+	h.check(not during, "holding the brake opens the span")
+	session.tick(21)
+	var after := _blocked_in(Views.surface(session.sim.state, reg), cell)
+	h.check(after, "the span shuts again when the brake is let go")
+	var under_view := JSON.stringify(Views.under(session.sim.state, reg), "", true).to_lower()
+	h.check(not under_view.contains("crossing"), "the under view never learns there is a crossing")
+
+func _blocked_in(view: Dictionary, cell: Array) -> bool:
+	for b in view.get("blocked", []):
+		if typeof(b) == TYPE_ARRAY and int(b[0]) == int(cell[0]) and int(b[1]) == int(cell[1]):
+			return true
+	return false
