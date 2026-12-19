@@ -122,7 +122,7 @@
       "hold_retries": 60
     },
     {
-      "act_every_ticks": 4,
+      "act_every_ticks": 5,
       "turns": 3,
       "brake_trigger": 0.45,
       "brake_ticks": 20,
@@ -147,7 +147,7 @@
       "notes": "Competent, and does not know the order of the end. Rides up as soon as the lift is there, which sometimes means before the other side has crossed. Learns by failing, not by being worse."
     },
     {
-      "act_every_ticks": 4,
+      "act_every_ticks": 5,
       "turns": 3,
       "brake_trigger": 0.7,
       "brake_ticks": 20,

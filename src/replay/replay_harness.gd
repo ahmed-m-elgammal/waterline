@@ -158,8 +158,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 			for r in uv["repairs"]:
 				if bool((r as Dictionary)["committed"]):
 					ncom += 1
-			print("T%d under=%s lift=%s walking=%s caught=%d done=%d | surface=%s walking=%s water=%.2f" % [
-				tick, str(uv["you"]["station"]), str(uv["you"]["lift"]), str(uv["you"]["walking"]),
+			print("T%d under=%s cage=%s walking=%s caught=%d done=%d | surface=%s walking=%s water=%.2f" % [
+				tick, str(uv["you"]["station"]), str(uv["you"].get("cage", "?")), str(uv["you"]["walking"]),
 				ncaught, ncom, str(sv["you"]["cell"]), str(sv["you"]["walking"]), float(sv["water"])])
 		if st_at_reveal(loop):
 			ascent_seen = true

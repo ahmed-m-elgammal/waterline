@@ -103,6 +103,7 @@ class Surface extends RefCounted:
 	var hold_retries := 0
 	var now := 0
 	var landing_node := "landing"
+	var await_channel := -1
 
 	func _init(profile: Dictionary, r: RandomNumberGenerator, room_doors: Dictionary = {}) -> void:
 		p = profile
@@ -198,12 +199,29 @@ class Surface extends RefCounted:
 		var res := _submit(loop, {"verb": "drop_plumb", "shaft": str(shaft.get("id", ""))})
 		if bool(res.get("ok", false)):
 			channels.append(int(shaft.get("channel", 0)))
+			if force_new:
+				# Stay with the new channel until it is actually held. Bouncing back to the landing
+				# between every attempt is how a pair ends up with one channel and sixty-six refusals.
+				await_channel = int(shaft.get("channel", -1))
 		return true
 
 	func _try_landing(loop, tick: int, v: Dictionary, me: Array) -> void:
 		if lantern_done or gave_up:
 			finished = true
 			return
+		if await_channel >= 0:
+			var open_now := -1.0
+			for g in v.get("gates", []):
+				if int((g as Dictionary).get("channel", -1)) == await_channel:
+					open_now = float((g as Dictionary).get("open", 0.0))
+			if open_now <= 0.02:
+				# The plumb is down and the sluice has not moved yet: the other side has not felt it.
+				landing_wait += int(p.get("act_every_ticks", 4))
+				if landing_wait >= int(p.get("give_up_ticks", 600)):
+					gave_up = true
+					finished = true
+				return
+			await_channel = -1
 		var landing: Array = v.get("doors", {}).get("landing", [])
 		if landing.size() != 2:
 			gave_up = true
@@ -367,6 +385,16 @@ class Under extends RefCounted:
 			if not bool((r as Dictionary).get("committed", false)):
 				done = false
 		if not done and cage == "still":
+			return false
+		# Finish the rounds before leaving for the brake. The room is held by channels, and a player
+		# who walks off to the bridge the moment the repairs read done leaves nobody underneath to
+		# feel the last plumb. Counted from what this side can see: which bays have drives.
+		var bays := 0
+		for s2 in v.get("stations", []):
+			if bool((s2 as Dictionary).get("has_drive", false)):
+				bays += 1
+		var need_rounds := mini(2, bays)
+		if stations_worked.size() < need_rounds:
 			return false
 		if me != brake_station:
 			_submit(loop, {"verb": "walk", "to": brake_station})
