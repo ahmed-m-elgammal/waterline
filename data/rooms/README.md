@@ -27,8 +27,15 @@ registration — the game reads every `room` def in `data/`.
 - a `crossing` naming a station that is not in the room
 - a fixture outside the grid, on a blocked cell, or within the room's `fixture_clearance` of a
   gate, shaft, clutch, drive, brake or repair place
-- a room that pays out twice: one room pays once, from its first checkpoint repair, and that repair
-  must carry its own `repair.commit` and be `permanent`, so the town's record stops a second payout
+- a room that pays out twice: one room pays once, and the paying repair must carry its own
+  `repair.commit` and be `permanent`, so the town's record stops a second payout
+- a repair that pays the profile, or hands over a tool, an unlock or a meta node
+
+## What a repair may carry
+
+A repair commits a fix and may pay a reclaimed fitting. It may not pay the profile and may not grant
+a tool, an unlock or a meta node: fixing a room buys the next pair a drier room, not power for the
+pair that fixed it. The `service_tab` economy was cut; no shipped repair pays a currency.
 
 ## Fixtures
 
@@ -55,9 +62,9 @@ player to think the tool can do the job, so keep it away.
 
 | Room | Grid | Channels | Checkpoints | What it is for |
 | --- | --- | --- | --- | --- |
-| `room.slackwater_weir` | 11x7 | 1 | 1 | teaches the chain, pays the first service tabs |
+| `room.slackwater_weir` | 11x7 | 1 | 1 | teaches the chain |
 | `room.bindery` | 15x9 | 2 | 2 | the sacrifice: the span at [7,4] |
-| `room.lantern_stair` | 25x15 | 3 | 2 | the long stair and the read fork |
+| `room.lantern_stair` | 25x15 | 3 | 2 | the long stair, the read fork, the one reclaimed fitting |
 
 ## What still needs code
 

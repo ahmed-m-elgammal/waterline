@@ -50,13 +50,12 @@
       "requires": {"water_at_most": 0.25},
       "by": ["surface", "under"],
       "grants": [
-        {"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
         {"op": "repair.commit", "repair": "repair.slackwater_weir.sill"},
         {"op": "event.emit", "event": "repair.committed", "note": "the weir sill is dry"}
       ],
       "permanent": true,
       "art_ref": "art.sluice",
-      "doc": "First checkpoint of the room, and the pair's first money: two service tabs into a role-private balance, one per role."
+      "doc": "First checkpoint of the room. It pays nothing but the fix: the town's memory of it is the whole reward."
     },
     {
       "id": "fixture.slackwater_weir.brass_lamp",

@@ -92,7 +92,6 @@
       "requires": {"water_at_most": 0.45},
       "by": ["surface", "under"],
       "grants": [
-        {"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
         {"op": "repair.commit", "repair": "repair.bindery.ledger"},
         {
           "op": "event.emit",

@@ -134,7 +134,6 @@
       "requires": {"water_at_most": 0.35},
       "by": ["surface", "under"],
       "grants": [
-        {"op": "wallet.grant", "wallet": "pair", "currency": "service_tab", "amount": 2},
         {"op": "repair.commit", "repair": "repair.lantern_stair.rail"},
         {"op": "event.emit", "event": "repair.committed", "note": "the stair rail is dry"}
       ],

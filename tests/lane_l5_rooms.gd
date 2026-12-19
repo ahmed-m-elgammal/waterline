@@ -26,7 +26,8 @@ func run(h) -> void:
 		_t_two_layers_finish_it(h, reg, rid)
 		_t_neither_layer_alone(h, reg, rid)
 	_t_town_remembers(h, reg)
-	_t_a_room_pays_once(h, reg)
+	_t_a_repair_pays_nothing(h, reg)
+	_t_one_room_carries_a_fitting(h, reg)
 	_t_a_repair_cannot_buy_power(h, reg)
 	_t_fixtures_keep_clear(h, reg)
 	_t_under_fixtures_have_a_station(h, reg)
@@ -162,21 +163,47 @@ func _t_town_remembers(h, reg) -> void:
 	h.check(next.sim.state.water("room.slackwater_weir") < 0.99, "the next pair walks into a drier room", "water=%.2f" % next.sim.state.water("room.slackwater_weir"))
 	h.check(bool(next.sim.state.repair("repair.slackwater_weir.sill").get("inherited", false)), "the inherited repair is marked inherited")
 
-func _t_a_room_pays_once(h, reg) -> void:
+## The service_tab economy is cut. A shipped repair pays nothing at all: the town's memory of it is
+## the reward. The farm rule still holds through the town's record, so the room cannot pay twice even
+## if a currency comes back.
+func _t_a_repair_pays_nothing(h, reg) -> void:
+	var paying: Array = []
+	for r in reg.of_type("repair"):
+		for e in r.get("grants", []):
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("op", "")) == "wallet.grant":
+				paying.append(str(r.get("id", "")))
+	h.check(paying.is_empty(), "no shipped repair pays a currency", str(paying))
+
 	var path := TMP + "/town_pay.json"
 	var town := TownStore.new(path)
 	town.load_or_seed()
 	var played := _play(h, reg, "room.slackwater_weir", town)
-	h.check(int(played["session"].sim.state.balance("pair", "service_tab")) == 2, "the first checkpoint paid 2 service tabs", str(played["session"].sim.state.balance("pair", "service_tab")))
+	var wallet: Dictionary = played["session"].sim.state.data["wallets"]["pair"]
+	var paid := 0
+	for cur in wallet.keys():
+		paid += int(wallet[cur])
+	h.check(paid == 0, "fixing the weir pays the pair nothing", str(wallet))
 	var again := TownStore.new(path)
 	again.load_or_seed()
 	var second := Session.Loopback.new(reg, again, null)
 	second.start("room.slackwater_weir", "pair.again", "sess.again")
 	h.check(bool(second.sim.state.repair("repair.slackwater_weir.sill").get("committed", false)), "a repaired room is still enterable and still inherited")
 	var replay := second.submit("surface", {"verb": "commit_repair", "repair": "repair.slackwater_weir.sill"})
-	h.check(not bool(replay.get("ok", false)), "a committed repair cannot be committed again, so it cannot pay again")
-	h.check(int(second.sim.state.balance("pair", "service_tab")) == 0, "the replay pays nothing", str(second.sim.state.balance("pair", "service_tab")))
+	h.check(not bool(replay.get("ok", false)), "a committed repair cannot be committed again, so it can never pay twice")
 	h.check(again.committed_in_room("room.slackwater_weir").size() == 1, "the town still files exactly one repair for the room")
+
+## The one currency content still carries: a reclaimed fitting on the finishing checkpoint of the
+## long stair, and nowhere else.
+func _t_one_room_carries_a_fitting(h, reg) -> void:
+	var carriers: Array = []
+	for r in reg.of_type("repair"):
+		if r.has("reclaimed_fitting"):
+			carriers.append(str(r.get("id", "")))
+	h.check(carriers.size() == 1, "exactly one repair pays a reclaimed fitting", str(carriers))
+	if carriers.size() == 1:
+		h.check(carriers[0] == "repair.lantern_stair.lamp", "the fitting rides on the finishing checkpoint of the long stair", str(carriers))
+		var choices: Array = reg.get_def(str(carriers[0])).get("reclaimed_fitting", {}).get("choices", [])
+		h.check(choices.size() == 2, "the pair chooses between two improvements", str(choices))
 
 ## Ruling of 19 Dec: a repair may pay the pair and the town, never the profile, and never hand over
 ## a tool or an unlock. Fixing a room must not hand the pair that fixed it power.
