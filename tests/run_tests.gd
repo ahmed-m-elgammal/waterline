@@ -978,6 +978,9 @@ func _t_seconds_are_seconds() -> void:
 	# And while both numbers exist they must agree, or retiring the tick field changes the deadline.
 	var root := _copy_data("case_pairing_seconds")
 	_mutate(root, "rules/session_rules.json", func(d):
+		# Both keys, because the shipped rules no longer carry the tick field: this case is about the
+		# migration window, and a rules file that still has both must not disagree with itself.
+		(d["defs"][0]["pairing"] as Dictionary)["min_wait_ticks"] = 30
 		(d["defs"][0]["pairing"] as Dictionary)["min_wait_seconds"] = 9)
 	var issues := _validate(root)
 	check(_codes(issues).has("pairing_deadlines_disagree"), "a seconds field that contradicts its tick field fails the build", str(_codes(issues)))

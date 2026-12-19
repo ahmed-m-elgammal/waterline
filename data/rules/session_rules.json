@@ -26,8 +26,6 @@
       "lantern": {},
       "pairing": {
         "mode": "pair_queue",
-        "min_wait_ticks": 30,
-        "idle_timeout_ticks": 1200,
         "min_wait_seconds": 3,
         "idle_timeout_seconds": 120
       },
