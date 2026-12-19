@@ -11,15 +11,13 @@
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 12,
-      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.1,
       "grip_first": true,
       "notes": "Slow hands, checks everything, holds the brake early and long. The partner who makes the crossing happen.",
       "max_brake_holds": 3,
-      "brake_cooldown_ticks": 70,
-      "hold_retries": 60
+      "brake_cooldown_ticks": 70
     },
     {
       "id": "fast",
@@ -31,15 +29,13 @@
       "helpfulness": 0.9,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.0,
       "grip_first": false,
       "notes": "Six turns a press, commits the instant a repair reads dry, holds the brake late and briefly.",
       "max_brake_holds": 3,
-      "brake_cooldown_ticks": 90,
-      "hold_retries": 60
+      "brake_cooldown_ticks": 90
     },
     {
       "id": "helper",
@@ -51,15 +47,13 @@
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.0,
       "grip_first": true,
       "notes": "Competent and generous: the brake goes on early and stays on long enough for the other side to cross.",
       "max_brake_holds": 4,
-      "brake_cooldown_ticks": 60,
-      "hold_retries": 60
+      "brake_cooldown_ticks": 60
     },
     {
       "id": "never_helps",
@@ -71,15 +65,13 @@
       "helpfulness": 0.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.0,
       "grip_first": true,
       "notes": "Does the work and never touches the brake. The partner who leaves you on the wrong side.",
       "max_brake_holds": 0,
-      "brake_cooldown_ticks": 9999,
-      "hold_retries": 60
+      "brake_cooldown_ticks": 9999
     },
     {
       "id": "wanderer",
@@ -91,15 +83,13 @@
       "helpfulness": 0.5,
       "commit_probability": 0.8,
       "commit_delay_ticks": 6,
-      "give_up_ticks": 420,
       "shaft_choice": "random",
       "station_choice": "random",
       "wander_chance": 0.5,
       "grip_first": true,
       "notes": "Takes the long way. Drops whichever weight it happens to be near; holds the brake when it feels like it.",
       "max_brake_holds": 2,
-      "brake_cooldown_ticks": 110,
-      "hold_retries": 60
+      "brake_cooldown_ticks": 110
     },
     {
       "id": "clumsy",
@@ -111,15 +101,13 @@
       "helpfulness": 0.6,
       "commit_probability": 0.7,
       "commit_delay_ticks": 20,
-      "give_up_ticks": 420,
       "shaft_choice": "farthest",
       "station_choice": "first",
       "wander_chance": 0.3,
       "grip_first": true,
       "notes": "One turn at a time and a brake that is let go before anyone can use it.",
       "max_brake_holds": 2,
-      "brake_cooldown_ticks": 120,
-      "hold_retries": 60
+      "brake_cooldown_ticks": 120
     },
     {
       "act_every_ticks": 5,
@@ -129,7 +117,6 @@
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 600,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.1,
@@ -137,7 +124,6 @@
       "max_brake_holds": 3,
       "brake_cooldown_ticks": 70,
       "walk_wait_ticks": 2,
-      "hold_retries": 200,
       "patrol_wait_ticks": 90,
       "commit_walk_ticks": 40,
       "knows_order": false,
@@ -154,7 +140,6 @@
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 600,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.1,
@@ -162,7 +147,6 @@
       "max_brake_holds": 3,
       "brake_cooldown_ticks": 70,
       "walk_wait_ticks": 2,
-      "hold_retries": 200,
       "patrol_wait_ticks": 90,
       "commit_walk_ticks": 40,
       "knows_order": false,
@@ -179,7 +163,6 @@
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 600,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.1,
@@ -187,7 +170,6 @@
       "max_brake_holds": 3,
       "brake_cooldown_ticks": 70,
       "walk_wait_ticks": 2,
-      "hold_retries": 200,
       "patrol_wait_ticks": 90,
       "commit_walk_ticks": 40,
       "knows_order": true,
@@ -206,15 +188,13 @@
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.0,
       "grip_first": true,
       "notes": "The helper's tendencies with one change: willing to take the brake before the water has come down. Used to tell a room that needs an early hold apart from a harness whose under player will not hold until the water falls.",
       "max_brake_holds": 4,
-      "brake_cooldown_ticks": 60,
-      "hold_retries": 60
+      "brake_cooldown_ticks": 60
     },
     {
       "id": "works_every_bay",
@@ -226,7 +206,6 @@
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.0,
@@ -234,7 +213,6 @@
       "notes": "The helper, with one change: it finishes a round at every bay in the room before it leaves for the brake, not just the first two. Used to tell a room that cannot be held by anyone apart from a pair that simply stops early.",
       "max_brake_holds": 4,
       "brake_cooldown_ticks": 60,
-      "hold_retries": 60,
       "rounds_all": true
     }
   ]
