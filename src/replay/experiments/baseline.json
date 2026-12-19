@@ -1,0 +1,14 @@
+{
+  "doc": "The shipped game as it stands, pinned to the two rooms it ships with. Pinned by id on purpose: when the replay lane's rooms move into data/rooms/ they become shipped content, and the before number has to keep meaning the same thing.",
+  "rooms": "shipped",
+  "roles": "alternate",
+  "tide": {
+    "enabled": false
+  },
+  "max_ticks": 900,
+  "stall_ticks": 240,
+  "room_ids": [
+    "room.low_market",
+    "room.shaft_nine"
+  ]
+}
