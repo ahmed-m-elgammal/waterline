@@ -15,7 +15,7 @@ const Validator := preload("res://src/core/validate/validator.gd")
 
 const ROOMS := ["room.slackwater_weir", "room.bindery", "room.lantern_stair"]
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 80
+const CHECKS := 81
 const TMP := "user://waterline_l5"
 
 func run(h) -> void:

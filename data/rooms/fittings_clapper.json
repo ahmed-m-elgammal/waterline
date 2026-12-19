@@ -1,0 +1,129 @@
+{
+  "schema": "waterline.defs/1",
+  "doc": "Everything mechanical in The Clapper. Data only: no GDScript names this room.",
+  "defs": [
+    {
+      "id": "gate.clapper.main",
+      "type": "gate",
+      "room": "room.clapper",
+      "channel": 1,
+      "surface_cell": [
+        3,
+        0
+      ],
+      "under_station": "st.clap",
+      "drain_rate": 0.45,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "art_ref": "art.sluice",
+      "walk_open_at": 0.5,
+      "close_rate": 0.04,
+      "close_rate_reason": "the clapper is a gate that falls shut: the whole room is the pair keeping it up, so without a close rate the room would be one long turn like every other"
+    },
+    {
+      "id": "gate.clapper.dry",
+      "type": "gate",
+      "room": "room.clapper",
+      "channel": 2,
+      "surface_cell": [
+        5,
+        0
+      ],
+      "under_station": "st.dry",
+      "drain_rate": 0.0,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "art_ref": "art.sluice",
+      "walk_open_at": 0.5
+    },
+    {
+      "id": "shaft.clapper.main",
+      "type": "shaft",
+      "room": "room.clapper",
+      "surface_cell": [
+        2,
+        1
+      ],
+      "under_station": "st.clap",
+      "channel": 1,
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.clapper.dry",
+      "type": "shaft",
+      "room": "room.clapper",
+      "surface_cell": [
+        4,
+        2
+      ],
+      "under_station": "st.dry",
+      "channel": 2,
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.clapper.main",
+      "type": "clutch",
+      "room": "room.clapper",
+      "under_station": "st.clap",
+      "channel": 1,
+      "grip_ticks": 26,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.clapper.dry",
+      "type": "clutch",
+      "room": "room.clapper",
+      "under_station": "st.dry",
+      "channel": 2,
+      "grip_ticks": 200,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.clapper.main",
+      "type": "drive",
+      "room": "room.clapper",
+      "under_station": "st.clap",
+      "torque_per_turn": 0.25,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.clapper.dry",
+      "type": "drive",
+      "room": "room.clapper",
+      "under_station": "st.dry",
+      "torque_per_turn": 0.25,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.clapper.sluice",
+      "type": "repair",
+      "room": "room.clapper",
+      "requires": {
+        "water_at_most": 0.3
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
+      "grants": [
+        {
+          "op": "repair.commit",
+          "repair": "repair.clapper.sluice"
+        },
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the clapper is wedged open for good"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice"
+    }
+  ]
+}

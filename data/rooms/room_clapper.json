@@ -1,0 +1,164 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "room.clapper",
+      "type": "room",
+      "title": "The Clapper",
+      "tier": 3,
+      "layers": {
+        "surface": {
+          "grid": [
+            11,
+            8
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              0,
+              7
+            ],
+            [
+              10,
+              7
+            ],
+            [
+              7,
+              0
+            ],
+            [
+              7,
+              1
+            ],
+            [
+              7,
+              2
+            ],
+            [
+              7,
+              4
+            ],
+            [
+              7,
+              5
+            ],
+            [
+              7,
+              6
+            ]
+          ]
+        },
+        "under": {
+          "grid": [
+            11,
+            8
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              0,
+              7
+            ],
+            [
+              10,
+              7
+            ],
+            [
+              5,
+              2
+            ],
+            [
+              5,
+              3
+            ]
+          ],
+          "stations": [
+            {
+              "id": "st.clap",
+              "cell": [
+                3,
+                4
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.dry",
+              "cell": [
+                6,
+                5
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.brake",
+              "cell": [
+                9,
+                4
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.exit",
+              "cell": [
+                9,
+                6
+              ],
+              "kind": "drive_bay"
+            }
+          ]
+        }
+      },
+      "doors": {
+        "surface_entry": [
+          1,
+          1
+        ],
+        "under_entry": [
+          1,
+          6
+        ],
+        "landing": [
+          9,
+          1
+        ],
+        "landing_node": "landing.clapper"
+      },
+      "repairs": [
+        "repair.clapper.sluice"
+      ],
+      "art_ref": "art.clapper.tiles",
+      "notes": "The clapper is a sluice that falls shut. Its gate has a close_rate, so it only stands open while torque is arriving at it, and the catch that carries that torque is armed by a landing and lets go on its own clock. The water only leaves through it: the second channel is a dry sluice, kept because the lantern counts what the pair held. Neither player can drain this room alone and neither can drain it in one long turn: the surface has to keep dropping to re-arm the catch, and the under player has to keep turning to keep the gate up, and every gap between them is water that stays in the room.",
+      "crossing": {
+        "surface_cells": [
+          [
+            7,
+            3
+          ]
+        ],
+        "under_brake_station": "st.brake",
+        "under_lift_exit_station": "st.exit",
+        "under_lift_detour_stations": [
+          "st.brake",
+          "st.exit"
+        ],
+        "physical": true
+      },
+      "under_start_station": "st.clap",
+      "channels_demanded": 2
+    }
+  ]
+}

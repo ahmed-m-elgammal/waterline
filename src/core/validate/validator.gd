@@ -394,6 +394,26 @@ func _check_semantics() -> void:
 		if bg.get("type") != "gate" or str(bg.get("room", "")) != rid:
 			_add("error", "brake_gate_not_in_room", "room/%s" % rid, "brake_gate '%s' is not a gate of this room" % brake_gate)
 
+	# A gate that closes again has to say why, and it has to be a gate a wheel can outpace. A close rate
+	# at or above the best a drive can add in one tick is a sluice that can never open at all, which is a
+	# room nobody can win rather than a hard one.
+	for g in reg.of_type("gate"):
+		var rate := float(g.get("close_rate", 0.0))
+		if rate <= 0.0:
+			continue
+		var gid := str(g.get("id", ""))
+		if str(g.get("close_rate_reason", "")).is_empty():
+			_add("error", "closing_gate_without_reason", "gate/%s" % gid, "a gate that closes again must say why in close_rate_reason")
+		var open_ticks := maxi(1, int(g.get("open_ticks", 12)))
+		var best := 0.0
+		for d in reg.for_room("drive", str(g.get("room", ""))):
+			if str(d.get("under_station", "")) == str(g.get("under_station", "")):
+				best = maxf(best, float(d.get("max_torque", 1.0)) / float(open_ticks))
+		if best <= 0.0:
+			_add("error", "closing_gate_without_drive", "gate/%s" % gid, "a closing gate has no drive at its station, so nothing can ever hold it")
+		elif rate >= best:
+			_add("error", "closing_gate_too_fast", "gate/%s" % gid, "close_rate %s a tick meets or beats the %s a drive can add, so the gate can never open" % [str(rate), str(best)])
+
 	# One family: a room must be traversable with every gate closed. Each of these was found by a person
 	# looking at a picture rather than by a test, and each is the same shape - the room is only
 	# passable by accident, through the very thing the player has to open.

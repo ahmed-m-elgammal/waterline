@@ -192,6 +192,15 @@
           "min": 0.0,
           "max": 1.0,
           "doc": "How far open this gate must be before its cell is walkable."
+        },
+        "close_rate": {
+          "kind": "float",
+          "min": 0.0,
+          "doc": "How far this gate's open falls each tick that no torque arrives at it. Absent means the gate never closes, which is every room that shipped before the clapper."
+        },
+        "close_rate_reason": {
+          "kind": "string",
+          "doc": "Why this gate closes again. Required whenever close_rate is authored, so a room cannot make a gate fall shut without saying what that is for."
         }
       }
     },
