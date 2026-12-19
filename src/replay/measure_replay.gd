@@ -149,7 +149,7 @@ func _run_sacrifice(h, args: Dictionary) -> void:
 	var runs := int(args.get("runs", 3))
 	var roster := preload("res://src/replay/players.gd").load_roster()
 	var lines: Array = ["==== THE SACRIFICE: %s ====" % room]
-	lines.append("pace   arrivals   landed while held   offered/boarded   harness fault   pair made it")
+	lines.append("pace   offered/boarded   held (sacrifice)   late (rule said leave)   still working   harness fault   pair made it")
 	for pstr in paces:
 		var pace := int(str(pstr))
 		var arrivals := 0
@@ -158,6 +158,9 @@ func _run_sacrifice(h, args: Dictionary) -> void:
 		var offered := 0
 		var boarded := 0
 		var faults := 0
+		var held_count := 0
+		var late_count := 0
+		var working_count := 0
 		var verbs := {}
 		for i in runs:
 			var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, str(args.get("surface", "first_time"))).duplicate(true)
@@ -177,6 +180,16 @@ func _run_sacrifice(h, args: Dictionary) -> void:
 					overlaps += 1
 			offered += int(rec.get("lifts_offered", 0))
 			boarded += int(rec.get("lifts_boarded", 0))
+			for e2 in rec.get("lift_log", []):
+				var ed2: Dictionary = e2
+				if str(ed2.get("to", "")) != "available":
+					continue
+				if bool(ed2.get("brake_held", false)):
+					held_count += 1
+				elif bool(ed2.get("rule_says_leave", false)):
+					late_count += 1
+				else:
+					working_count += 1
 			if bool(rec.get("harness_fault", false)):
 				faults += 1
 			for k in (rec.get("under_verbs", {}) as Dictionary).keys():
@@ -185,8 +198,8 @@ func _run_sacrifice(h, args: Dictionary) -> void:
 		for k in verbs.keys():
 			vlist.append("%s:%d" % [str(k), int(verbs[k])])
 		vlist.sort()
-		lines.append("%-6d %-10d %-19d %-17s %-15s %s" % [pace, arrivals, overlaps, "%d/%d" % [offered, boarded],
-			("%d/%d" % [faults, runs]) if faults > 0 else "-", " ".join(vlist)])
+		lines.append("%-6d %-17s %-18d %-23d %-15d %-15s %s" % [pace, "%d/%d" % [offered, boarded], held_count,
+			late_count, working_count, ("%d/%d" % [faults, runs]) if faults > 0 else "-", " ".join(vlist)])
 	print("\n".join(lines))
 
 ## The pace sweep: does the ending still discriminate at the paces we call acceptable, and does a

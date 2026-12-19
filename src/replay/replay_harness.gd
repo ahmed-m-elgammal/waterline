@@ -150,6 +150,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var lift_prev := str(loop.sim.state.actor("under").get("lift", ""))
 	var holds_overlapping := 0
 	var lifts_offered := 0
+	var lifts_held := 0
+	var lifts_late := 0
 	var lifts_boarded := 0
 	var actions_at_last_lift := 0
 	var want_timeline := bool(opts.get("timeline", false))
@@ -195,12 +197,17 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		var lift_now := str(loop.sim.state.actor("under").get("lift", ""))
 		if lift_now != lift_prev:
 			var held_now := bool(loop.sim.state.brake().get("held", false))
-			var entry := {"tick": tick, "from": lift_prev, "to": lift_now, "brake_held": held_now, "under_actions": under.actions}
+			var entry := {"tick": tick, "from": lift_prev, "to": lift_now, "brake_held": held_now,
+				"under_actions": under.actions, "rule_says_leave": under.leave_rule_ok(loop.view("under"))}
 			lift_log.append(entry)
 			if held_now and (lift_now == "available" or lift_now == "arrived"):
 				holds_overlapping += 1
 			if lift_now == "available":
 				lifts_offered += 1
+				if held_now:
+					lifts_held += 1
+				elif under.leave_rule_ok(loop.view("under")):
+					lifts_late += 1
 			elif lift_now == "riding":
 				lifts_boarded += 1
 			actions_at_last_lift = under.actions
@@ -245,7 +252,9 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	for rr2 in all_repairs:
 		if not bool(st.repair(str((rr2 as Dictionary)["id"])).get("committed", false)):
 			work_done = false
-	var harness_fault := work_done and not all_repairs.is_empty() and lifts_offered > 0 and lifts_boarded == 0
+	# A fault is not "nobody boarded": a pair that takes the stairs after a lift leaves has done
+	# nothing wrong. A fault is an arrival where the leaving rule said go and the diver did not get on.
+	var harness_fault := work_done and not all_repairs.is_empty() and lifts_late > 0 and lifts_boarded == 0
 	var committed: Array = []
 	for r in all_repairs:
 		if bool(st.repair(str((r as Dictionary)["id"])).get("committed", false)):
@@ -284,6 +293,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"lift_log": lift_log,
 		"holds_overlapping_arrival": holds_overlapping,
 		"lifts_offered": lifts_offered,
+		"lifts_held": lifts_held,
+		"lifts_late": lifts_late,
 		"lifts_boarded": lifts_boarded,
 		"harness_fault": harness_fault,
 		"under_verbs": under.verb_counts.duplicate(),

@@ -353,7 +353,18 @@ class Surface extends RefCounted:
 			var gl: Array = []
 			for g in v.get("gates", []):
 				gl.append("%s:%s:%.2f" % [str((g as Dictionary).get("id", "")).substr(15), str((g as Dictionary).get("cell", [])), float((g as Dictionary).get("open", 0.0))])
-			print("LAND t=%d me=%s route=%d landing_blocked=%s gates=%s" % [tick, str(me), route.size(), str(lb), str(gl)])
+			print("LAND t=%d me=%s landing=%s route=%d blocked=%s" % [tick, str(me), str(landing), route.size(), str(v.get("blocked", []))])
+		if route.is_empty():
+			# The landing can sit behind the span, and the span reads as a wall whenever the brake is
+			# off. Walk up to the door and knock: a route to a cell beside the landing is reachable,
+			# and the step onto the landing itself is what the room refuses until the other side holds.
+			for d2 in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+				var near_cell := [int(landing[0]) + int(d2[0]), int(landing[1]) + int(d2[1])]
+				var to_near := Nav.path(me, near_cell, v.get("grid", [0, 0]), _passable(v))
+				if to_near.is_empty():
+					continue
+				_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(to_near[0][0]), int(to_near[0][1])]})
+				return
 		if not route.is_empty():
 			_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(route[0][0]), int(route[0][1])]})
 			return
@@ -617,6 +628,36 @@ class Under extends RefCounted:
 				brake_holds += 1
 		return true
 
+	## The leaving rule, as a fact the harness can record at the moment a cage arrives: the work is
+	## done and every bay with a wheel on it has been worked. Not a channel count, and not a guess.
+	func leave_rule_ok(v: Dictionary) -> bool:
+		for r in v.get("repairs", []):
+			if not bool((r as Dictionary).get("committed", false)):
+				return false
+		var bays := 0
+		for s8 in v.get("stations", []):
+			if bool((s8 as Dictionary).get("has_drive", false)):
+				bays += 1
+		var need := bays if bool(p.get("rounds_all", true)) else mini(2, bays)
+		return stations_worked.size() >= need
+
+	## A repair the under side may take is fixed at a station, and the room refuses it from anywhere
+	## else. Walk there first: a player that commits from wherever it happens to stand is a player
+	## that could not play the real game.
+	func _try_commit(loop, v: Dictionary, me: String) -> bool:
+		for r in v.get("repairs", []):
+			var rd: Dictionary = r
+			if bool(rd.get("committed", false)) or not bool(rd.get("available", false)):
+				continue
+			if not rd.has("station"):
+				continue
+			var where := str(rd.get("station", ""))
+			if where == "" or where == me:
+				continue
+			_submit(loop, {"verb": "walk", "to": where})
+			return true
+		return false
+
 	func act(loop, tick: int) -> void:
 		now = tick
 		next_ok = tick + int(p.get("act_every_ticks", 4))
@@ -633,6 +674,8 @@ class Under extends RefCounted:
 				if bool((s7 as Dictionary).get("caught", false)):
 					nc += 1
 			print("UA t=%d station=%s cage=%s caught=%d worked=%d" % [tick, me, str(v.get("you", {}).get("cage", "")), nc, stations_worked.size()])
+		if _try_commit(loop, v, me):
+			return
 		if _try_ascent(loop, tick, v, me):
 			return
 		var has_work := turns_done >= 1 or float(v.get("pressure", 1.0)) <= 0.6
