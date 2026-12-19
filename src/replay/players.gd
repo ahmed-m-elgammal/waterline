@@ -245,6 +245,14 @@ class Surface extends RefCounted:
 		var cands: Array = on_route if not on_route.is_empty() else (fresh if not fresh.is_empty() else any)
 		if cands.is_empty():
 			return {}
+		# Continue a sluice that is already moving rather than switching channels: switching pulls the
+		# catch out from under the other player, who is walking to it.
+		var started: Array = []
+		for s0 in cands:
+			if float(open_by_channel.get(int((s0 as Dictionary).get("channel", -1)), 0.0)) > 0.02:
+				started.append(s0)
+		if not started.is_empty() and hint < 0:
+			cands = started
 		var mode := str(p.get("shaft_choice", "nearest"))
 		if mode == "random":
 			return cands[rng.randi() % cands.size()]
@@ -274,6 +282,8 @@ class Under extends RefCounted:
 	var brake_holds := 0
 	var stations_worked: Array = []
 	var brake_ready := 0
+	var committed_station := ""
+	var committed_until := 0
 	var gripped := {}
 	var last_station := ""
 
@@ -315,6 +325,13 @@ class Under extends RefCounted:
 			if str(p.get("station_choice", "first")) == "random":
 				target = caught[rng.randi() % caught.size()]
 			var sid := str(target.get("id", ""))
+			# Once this player is walking to a bay, it keeps walking: a catch that moves while you
+			# are halfway there is not a reason to turn around, it is a reason to arrive.
+			if committed_station != "" and tick < committed_until and me != committed_station:
+				sid = committed_station
+			else:
+				committed_station = sid
+				committed_until = tick + int(p.get("commit_walk_ticks", 40))
 			if me != sid:
 				_submit(loop, {"verb": "walk", "to": sid})
 				return
