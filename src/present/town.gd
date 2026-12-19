@@ -11,6 +11,14 @@ extends RefCounted
 const Sketch := preload("res://src/present/sketch.gd")
 const Paint := preload("res://src/present/paint.gd")
 
+## Where the river's bank is, in screen space, at a given screen x. The land's edge and the water's
+## edge are the same edge, and this is how they are kept the same when the town is zoomed.
+static func _bank_y(screen_x: float, r: Rect2, zoom: float, centre: Vector2, river_y: float, phase: float) -> float:
+	var cs := r.position + Vector2(centre.x * r.size.x, centre.y * r.size.y)
+	var town_x := (((screen_x - cs.x) / maxf(zoom, 0.001)) + cs.x - r.position.x) / maxf(r.size.x, 0.001)
+	var town_y := river_y + 0.010 * sin(town_x * 5.2 + phase)
+	return cs.y + ((r.position.y + town_y * r.size.y) - cs.y) * zoom
+
 static func _w2s(p: Vector2, r: Rect2, zoom: float, c: Vector2) -> Vector2:
 	var base := r.position + Vector2(p.x * r.size.x, p.y * r.size.y)
 	var centre := r.position + Vector2(c.x * r.size.x, c.y * r.size.y)
@@ -70,33 +78,35 @@ static func plan(ci, r: Rect2, town, rooms: Array, light: Dictionary, zoom: floa
 	# picture is a scatter of tiles; the edge is what makes it a town and not a pattern.
 	var top_y := r.position.y + r.size.y * 0.085
 	var bot_y := r.position.y + r.size.y * 0.955
-	var left_x := r.position.x + r.size.x * 0.030
-	var right_x := r.position.x + r.size.x * 0.970
+	var left_x := r.position.x
+	var right_x := r.position.x + r.size.x
+	# The land's inner edge has to be the river's edge, in screen space, at the same x the land's own
+	# sides are at. Building it from the river's own points instead folds the polygon back on itself at
+	# the corners as soon as the town is zoomed, and a folded polygon will not triangulate.
 	var land_n := PackedVector2Array()
-	land_n.append(Vector2(left_x, top_y))
 	for k in steps + 1:
 		var t := float(k) / float(steps)
 		var lx := lerpf(left_x, right_x, t)
 		var ly := top_y + sin(t * 6.3 + 0.7) * r.size.y * 0.012 + sin(t * 15.0) * r.size.y * 0.005
 		land_n.append(Vector2(lx, ly))
-	land_n.append(Vector2(right_x, north[steps].y))
 	for k in range(steps, -1, -1):
-		land_n.append(north[k])
+		var t2 := float(k) / float(steps)
+		var lx2 := lerpf(left_x, right_x, t2)
+		land_n.append(Vector2(lx2, _bank_y(lx2, r, zoom, centre, RIVER_TOP, 0.8)))
 	Paint.fill(ci, land_n, "mottle", unit * 0.30, Color(0.034, 0.043, 0.051), 1.0)
 	var land_s := PackedVector2Array()
 	for k in steps + 1:
-		land_s.append(south[k])
-	land_s.append(Vector2(right_x, south[steps].y))
-	land_s.append(Vector2(right_x, bot_y))
-	for k in range(steps + 1):
-		var t := 1.0 - float(k) / float(steps)
+		var t := float(k) / float(steps)
 		var lx := lerpf(left_x, right_x, t)
-		var ly := bot_y + sin(t * 5.1 + 2.2) * r.size.y * 0.014 + sin(t * 13.0) * r.size.y * 0.006
-		land_s.append(Vector2(lx, ly))
-	land_s.append(Vector2(left_x, south[0].y))
+		land_s.append(Vector2(lx, _bank_y(lx, r, zoom, centre, RIVER_BOT, 2.1)))
+	for k in range(steps, -1, -1):
+		var t3 := float(k) / float(steps)
+		var lx3 := lerpf(left_x, right_x, t3)
+		var ly3 := bot_y + sin(t3 * 5.1 + 2.2) * r.size.y * 0.014 + sin(t3 * 13.0) * r.size.y * 0.006
+		land_s.append(Vector2(lx3, ly3))
 	Paint.fill(ci, land_s, "mottle", unit * 0.30, Color(0.034, 0.043, 0.051), 1.0)
 	# the edge of the town: one line, the embankment the land stops at, so the town has a boundary
-	for k in range(1, steps + 1):
+	for k in range(0, steps):
 		var a := land_n[k]
 		var b := land_n[k + 1]
 		ci.draw_line(a + Vector2(0.0, -3.0), b + Vector2(0.0, -3.0), Color(0.0, 0.0, 0.0, 0.55), maxf(3.0, unit * 0.006))
