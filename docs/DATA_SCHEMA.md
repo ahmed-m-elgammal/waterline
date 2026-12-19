@@ -82,8 +82,11 @@ which wallet a price comes out of.
 2. Write `data/rooms/fittings_<name>.json` with the gates, shafts, clutches, drives and repairs.
 3. Write or reuse an `art_ref`.
 4. Run `godot --headless --path . --script res://src/cli/validate_data.gd`.
-5. No GDScript changes. `tests/run_tests.gd` includes a test that adds a third channel to Shaft Nine
-   purely in data and drives it end to end.
+5. Use the [bounded solvability skill](../skills/puzzle/SKILL.md) to check that both roles can reach
+   the required beats in order in clean and inherited fixtures. Add the intent replay to an owned
+   content test so it runs in CI. Data validation alone only checks the structure.
+6. Adding room content changes no production GDScript. `tests/run_tests.gd` includes a test that
+   adds a third channel to Shaft Nine purely in data and drives it end to end.
 
 ## Projection rules
 

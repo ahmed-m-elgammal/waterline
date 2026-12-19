@@ -22,4 +22,7 @@ A transport disconnect, explicit leave, or lack of accepted gameplay input for `
 
 When `state` is `ended`, the scene can say: “This crossing has ended. Repairs already made stay in the town.” The actions are **Find a new partner** and **Leave**. `join` is explicit, not automatic, and a player can close the client whether waiting, crossing or at the end card. On the disconnected client, `lost` instead offers reconnect and exit. The current greybox does not render these cards.
 
-Run `bash tools/ci.sh` for the lane suites and the rest of the game.
+Run `bash tools/ci.sh` for the lane suites and the rest of the game. For host, client, and
+admission changes, also run `bash tools/net_process_smoke.sh` as described in the
+[networking skill](../../skills/godot-multiplayer/SKILL.md). It uses a separate host process and
+a disposable town store; it does not replace the raw packet coverage in the lane suite.

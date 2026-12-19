@@ -1,7 +1,8 @@
 # __LANE__
 
 Owned by the __LANE__ lane. Read `docs/MODULE_CONTRACT.md` first: it says what you may read, what you
-may write, and what you must ask for.
+may write, and what you must ask for. Find the lane's first read and its
+verification step in the [WATERLINE skill index](../../skills/README.md).
 
 ## Before you write code
 
