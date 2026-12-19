@@ -1,0 +1,51 @@
+{
+  "doc": "The partner-effect probes. Each probe fixes a room, a town state and a seed, then runs every surface player against every under player. Nothing else varies.",
+  "max_ticks": 900,
+  "stall_ticks": 240,
+  "probes": [
+    {
+      "room": "room.shaft_nine",
+      "seed": 11,
+      "repairs": [],
+      "note": "fresh town, the proving room",
+      "tag": "shipped"
+    },
+    {
+      "room": "room.shaft_nine",
+      "seed": 23,
+      "repairs": [
+        "repair.shaft_nine.stair"
+      ],
+      "note": "inherited repair, room starts drier",
+      "tag": "shipped"
+    },
+    {
+      "room": "room.low_market",
+      "seed": 31,
+      "repairs": [],
+      "note": "one channel, no crossing",
+      "tag": "shipped"
+    },
+    {
+      "room": "room.pump_hall",
+      "seed": 41,
+      "repairs": [],
+      "note": "three walls, three channels, landing behind the brake",
+      "tag": "new"
+    },
+    {
+      "room": "room.weir_walk",
+      "seed": 53,
+      "repairs": [],
+      "note": "one wall, landing behind the brake",
+      "tag": "new"
+    },
+    {
+      "room": "room.tide_weir",
+      "seed": 67,
+      "repairs": [],
+      "note": "three partial gates, no crossing",
+      "tag": "new"
+    }
+  ]
+}

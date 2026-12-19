@@ -1,0 +1,556 @@
+{
+  "schema": "waterline.defs/1",
+  "doc": "Machinery for the L6 replay rooms. All existing types. Partial gates (max_open below 1.0) are the lever the measurement asked for: one channel is no longer enough to finish the job, so the pair has to come back to each other more than once.",
+  "defs": [
+    {
+      "id": "gate.pump_hall.low",
+      "type": "gate",
+      "room": "room.pump_hall",
+      "channel": 1,
+      "surface_cell": [
+        4,
+        4
+      ],
+      "under_station": "st.low",
+      "drain_rate": 0.9,
+      "max_open": 1.0,
+      "open_ticks": 14,
+      "walk_open_at": 0.55,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.pump_hall.mid",
+      "type": "gate",
+      "room": "room.pump_hall",
+      "channel": 2,
+      "surface_cell": [
+        8,
+        4
+      ],
+      "under_station": "st.mid",
+      "drain_rate": 1.1,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "walk_open_at": 0.55,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.pump_hall.high",
+      "type": "gate",
+      "room": "room.pump_hall",
+      "channel": 3,
+      "surface_cell": [
+        11,
+        4
+      ],
+      "under_station": "st.high",
+      "drain_rate": 0.6,
+      "max_open": 1.0,
+      "open_ticks": 18,
+      "walk_open_at": 0.55,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "shaft.pump_hall.low",
+      "type": "shaft",
+      "room": "room.pump_hall",
+      "surface_cell": [
+        2,
+        2
+      ],
+      "under_station": "st.low",
+      "channel": 1,
+      "travel_ticks": 8,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.pump_hall.mid",
+      "type": "shaft",
+      "room": "room.pump_hall",
+      "surface_cell": [
+        6,
+        2
+      ],
+      "under_station": "st.mid",
+      "channel": 2,
+      "travel_ticks": 10,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.pump_hall.high",
+      "type": "shaft",
+      "room": "room.pump_hall",
+      "surface_cell": [
+        9,
+        2
+      ],
+      "under_station": "st.high",
+      "channel": 3,
+      "travel_ticks": 12,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.pump_hall.low",
+      "type": "clutch",
+      "room": "room.pump_hall",
+      "under_station": "st.low",
+      "channel": 1,
+      "grip_ticks": 70,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.pump_hall.mid",
+      "type": "clutch",
+      "room": "room.pump_hall",
+      "under_station": "st.mid",
+      "channel": 2,
+      "grip_ticks": 60,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.pump_hall.high",
+      "type": "clutch",
+      "room": "room.pump_hall",
+      "under_station": "st.high",
+      "channel": 3,
+      "grip_ticks": 90,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.pump_hall.low",
+      "type": "drive",
+      "room": "room.pump_hall",
+      "under_station": "st.low",
+      "torque_per_turn": 0.2,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.pump_hall.mid",
+      "type": "drive",
+      "room": "room.pump_hall",
+      "under_station": "st.mid",
+      "torque_per_turn": 0.25,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.pump_hall.high",
+      "type": "drive",
+      "room": "room.pump_hall",
+      "under_station": "st.high",
+      "torque_per_turn": 0.3,
+      "torque_decay": 0.06,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.pump_hall.sump",
+      "type": "repair",
+      "room": "room.pump_hall",
+      "requires": {
+        "water_at_most": 0.55
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
+      "grants": [
+        {
+          "op": "repair.commit",
+          "repair": "repair.pump_hall.sump"
+        },
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the sump is clear"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "doc": "First stage. Comes dry early, so the pair has to keep working after it reads done."
+    },
+    {
+      "id": "repair.pump_hall.pump",
+      "type": "repair",
+      "room": "room.pump_hall",
+      "requires": {
+        "water_at_most": 0.12
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
+      "grants": [
+        {
+          "op": "repair.commit",
+          "repair": "repair.pump_hall.pump"
+        },
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the pump turns again"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "doc": "Second stage. Needs the water driven almost out, which is what makes the second channel worth opening."
+    },
+    {
+      "id": "gate.tide_weir.north",
+      "type": "gate",
+      "room": "room.tide_weir",
+      "channel": 1,
+      "surface_cell": [
+        4,
+        3
+      ],
+      "under_station": "st.north",
+      "drain_rate": 0.7,
+      "max_open": 0.5,
+      "open_ticks": 10,
+      "walk_open_at": 0.4,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.tide_weir.south",
+      "type": "gate",
+      "room": "room.tide_weir",
+      "channel": 2,
+      "surface_cell": [
+        8,
+        3
+      ],
+      "under_station": "st.south",
+      "drain_rate": 1.4,
+      "max_open": 0.35,
+      "open_ticks": 16,
+      "walk_open_at": 0.3,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.tide_weir.west",
+      "type": "gate",
+      "room": "room.tide_weir",
+      "channel": 3,
+      "surface_cell": [
+        4,
+        0
+      ],
+      "under_station": "st.west",
+      "drain_rate": 0.5,
+      "max_open": 0.6,
+      "open_ticks": 12,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "shaft.tide_weir.north",
+      "type": "shaft",
+      "room": "room.tide_weir",
+      "surface_cell": [
+        2,
+        2
+      ],
+      "under_station": "st.north",
+      "channel": 1,
+      "travel_ticks": 6,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.tide_weir.south",
+      "type": "shaft",
+      "room": "room.tide_weir",
+      "surface_cell": [
+        6,
+        2
+      ],
+      "under_station": "st.south",
+      "channel": 2,
+      "travel_ticks": 9,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.tide_weir.west",
+      "type": "shaft",
+      "room": "room.tide_weir",
+      "surface_cell": [
+        9,
+        2
+      ],
+      "under_station": "st.west",
+      "channel": 3,
+      "travel_ticks": 12,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.tide_weir.north",
+      "type": "clutch",
+      "room": "room.tide_weir",
+      "under_station": "st.north",
+      "channel": 1,
+      "grip_ticks": 45,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.tide_weir.south",
+      "type": "clutch",
+      "room": "room.tide_weir",
+      "under_station": "st.south",
+      "channel": 2,
+      "grip_ticks": 40,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.tide_weir.west",
+      "type": "clutch",
+      "room": "room.tide_weir",
+      "under_station": "st.west",
+      "channel": 3,
+      "grip_ticks": 55,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.tide_weir.north",
+      "type": "drive",
+      "room": "room.tide_weir",
+      "under_station": "st.north",
+      "torque_per_turn": 0.22,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.tide_weir.south",
+      "type": "drive",
+      "room": "room.tide_weir",
+      "under_station": "st.south",
+      "torque_per_turn": 0.28,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.tide_weir.west",
+      "type": "drive",
+      "room": "room.tide_weir",
+      "under_station": "st.west",
+      "torque_per_turn": 0.2,
+      "torque_decay": 0.04,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.tide_weir.sill",
+      "type": "repair",
+      "room": "room.tide_weir",
+      "requires": {
+        "water_at_most": 0.45
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
+      "grants": [
+        {
+          "op": "repair.commit",
+          "repair": "repair.tide_weir.sill"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "repair.tide_weir.steps",
+      "type": "repair",
+      "room": "room.tide_weir",
+      "requires": {
+        "water_at_most": 0.1
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
+      "grants": [
+        {
+          "op": "repair.commit",
+          "repair": "repair.tide_weir.steps"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.weir_walk.board",
+      "type": "gate",
+      "room": "room.weir_walk",
+      "channel": 1,
+      "surface_cell": [
+        5,
+        3
+      ],
+      "under_station": "st.near",
+      "drain_rate": 1.0,
+      "max_open": 1.0,
+      "open_ticks": 12,
+      "walk_open_at": 0.55,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.weir_walk.sluice",
+      "type": "gate",
+      "room": "room.weir_walk",
+      "channel": 2,
+      "surface_cell": [
+        5,
+        0
+      ],
+      "under_station": "st.far",
+      "drain_rate": 0.8,
+      "max_open": 0.8,
+      "open_ticks": 14,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "shaft.weir_walk.near",
+      "type": "shaft",
+      "room": "room.weir_walk",
+      "surface_cell": [
+        2,
+        2
+      ],
+      "under_station": "st.near",
+      "channel": 1,
+      "travel_ticks": 8,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "shaft.weir_walk.far",
+      "type": "shaft",
+      "room": "room.weir_walk",
+      "surface_cell": [
+        7,
+        2
+      ],
+      "under_station": "st.far",
+      "channel": 2,
+      "travel_ticks": 12,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.weir_walk.near",
+      "type": "clutch",
+      "room": "room.weir_walk",
+      "under_station": "st.near",
+      "channel": 1,
+      "grip_ticks": 80,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "clutch.weir_walk.far",
+      "type": "clutch",
+      "room": "room.weir_walk",
+      "under_station": "st.far",
+      "channel": 2,
+      "grip_ticks": 60,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.weir_walk.near",
+      "type": "drive",
+      "room": "room.weir_walk",
+      "under_station": "st.near",
+      "torque_per_turn": 0.24,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "drive.weir_walk.far",
+      "type": "drive",
+      "room": "room.weir_walk",
+      "under_station": "st.far",
+      "torque_per_turn": 0.24,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.weir_walk.board",
+      "type": "repair",
+      "room": "room.weir_walk",
+      "requires": {
+        "water_at_most": 0.3
+      },
+      "by": [
+        "surface",
+        "under"
+      ],
+      "grants": [
+        {
+          "op": "repair.commit",
+          "repair": "repair.weir_walk.board"
+        },
+        {
+          "op": "event.emit",
+          "event": "repair.committed",
+          "note": "the walk is sound again"
+        }
+      ],
+      "permanent": true,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "gate.pump_hall.brake",
+      "type": "gate",
+      "room": "room.pump_hall",
+      "channel": 4,
+      "surface_cell": [
+        12,
+        6
+      ],
+      "under_station": "st.brake",
+      "drain_rate": 0.0,
+      "max_open": 0.6,
+      "open_ticks": 10,
+      "walk_open_at": 0.55,
+      "art_ref": "art.sluice",
+      "doc": "The bridge brake's own sluice. It drains nothing; holding the brake closes it, which is the whole cost of holding."
+    },
+    {
+      "id": "shaft.pump_hall.brake",
+      "type": "shaft",
+      "room": "room.pump_hall",
+      "surface_cell": [
+        12,
+        7
+      ],
+      "under_station": "st.brake",
+      "channel": 4,
+      "travel_ticks": 8,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.pump_hall.brake",
+      "type": "clutch",
+      "room": "room.pump_hall",
+      "under_station": "st.brake",
+      "channel": 4,
+      "grip_ticks": 120,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.pump_hall.brake",
+      "type": "drive",
+      "room": "room.pump_hall",
+      "under_station": "st.brake",
+      "torque_per_turn": 0.25,
+      "torque_decay": 0.05,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    }
+  ]
+}

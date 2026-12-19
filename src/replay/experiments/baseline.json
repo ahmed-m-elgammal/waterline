@@ -1,0 +1,8 @@
+{
+  "doc": "The shipped game as it stands: the rooms under data/rooms/, uniform room choice, no tide, alternating roles. This is the number before any expansion.",
+  "rooms": "shipped",
+  "roles": "alternate",
+  "tide": {"enabled": false},
+  "max_ticks": 900,
+  "stall_ticks": 240
+}

@@ -1,0 +1,406 @@
+extends RefCounted
+## The replay harness: many headless sessions against one shared town, driven by scripted players.
+## No rendering, no scene tree, no frame clock. It runs the real WorldSim through the real
+## Session.Loopback seam, so what it measures is the shipping simulation and not a model of it.
+##
+## Public: run(config), partner_matrix(config). Both return plain dictionaries of records.
+## The measurements themselves live in src/replay/replay_report.gd.
+
+const DefRegistry := preload("res://src/core/defs/def_registry.gd")
+const Session := preload("res://src/net/session.gd")
+const TownStore := preload("res://src/meta/town_store.gd")
+const Players := preload("res://src/replay/players.gd")
+
+const USER_ROOT := "user://replay"
+
+# --- town helpers ------------------------------------------------------------
+static func reset_town(path: String) -> TownStore:
+	_wipe_ledgers(USER_ROOT)
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	return town
+
+## Only the town ledgers and probe saves are cleared; a finished measurement keeps its summary.
+static func _wipe_ledgers(dir_path: String) -> void:
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		DirAccess.make_dir_recursive_absolute(dir_path)
+		return
+	d.list_dir_begin()
+	var name := d.get_next()
+	while name != "":
+		if name.ends_with(".json") and (name.begins_with("town_") or name.begins_with("probe_") or name == "town.json"):
+			DirAccess.remove_absolute(dir_path.path_join(name))
+		name = d.get_next()
+	d.list_dir_end()
+
+static func _wipe(dir_path: String) -> void:
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		DirAccess.make_dir_recursive_absolute(dir_path)
+		return
+	d.list_dir_begin()
+	var name := d.get_next()
+	while name != "":
+		var full := dir_path.path_join(name)
+		if d.current_is_dir():
+			_wipe(full)
+		else:
+			DirAccess.remove_absolute(full)
+		name = d.get_next()
+	d.list_dir_end()
+
+static var _probe_seq := 0
+
+static func fresh_town_with(repairs: Array) -> TownStore:
+	_probe_seq += 1
+	var path := "%s/probe_%d_%d.json" % [USER_ROOT, Time.get_ticks_usec(), _probe_seq]
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	for rid in repairs:
+		town.commit(str(rid), _room_of_repair(str(rid)), 0)
+	return town
+
+var _repair_room: Dictionary = {}
+
+static func _room_of_repair(rid: String) -> String:
+	var parts := rid.split(".")
+	return "room.%s" % str(parts[1]) if parts.size() >= 3 else ""
+
+# --- room inventory ----------------------------------------------------------
+static func shipped_rooms(reg) -> Array:
+	var out: Array = []
+	for d in reg.of_type("room"):
+		var rid := str((d as Dictionary).get("id", ""))
+		var src := str(reg.sources.get(rid, ""))
+		if src.begins_with("res://data/rooms/"):
+			out.append(rid)
+	out.sort()
+	return out
+
+static func all_rooms(reg) -> Array:
+	var out: Array = []
+	for d in reg.of_type("room"):
+		out.append(str((d as Dictionary).get("id", "")))
+	out.sort()
+	return out
+
+static func room_inventory(reg, rooms: Array) -> Dictionary:
+	var inv := {"rooms": rooms.size(), "channels": 0, "repairs": 0, "crossings": 0, "per_room": {}}
+	for rid in rooms:
+		var gates: Array = reg.for_room("gate", str(rid))
+		var repairs: Array = reg.for_room("repair", str(rid))
+		var room_def: Dictionary = reg.get_def(str(rid))
+		var has_crossing := not (room_def.get("crossing", {}) as Dictionary).is_empty()
+		inv["channels"] = int(inv["channels"]) + gates.size()
+		inv["repairs"] = int(inv["repairs"]) + repairs.size()
+		if has_crossing:
+			inv["crossings"] = int(inv["crossings"]) + 1
+		inv["per_room"][str(rid)] = {"channels": gates.size(), "repairs": repairs.size(), "crossing": has_crossing}
+	return inv
+
+# --- one session -------------------------------------------------------------
+func run_session(reg, town, room: String, surface_profile: Dictionary, under_profile: Dictionary, seed: int, opts: Dictionary) -> Dictionary:
+	var loop := Session.Loopback.new(reg, town, null)
+	var pair_id := "pair.%s.%s" % [str(surface_profile.get("id", "s")), str(under_profile.get("id", "u"))]
+	loop.start(room, pair_id, "session.%d" % seed)
+	var tide := float(opts.get("tide", 0.0))
+	if not is_equal_approx(tide, 0.0):
+		var base: float = loop.sim.state.water(room)
+		loop.sim.state.set_water(room, clampf(base + tide, 0.05, 1.0))
+	var water_start: float = loop.sim.state.water(room)
+	var repairs_at_start: Array = town.committed_in_room(room) if town != null else []
+
+	var clutches := {}
+	for c in reg.for_room("clutch", room):
+		var st := str((c as Dictionary).get("under_station", ""))
+		if not clutches.has(st):
+			clutches[st] = str((c as Dictionary).get("id", ""))
+
+	var rs := RandomNumberGenerator.new()
+	rs.seed = seed * 7919 + 11
+	var ru := RandomNumberGenerator.new()
+	ru.seed = seed * 7919 + 29
+	var surface := Players.Surface.new(surface_profile, rs)
+	var under := Players.Under.new(under_profile, ru, clutches)
+
+	var max_ticks := int(opts.get("max_ticks", 900))
+	var stall_ticks := int(opts.get("stall_ticks", 240))
+	var tick := 0
+	var last_sig := ""
+	var last_change := 0
+	var reason := "timeout"
+	var all_repairs: Array = reg.for_room("repair", room)
+	var grace := -1
+	while tick < max_ticks:
+		loop.tick(1)
+		tick += 1
+		if grace < 0:
+			if surface.ready(tick):
+				surface.act(loop, tick)
+			if under.ready(tick):
+				under.act(loop, tick)
+		else:
+			grace += 1
+			if grace > 45:
+				break
+		if grace < 0 and tick % 8 == 0:
+			var sig := _progress(loop.sim.state, room)
+			if sig != last_sig:
+				last_sig = sig
+				last_change = tick
+			elif tick - last_change >= stall_ticks:
+				reason = "stalled"
+				break
+		if grace < 0 and surface.finished and _all_committed(loop.sim.state, all_repairs):
+			reason = "complete"
+			grace = 0
+
+	var st = loop.sim.state
+	var committed: Array = []
+	for r in all_repairs:
+		if bool(st.repair(str((r as Dictionary)["id"])).get("committed", false)):
+			committed.append(str((r as Dictionary)["id"]))
+	return {
+		"room": room,
+		"surface": str(surface_profile.get("id", "")),
+		"under": str(under_profile.get("id", "")),
+		"seed": seed,
+		"ticks": tick,
+		"reason": reason,
+		"completed": committed.size() == all_repairs.size() and not all_repairs.is_empty(),
+		"repairs_committed": committed,
+		"repairs_at_start": repairs_at_start.size(),
+		"water_start": water_start,
+		"water_end": float(st.water(room)),
+		"channels": surface.channels.duplicate(),
+		"stations": under.stations_worked.duplicate(),
+		"brake_holds": under.brake_holds,
+		"turns": under.turns_done,
+		"crossed": surface.lantern_done,
+		"lantern": surface.lantern_done,
+		"gave_up": surface.gave_up,
+		"lift_missed": bool(st.data["actors"]["under"].get("lift_missed", false)),
+		"surface_actions": surface.actions,
+		"under_actions": under.actions,
+		"rejects": surface.rejects + under.rejects,
+		"tide": tide
+	}
+
+func _progress(state, room: String) -> String:
+	var committed := 0
+	for rid in state.data["repairs"].keys():
+		if bool(state.data["repairs"][rid].get("committed", false)):
+			committed += 1
+	var opens := 0.0
+	for gid in state.data["gates"].keys():
+		opens += roundf(float(state.data["gates"][gid].get("open", 0.0)) * 10.0)
+	return "%d|%.2f|%d|%d|%d|%s" % [
+		committed,
+		float(state.water(room)),
+		int(opens),
+		(state.data["lanterns"] as Array).size(),
+		int(state.data["tick"]),
+		str(state.data["actors"]["surface"].get("cell", []))
+	]
+
+func _all_committed(state, repairs: Array) -> bool:
+	if repairs.is_empty():
+		return false
+	for r in repairs:
+		if not bool(state.repair(str((r as Dictionary)["id"])).get("committed", false)):
+			return false
+	return true
+
+# --- a whole run -------------------------------------------------------------
+## config keys: name, sessions, seed, rooms ("shipped"|"all"|"rotation"), rotation (Array),
+## roster_path, roles ("alternate"|"random"), tide (Dictionary), max_ticks, stall_ticks,
+## town_path, write_log (bool)
+func run(cfg: Dictionary) -> Dictionary:
+	var reg := DefRegistry.new()
+	var load_errors: Array = reg.load_all("res://data")
+	if not load_errors.is_empty():
+		return {"error": "registry load failed: %s" % str(load_errors[0])}
+	var roster := Players.load_roster(str(cfg.get("roster_path", "res://src/replay/experiments/players.json")))
+	if roster.is_empty():
+		return {"error": "empty roster"}
+	var town := reset_town(str(cfg.get("town_path", "user://replay/town.json")))
+	var rooms := _rooms_for(cfg, reg, town)
+	var n := int(cfg.get("sessions", 1000))
+	var seed0 := int(cfg.get("seed", 20261219))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed0
+	var sessions: Array = []
+	var towns: Array = []
+	var opts := {
+		"max_ticks": int(cfg.get("max_ticks", 900)),
+		"stall_ticks": int(cfg.get("stall_ticks", 240))
+	}
+	for i in range(n):
+		var room := _choose_room(cfg, rooms, i, town, reg, rng)
+		var pair := _choose_pair(cfg, roster, i, rng)
+		var tide := _tide_for(cfg, i, rng)
+		var o := opts.duplicate()
+		o["tide"] = tide
+		var rec := run_session(reg, town, room, pair[0], pair[1], seed0 + i * 17, o)
+		rec["session"] = i
+		sessions.append(rec)
+		towns.append(_town_snapshot(town, rooms, reg, i))
+	return {
+		"name": str(cfg.get("name", "run")),
+		"config": cfg,
+		"rooms": rooms,
+		"inventory": room_inventory(reg, rooms),
+		"sessions": sessions,
+		"towns": towns
+	}
+
+func _rooms_for(cfg: Dictionary, reg, town) -> Array:
+	match str(cfg.get("rooms", "shipped")):
+		"all":
+			return all_rooms(reg)
+		"rotation":
+			return all_rooms(reg)
+		_:
+			return shipped_rooms(reg)
+
+func _choose_room(cfg: Dictionary, rooms: Array, i: int, town, reg, rng: RandomNumberGenerator) -> String:
+	if rooms.is_empty():
+		return ""
+	var mode := str(cfg.get("rooms", "shipped"))
+	if mode != "rotation":
+		return str(rooms[rng.randi() % rooms.size()])
+	# Rotation: the town's own memory decides what is worth walking into.
+	var ladder: Array = cfg.get("rotation", [])
+	var repairs: int = town.repairs_count()
+	var open: Array = []
+	for step in ladder:
+		var sd: Dictionary = step
+		if repairs >= int(sd.get("opens_at_repairs", 0)) and rooms.has(str(sd.get("room", ""))):
+			open.append(str(sd.get("room", "")))
+	if open.is_empty():
+		open = rooms
+	# prefer rooms that still have work in them, weighted by the step's weight
+	var weighted: Array = []
+	for step in ladder:
+		var sd: Dictionary = step
+		var rid := str(sd.get("room", ""))
+		if not open.has(rid):
+			continue
+		var left := 0
+		for r in reg.for_room("repair", rid):
+			if not town.has_repair(str((r as Dictionary)["id"])):
+				left += 1
+		if left == 0:
+			continue
+		var w := int(sd.get("weight", 1)) * left
+		for _k in range(w):
+			weighted.append(rid)
+	if weighted.is_empty():
+		return str(open[rng.randi() % open.size()])
+	return str(weighted[rng.randi() % weighted.size()])
+
+func _choose_pair(cfg: Dictionary, roster: Array, i: int, rng: RandomNumberGenerator) -> Array:
+	var mode := str(cfg.get("roles", "alternate"))
+	if mode == "alternate":
+		var a: Dictionary = roster[i % roster.size()]
+		var b: Dictionary = roster[(i + 1) % roster.size()]
+		return [a, b]
+	var a2: Dictionary = roster[rng.randi() % roster.size()]
+	var b2: Dictionary = roster[rng.randi() % roster.size()]
+	var guard := 0
+	while b2 == a2 and guard < 8:
+		b2 = roster[rng.randi() % roster.size()]
+		guard += 1
+	return [a2, b2]
+
+func _tide_for(cfg: Dictionary, i: int, rng: RandomNumberGenerator) -> float:
+	var t: Dictionary = cfg.get("tide", {})
+	if t.is_empty() or not bool(t.get("enabled", false)):
+		return 0.0
+	var amp := float(t.get("amplitude", 0.0))
+	var period := maxf(1.0, float(t.get("period_sessions", 7)))
+	var jitter := float(t.get("jitter", 0.0))
+	var phase := float(t.get("phase", 0.0))
+	var wave := amp * sin(TAU * (float(i) / period) + phase)
+	var noise := 0.0
+	if jitter > 0.0:
+		noise = rng.randf_range(-jitter, jitter)
+	return wave + noise
+
+func _town_snapshot(town, rooms: Array, reg, i: int) -> Dictionary:
+	var committed: Array = []
+	for rid in town._data.get("repairs", {}).keys():
+		committed.append(str(rid))
+	committed.sort()
+	var water := {}
+	for rid in rooms:
+		var start := float(reg.rules().get("water", {}).get("initial", 1.0)) - 0.35 * float(town.committed_in_room(str(rid)).size())
+		water[str(rid)] = maxf(0.05, start)
+	var dry := 0
+	for rid in rooms:
+		var all_repairs: Array = reg.for_room("repair", str(rid))
+		var done := 0
+		for r in all_repairs:
+			if town.has_repair(str((r as Dictionary)["id"])):
+				done += 1
+		if not all_repairs.is_empty() and done == all_repairs.size():
+			dry += 1
+	return {
+		"session": i,
+		"repairs": committed,
+		"repair_count": committed.size(),
+		"water_start": water,
+		"dry_rooms": dry,
+		"lanterns": (town._data.get("lanterns", []) as Array).size(),
+		"pairs_seen": town.pairs_seen()
+	}
+
+# --- partner matrix ----------------------------------------------------------
+## The clean experiment for "is the other player the content": a full surface x under matrix with
+## the seed, the room and the town state held fixed. Every difference in a row comes from the
+## under player; every difference in a column comes from the surface player.
+func partner_matrix(cfg: Dictionary) -> Dictionary:
+	var reg := DefRegistry.new()
+	reg.load_all("res://data")
+	var roster := Players.load_roster(str(cfg.get("roster_path", "res://src/replay/experiments/players.json")))
+	var cells: Array = []
+	var probes: Array = cfg.get("probes", [])
+	for probe in probes:
+		var pd: Dictionary = probe
+		var room := str(pd.get("room", ""))
+		var seed := int(pd.get("seed", 7))
+		var repairs: Array = pd.get("repairs", [])
+		var tide := float(pd.get("tide", 0.0))
+		var town := fresh_town_with(repairs)
+		var grid: Array = []
+		for sp in roster:
+			var row: Array = []
+			for up in roster:
+				var rec := run_session(reg, town, room, sp, up, seed, {"tide": tide, "max_ticks": int(cfg.get("max_ticks", 900)), "stall_ticks": int(cfg.get("stall_ticks", 240))})
+				row.append({
+					"surface": str((sp as Dictionary).get("id", "")),
+					"under": str((up as Dictionary).get("id", "")),
+					"ticks": rec["ticks"],
+					"completed": rec["completed"],
+					"lantern": rec["lantern"],
+					"crossed": rec["crossed"],
+					"lift_missed": rec["lift_missed"],
+					"brake_holds": rec["brake_holds"],
+					"channels": rec["channels"],
+					"turns": rec["turns"],
+					"reason": rec["reason"],
+					"water_end": rec["water_end"],
+					"repairs": rec["repairs_committed"].size()
+				})
+			grid.append(row)
+		cells.append({"probe": pd, "grid": grid, "roster": _ids(roster)})
+	return {"name": str(cfg.get("name", "partner_matrix")), "cells": cells, "roster": _ids(roster)}
+
+func _ids(roster: Array) -> Array:
+	var out: Array = []
+	for p in roster:
+		out.append(str((p as Dictionary).get("id", "")))
+	return out

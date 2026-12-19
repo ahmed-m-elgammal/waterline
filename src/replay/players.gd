@@ -1,0 +1,344 @@
+extends RefCounted
+## Scripted players for the replay harness. A player is a set of tendencies, not a script:
+## the same profile behaves differently depending on what it can see and when its partner acts.
+##
+## Both agents read ONLY the projection their layer is allowed to see (src/view/projection.gd).
+## A surface agent has no idea a clutch exists; an under agent has no idea a channel exists.
+## That is the point: the measurement has to be about what a player can experience, not about
+## what the harness knows.
+
+const SL := preload("res://src/core/defs/schema_loader.gd")
+
+static func load_roster(path: String = "res://src/replay/experiments/players.json") -> Array:
+	var r := SL.read_json(path)
+	if not bool(r["ok"]):
+		push_warning("replay roster unavailable: %s" % str(r["error"]))
+		return []
+	var out: Array = []
+	for d in (r["data"].get("players", []) as Array):
+		out.append((d as Dictionary).duplicate(true))
+	return out
+
+static func by_id(roster: Array, id: String) -> Dictionary:
+	for p in roster:
+		if str((p as Dictionary).get("id", "")) == id:
+			return p
+	return {}
+
+## --- grid navigation ---------------------------------------------------------
+## The surface walks cell to cell. BFS over the cells the projection says are not blocked.
+class Nav extends RefCounted:
+	static func path(from: Array, to: Array, grid: Array, blocked: Array) -> Array:
+		if from.size() != 2 or to.size() != 2:
+			return []
+		var w := int(grid[0])
+		var h := int(grid[1])
+		var wall := {}
+		for b in blocked:
+			if typeof(b) == TYPE_ARRAY and (b as Array).size() == 2:
+				wall["%d,%d" % [int(b[0]), int(b[1])]] = true
+		var goal := "%d,%d" % [int(to[0]), int(to[1])]
+		var start := "%d,%d" % [int(from[0]), int(from[1])]
+		if start == goal:
+			return [to]
+		var frontier: Array = [start]
+		var came := {start: ""}
+		var dirs: Array = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+		var found := false
+		while not frontier.is_empty() and not found:
+			var next_frontier: Array = []
+			for cur in frontier:
+				var parts := str(cur).split(",")
+				var cx := int(parts[0])
+				var cy := int(parts[1])
+				for d in dirs:
+					var nx := cx + int(d[0])
+					var ny := cy + int(d[1])
+					if nx < 0 or ny < 0 or nx >= w or ny >= h:
+						continue
+					var key := "%d,%d" % [nx, ny]
+					if came.has(key) or wall.has(key):
+						continue
+					came[key] = cur
+					if key == goal:
+						found = true
+						break
+					next_frontier.append(key)
+				if found:
+					break
+			frontier = next_frontier
+		if not found:
+			return []
+		var out: Array = []
+		var node := goal
+		while node != start and node != "":
+			var p := node.split(",")
+			out.push_front([int(p[0]), int(p[1])])
+			node = str(came[node])
+		return out
+
+	static func step(from: Array, to: Array, grid: Array, blocked: Array) -> Array:
+		var p := path(from, to, grid, blocked)
+		return [] if p.is_empty() else p[0]
+
+	static func reachable(from: Array, to: Array, grid: Array, blocked: Array) -> bool:
+		return not path(from, to, grid, blocked).is_empty()
+
+## --- surface ----------------------------------------------------------------
+## Sees the lanes, drops the keyed plumb, cannot move anything. Works out which channel would
+## open the way by walking the route with the sluices taken out of the wall, then drops the weight
+## there. Waits at the bridge when nothing it can do opens the way, and never learns why it opened.
+class Surface extends RefCounted:
+	var p: Dictionary
+	var rng: RandomNumberGenerator
+	var next_ok := 0
+	var lantern_done := false
+	var gave_up := false
+	var finished := false
+	var channels: Array = []
+	var actions := 0
+	var rejects := 0
+	var commits := 0
+	var landing_wait := 0
+	var commit_wait := -1
+
+	func _init(profile: Dictionary, r: RandomNumberGenerator) -> void:
+		p = profile
+		rng = r
+
+	func ready(tick: int) -> bool:
+		return tick >= next_ok
+
+	func _submit(loop, intent: Dictionary) -> Dictionary:
+		actions += 1
+		var res: Dictionary = loop.submit("surface", intent)
+		if not bool(res.get("ok", false)):
+			rejects += 1
+		return res
+
+	func act(loop, tick: int) -> void:
+		next_ok = tick + int(p.get("act_every_ticks", 4))
+		var v: Dictionary = loop.view("surface")
+		var me: Array = v.get("you", {}).get("cell", [0, 0])
+		var pending: Array = []
+		var avail: Array = []
+		for r in v.get("repairs", []):
+			if bool((r as Dictionary).get("committed", false)):
+				continue
+			pending.append(r)
+			if bool((r as Dictionary).get("available", false)):
+				avail.append(r)
+		# 1. a repair that has come dry is worth committing, after this player's hesitation
+		if not avail.is_empty() and rng.randf() <= float(p.get("commit_probability", 1.0)):
+			if commit_wait < 0:
+				commit_wait = tick + int(p.get("commit_delay_ticks", 0))
+			if tick >= commit_wait:
+				var r0: Dictionary = avail[0]
+				var res := _submit(loop, {"verb": "commit_repair", "repair": str(r0.get("id", ""))})
+				if bool(res.get("ok", false)):
+					commits += 1
+					commit_wait = -1
+				return
+		# 2. nothing left to fix: the landing, and a lantern for whoever comes next
+		if pending.is_empty():
+			_try_landing(loop, tick, v, me)
+			return
+		# 3. still wet: open the channel that matters, or any channel at all
+		_work_a_shaft(loop, v, me, _wanted_channel(v, me))
+
+	## The first sluice the route to the landing has to cross, among those not yet fully open.
+	func _wanted_channel(v: Dictionary, me: Array) -> int:
+		var landing: Array = v.get("doors", {}).get("landing", [])
+		if landing.size() != 2:
+			return -1
+		var gates: Array = v.get("gates", [])
+		var gate_channel := {}
+		var gate_open := {}
+		for g in gates:
+			var gd: Dictionary = g
+			var c: Array = gd.get("cell", [])
+			if c.size() != 2:
+				continue
+			gate_channel["%d,%d" % [int(c[0]), int(c[1])]] = int(gd.get("channel", -1))
+			gate_open["%d,%d" % [int(c[0]), int(c[1])]] = float(gd.get("open", 0.0))
+		var open_blocked: Array = []
+		for b in v.get("blocked", []):
+			if typeof(b) != TYPE_ARRAY or (b as Array).size() != 2:
+				continue
+			if gate_channel.has("%d,%d" % [int(b[0]), int(b[1])]):
+				continue
+			open_blocked.append(b)
+		var route := Nav.path(me, landing, v.get("grid", [0, 0]), open_blocked)
+		for cell in route:
+			var key := "%d,%d" % [int(cell[0]), int(cell[1])]
+			if gate_channel.has(key) and float(gate_open.get(key, 0.0)) < 0.99:
+				return int(gate_channel[key])
+		return -1
+
+	func _work_a_shaft(loop, v: Dictionary, me: Array, hint: int) -> bool:
+		var shaft := _pick_shaft(v, me, hint)
+		if shaft.is_empty():
+			return false
+		var cell: Array = shaft.get("cell", [])
+		if int(me[0]) != int(cell[0]) or int(me[1]) != int(cell[1]):
+			var nxt := Nav.step(me, cell, v.get("grid", [0, 0]), v.get("blocked", []))
+			if nxt.is_empty():
+				return false
+			_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(nxt[0]), int(nxt[1])]})
+			return true
+		var res := _submit(loop, {"verb": "drop_plumb", "shaft": str(shaft.get("id", ""))})
+		if bool(res.get("ok", false)):
+			channels.append(int(shaft.get("channel", 0)))
+		return true
+
+	func _try_landing(loop, tick: int, v: Dictionary, me: Array) -> void:
+		if lantern_done or gave_up:
+			finished = true
+			return
+		var landing: Array = v.get("doors", {}).get("landing", [])
+		if landing.size() != 2:
+			gave_up = true
+			finished = true
+			return
+		if int(me[0]) == int(landing[0]) and int(me[1]) == int(landing[1]):
+			var res := _submit(loop, {"verb": "place_lantern", "node": "landing"})
+			if bool(res.get("ok", false)):
+				lantern_done = true
+			finished = true
+			return
+		var blocked: Array = v.get("blocked", [])
+		var route := Nav.path(me, landing, v.get("grid", [0, 0]), blocked)
+		if not route.is_empty():
+			_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(route[0][0]), int(route[0][1])]})
+			return
+		# The way is shut. If a sluice can open it, work the sluice. Otherwise wait: this player
+		# cannot open the bridge and cannot see who is holding it.
+		var ch := _wanted_channel(v, me)
+		if _work_a_shaft(loop, v, me, ch):
+			return
+		landing_wait += int(p.get("act_every_ticks", 4))
+		if landing_wait >= int(p.get("give_up_ticks", 400)):
+			gave_up = true
+			finished = true
+
+	func _pick_shaft(v: Dictionary, me: Array, hint: int) -> Dictionary:
+		var shafts: Array = v.get("shafts", [])
+		var open_by_channel := {}
+		for g in v.get("gates", []):
+			open_by_channel[int((g as Dictionary).get("channel", -1))] = float((g as Dictionary).get("open", 0.0))
+		var on_route: Array = []
+		var fresh: Array = []
+		var any: Array = []
+		for s in shafts:
+			var sd: Dictionary = s
+			if bool(sd.get("loaded", false)):
+				continue
+			var ch_open := float(open_by_channel.get(int(sd.get("channel", -1)), 0.0))
+			var already_selected := bool(sd.get("landed", false)) and ch_open > 0.02
+			if already_selected:
+				continue
+			any.append(sd)
+			if hint >= 0 and int(sd.get("channel", -1)) == hint:
+				on_route.append(sd)
+			if ch_open < 0.99:
+				fresh.append(sd)
+		var cands: Array = on_route if not on_route.is_empty() else (fresh if not fresh.is_empty() else any)
+		if cands.is_empty():
+			return {}
+		var mode := str(p.get("shaft_choice", "nearest"))
+		if mode == "random":
+			return cands[rng.randi() % cands.size()]
+		if mode == "farthest":
+			return cands[cands.size() - 1]
+		var best: Dictionary = cands[0]
+		var best_d := 999
+		for s2 in cands:
+			var c2: Array = (s2 as Dictionary).get("cell", [0, 0])
+			var d := absi(int(c2[0]) - int(me[0])) + absi(int(c2[1]) - int(me[1]))
+			if d < best_d:
+				best_d = d
+				best = s2
+		return best
+
+## --- under ------------------------------------------------------------------
+## Feels which coupling caught, turns the wheel at that station, and can hold the bridge brake
+## while blind to the street. Never learns which channel it is working.
+class Under extends RefCounted:
+	var p: Dictionary
+	var rng: RandomNumberGenerator
+	var clutch_by_station: Dictionary = {}
+	var next_ok := 0
+	var actions := 0
+	var rejects := 0
+	var turns_done := 0
+	var brake_holds := 0
+	var stations_worked: Array = []
+	var brake_ready := 0
+	var gripped := {}
+	var last_station := ""
+
+	func _init(profile: Dictionary, r: RandomNumberGenerator, clutches: Dictionary) -> void:
+		p = profile
+		rng = r
+		clutch_by_station = clutches
+
+	func ready(tick: int) -> bool:
+		return tick >= next_ok
+
+	func _submit(loop, intent: Dictionary) -> Dictionary:
+		actions += 1
+		var res: Dictionary = loop.submit("under", intent)
+		if not bool(res.get("ok", false)):
+			rejects += 1
+		return res
+
+	func act(loop, tick: int) -> void:
+		next_ok = tick + int(p.get("act_every_ticks", 4))
+		var v: Dictionary = loop.view("under")
+		var me := str(v.get("you", {}).get("station", ""))
+		var sts: Array = v.get("stations", [])
+		# The brake: held blind, on a guess about when the other side is at the bridge.
+		var has_work := turns_done >= 1 or float(v.get("pressure", 1.0)) <= 0.6
+		if brake_holds < int(p.get("max_brake_holds", 3)) and tick >= brake_ready and has_work and rng.randf() <= float(p.get("helpfulness", 0.0)):
+			if float(v.get("pressure", 1.0)) <= float(p.get("brake_trigger", 0.3)):
+				brake_ready = tick + int(p.get("brake_cooldown_ticks", 80))
+				var res := _submit(loop, {"verb": "hold_brake", "ticks": int(p.get("brake_ticks", 30))})
+				if bool(res.get("ok", false)):
+					brake_holds += 1
+					return
+		var caught: Array = []
+		for s in sts:
+			if bool((s as Dictionary).get("caught", false)):
+				caught.append(s)
+		if not caught.is_empty():
+			var target: Dictionary = caught[0]
+			if str(p.get("station_choice", "first")) == "random":
+				target = caught[rng.randi() % caught.size()]
+			var sid := str(target.get("id", ""))
+			if me != sid:
+				_submit(loop, {"verb": "walk", "to": sid})
+				return
+			if last_station != sid:
+				stations_worked.append(sid)
+				last_station = sid
+			if bool(p.get("grip_first", true)) and not gripped.has(sid):
+				var cid := str(clutch_by_station.get(sid, ""))
+				if cid != "":
+					_submit(loop, {"verb": "grip_clutch", "clutch": cid})
+					gripped[sid] = true
+			var res2 := _submit(loop, {"verb": "turn_wheel", "turns": int(p.get("turns", 4))})
+			if bool(res2.get("ok", false)):
+				turns_done += 1
+			return
+		# nothing caught: patrol the bays, feel for a coupling under load
+		if sts.is_empty():
+			return
+		var pick: Dictionary = sts[0]
+		if rng.randf() <= float(p.get("wander_chance", 0.0)):
+			pick = sts[rng.randi() % sts.size()]
+		else:
+			for s in sts:
+				if str((s as Dictionary).get("id", "")) != me:
+					pick = s
+					break
+		_submit(loop, {"verb": "walk", "to": str(pick.get("id", ""))})

@@ -1,0 +1,40 @@
+{
+  "doc": "The same harness with the replay lane's data expansions switched on: the three rooms under data/replay/, a rotation that opens them on the town's own repair count, random role assignment, and a tide.",
+  "rooms": "rotation",
+  "roles": "random",
+  "tide": {
+    "enabled": true,
+    "amplitude": 0.16,
+    "period_sessions": 7,
+    "jitter": 0.05
+  },
+  "max_ticks": 900,
+  "stall_ticks": 240,
+  "rotation": [
+    {
+      "room": "room.shaft_nine",
+      "opens_at_repairs": 0,
+      "weight": 1
+    },
+    {
+      "room": "room.low_market",
+      "opens_at_repairs": 0,
+      "weight": 1
+    },
+    {
+      "room": "room.weir_walk",
+      "opens_at_repairs": 1,
+      "weight": 2
+    },
+    {
+      "room": "room.pump_hall",
+      "opens_at_repairs": 2,
+      "weight": 2
+    },
+    {
+      "room": "room.tide_weir",
+      "opens_at_repairs": 4,
+      "weight": 2
+    }
+  ]
+}
