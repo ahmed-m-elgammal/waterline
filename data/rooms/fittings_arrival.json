@@ -1,0 +1,63 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "gate.arrival.sluice",
+      "type": "gate",
+      "room": "room.arrival",
+      "channel": 1,
+      "surface_cell": [5, 3],
+      "under_station": "st.catch",
+      "drain_rate": 0.5,
+      "max_open": 1.0,
+      "open_ticks": 10,
+      "walk_open_at": 0.5,
+      "art_ref": "art.sluice"
+    },
+    {
+      "id": "shaft.arrival.plumb",
+      "type": "shaft",
+      "room": "room.arrival",
+      "channel": 1,
+      "surface_cell": [2, 1],
+      "under_station": "st.catch",
+      "travel_ticks": 5,
+      "art_ref": "art.plumb"
+    },
+    {
+      "id": "clutch.arrival.catch",
+      "type": "clutch",
+      "room": "room.arrival",
+      "channel": 1,
+      "under_station": "st.catch",
+      "grip_ticks": 200,
+      "art_ref": "art.clutch"
+    },
+    {
+      "id": "drive.arrival.catch",
+      "type": "drive",
+      "room": "room.arrival",
+      "under_station": "st.catch",
+      "torque_per_turn": 0.25,
+      "torque_decay": 0.02,
+      "max_torque": 1.0,
+      "art_ref": "art.drive_wheel"
+    },
+    {
+      "id": "repair.arrival.sill",
+      "type": "repair",
+      "room": "room.arrival",
+      "permanent": true,
+      "art_ref": "art.sluice",
+      "by": ["surface", "under"],
+      "surface_cell": [7, 4],
+      "under_station": "st.catch",
+      "requires": {"water_at_most": 0.55},
+      "doc": "The only checkpoint, and either of them can take it: the surface walks through the gate to the cell at [7,4], or the diver works it from the catch station without leaving the bay. Both routes are real so that neither player is a passenger, and the water has to be down for either.",
+      "grants": [
+        {"op": "repair.commit", "repair": "repair.arrival.sill"},
+        {"op": "event.emit", "event": "repair.committed", "note": "the threshold is dry"}
+      ]
+    }
+  ]
+}

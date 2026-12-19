@@ -157,7 +157,7 @@
                 10,
                 1
               ],
-              "kind": "drive_bay"
+              "kind": "lift_exit"
             },
             {
               "id": "st.mouth",

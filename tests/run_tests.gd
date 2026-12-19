@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 283
+const EXPECTED_CHECKS := 284
 
 var passed := 0
 var failed := 0
@@ -76,6 +76,7 @@ func _initialize() -> void:
 	_t_the_landing_is_legible()
 	_t_a_drop_does_not_kill_another_channel()
 	_t_brake_without_a_gate()
+	_t_no_distance_is_compared_to_a_duration()
 	_t_cadence_is_a_floor_not_a_formula()
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
@@ -769,6 +770,50 @@ func _t_brake_without_a_gate() -> void:
 ## that produced a floor once produced it by multiplying a walk that is already priced at four ticks a
 ## cell, which put the bindery's cage at 204 ticks. Both numbers are pinned here so neither can drift
 ## back in quietly.
+## A distance and a duration are not comparable, and three claims in one night compared them and passed by
+## luck: the long weir's 42 cells against a 36-tick window, the ending that tested a reaction, and the
+## derivation that multiplied a walk already priced at four ticks a cell. So this reads the sources.
+##
+## What it does not prove: that a conversion is priced right, only that one happened. A line that calls
+## ticks_for_cells and uses the wrong pace still passes. It also cannot see a comparison split across
+## two lines or hidden in a helper, and it reads names rather than types, so a cells value called
+## `distance` and a ticks value called `budget` slip through. It catches the missing conversion, which is
+## what all three instances were.
+func _t_no_distance_is_compared_to_a_duration() -> void:
+	print("[no comparison puts a distance on one side of a duration]")
+	var offenders: Array = []
+	var paths: Array = []
+	for p in SL.list_by_ext("res://src", ".gd") + SL.list_by_ext("res://tests", ".gd"):
+		paths.append(str(p))
+	paths.sort()
+	for path in paths:
+		var f := FileAccess.open(path, FileAccess.READ)
+		if f == null:
+			continue
+		var lines: PackedStringArray = f.get_as_text().split("\n")
+		f.close()
+		for i in range(lines.size()):
+			var line := str(lines[i])
+			var trimmed := line.strip_edges()
+			if trimmed.begins_with("#") or trimmed.begins_with("##"):
+				continue
+			if line.contains("ticks_for_cells") or line.contains("units-ok"):
+				continue
+			# The code, not the message. A check whose text says "cells" and "ticks" while comparing a
+			# number to zero is not the fault this looks for, and three of the first three hits were that.
+			var code := ""
+			var parts: PackedStringArray = line.split("\"")
+			for part_i in range(parts.size()):
+				if part_i % 2 == 0:
+					code += str(parts[part_i])
+			if not (code.contains(" < ") or code.contains(" > ") or code.contains(" <= ") or code.contains(" >= ")):
+				continue
+			var distance := code.contains("cells") or code.contains("span")
+			var duration := code.contains("ticks") or code.contains("window") or code.contains("dwell")
+			if distance and duration:
+				offenders.append("%s:%d %s" % [path, i + 1, trimmed])
+	check(offenders.is_empty(), "no comparison puts a distance on one side of a duration", str(offenders))
+
 func _t_cadence_is_a_floor_not_a_formula() -> void:
 	print("[the cadence is a floor and a doubled dwell]")
 	var reg := _reg()
@@ -1006,7 +1051,11 @@ func _t_lantern_node_is_a_place() -> void:
 	var junk := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "buy my course at example dot com"})
 	check(not bool(junk["ok"]), "free text is refused at the sim")
 	check((sim.state.data["lanterns"] as Array).is_empty(), "and nothing was persisted")
-	check(str(junk.get("reason", "x")) == "", "the rejection is blank and does not echo the input")
+	# It used to be blank. A blank refusal is what made the last verb in the game unusable in every
+	# room: the node was never carried on the screen, so the player guessed, and a guess was told nothing.
+	# The refusal names the landing and still does not echo what was sent.
+	var junk_reason := str(junk.get("reason", ""))
+	check(junk_reason.contains("landing") and not junk_reason.contains("buy my course"), "the rejection names the landing and does not echo the input", junk_reason)
 	# A room is held, not merely fixed. This case is about the node being canonical, so the channels
 	# the room asks for are held explicitly and the mechanic is proved by its own test.
 	for gid in sim.state.fittings("gates").keys():
@@ -1311,7 +1360,7 @@ func _t_a_body_is_a_position() -> void:
 	sim.step(1)
 	var far := sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})
 	check(not bool(far["ok"]), "a repair cannot be committed from across the room", str(far.get("reason", "")))
-	_walk_to(sim, "surface", "10,1")
+	_stand_at_repair(sim, "repair.shaft_nine.stair")
 	check(bool(sim.submit({"verb": "commit_repair", "actor": "surface", "repair": "repair.shaft_nine.stair"})["ok"]), "and it can be committed from the repair itself")
 	sim.end_session("test")
 	var after := sim.submit({"verb": "walk", "actor": "surface", "to": "9,1"})

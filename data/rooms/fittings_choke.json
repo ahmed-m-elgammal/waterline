@@ -11,7 +11,7 @@
       "drain_rate": 0.5,
       "max_open": 1.0,
       "open_ticks": 12,
-      "walk_open_at": 0.6,
+      "walk_open_at": 0.55,
       "close_rate": 0.03,
       "art_ref": "art.sluice",
       "close_rate_reason": "the throat is the throttle: without a close rate the diver could open it once and walk away, and the room would ask nothing"

@@ -12,6 +12,17 @@ const SLOWEST_TICKS_PER_ACTION_DEFAULT := 4
 const SAFETY_NUMERATOR := 3   # one and a half, kept as a ratio so the rule reads as written
 const SAFETY_DENOMINATOR := 2
 
+## THE ONE PLACE A DISTANCE BECOMES A DURATION. Cells priced at the slowest pace the sim walks, so a
+## comparison between a span and a window has to come through here and say that it did. Three times in
+## one night a claim compared a cell count to a tick count and passed by luck; the suite now refuses a
+## line that puts a cells-named value on one side of a comparison and a ticks-named value on the other
+## unless it names this function.
+static func ticks_for_cells(cells: int, rules: Dictionary) -> int:
+	if cells <= 0:
+		return 0
+	var pace := int((rules.get("pace", {}) as Dictionary).get("slowest_ticks_per_action", SLOWEST_TICKS_PER_ACTION_DEFAULT))
+	return cells * maxi(1, pace)
+
 ## Cells on the under grid from the brake station to the lift exit, avoiding blocked cells. -1 if none.
 static func cells_between(room_def: Dictionary) -> int:
 	var crossing: Dictionary = room_def.get("crossing", {})
@@ -72,8 +83,7 @@ static func _earned_window(room_def: Dictionary, rules: Dictionary) -> int:
 	var cells := cells_between(room_def)
 	if cells <= 0:
 		return int((rules.get("brake", {}) as Dictionary).get("lift_window_ticks", 30))
-	var pace := int((rules.get("pace", {}) as Dictionary).get("slowest_ticks_per_action", SLOWEST_TICKS_PER_ACTION_DEFAULT))
-	var walk := cells * maxi(1, pace)
+	var walk := ticks_for_cells(cells, rules)
 	return int(ceil(float(walk) * float(SAFETY_NUMERATOR) / float(SAFETY_DENOMINATOR)))
 
 static func _distance(a: Array, b: Array, grid: Array, blocked: Dictionary) -> int:
