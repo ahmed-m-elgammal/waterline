@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 332
+const EXPECTED_CHECKS := 340
 
 var passed := 0
 var failed := 0
@@ -892,6 +892,10 @@ func _t_the_way_back_is_open() -> void:
 		sim.step(1)
 		guard += 1
 	check(str(sim.state.actor("under")["lift"]) == "available", "a cage arrives")
+	# The cage will not rise while the other side is still out, so the surface crosses first: that is the
+	# room's rule now, and a staging that rides before they are across is staging a refusal.
+	var landing_cell: Array = (room.get("doors", {}) as Dictionary).get("landing", [])
+	check(_walk_to(sim, "surface", "%d,%d" % [int(landing_cell[0]), int(landing_cell[1])]), "the surface crosses to the landing first")
 	check(bool(sim.submit({"verb": "walk", "actor": "under", "to": exit}).get("ok", false)), "the diver steps into the lift")
 	_arrive(sim, "under")
 	check(str(sim.state.actor("under")["station"]) == exit, "and rides to the top", str(sim.state.actor("under")["station"]))
@@ -966,6 +970,13 @@ func _t_the_span_takes_weight() -> void:
 	check(str(loaded.get("span", "")) == "loaded", "the span reads loaded with someone standing on it", str(loaded.get("span", "")))
 	# Nothing else comes with it: the value is a state word, and the field adds no other key.
 	check(str(loaded.get("span", "")).length() <= 8, "and it is a state word, not a report", str(loaded.get("span", "")))
+	# The surface is told the bridge's own condition and never that someone is holding it. The moment this
+	# screen says "your partner is holding the brake", the room stops being two people reading one world.
+	var surf_view: Dictionary = Views.surface(sim.state, reg)
+	check(str(surf_view.get("span", "")) == "open", "the surface reads the bridge as open while it is held", str(surf_view.get("span", "")))
+	var span_said := JSON.stringify({"span": surf_view.get("span", "")}).to_lower()
+	for leak in ["partner", "hold", "brake", "under", "they", "you are"]:
+		check(not span_said.contains(leak), "the bridge's condition says nothing about '%s'" % leak)
 	var before_keys: Array = under.keys()
 	before_keys.sort()
 	var after_keys: Array = loaded.keys()
@@ -1097,6 +1108,8 @@ func _t_the_record_knows_whether_they_rode() -> void:
 	while str(rode.state.actor("under")["lift"]) != "available" and guard < 400:
 		rode.step(1)
 		guard += 1
+	var landing_r: Array = (room.get("doors", {}) as Dictionary).get("landing", [])
+	_walk_to(rode, "surface", "%d,%d" % [int(landing_r[0]), int(landing_r[1])])
 	rode.submit({"verb": "walk", "actor": "under", "to": exit})
 	_arrive(rode, "under")
 	check(bool(rode.state.rode_lift()), "a diver who came up in the cage is recorded as having ridden")

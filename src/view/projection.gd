@@ -207,6 +207,15 @@ static func _sway(actor: Dictionary, tick: int) -> float:
 ## It is a function of weight on the crossing cells and of nothing else. It does not say who is on it,
 ## which way they came, or what they mean to do. A diver who works out from it that their partner is
 ## waiting to cross is reading the building, which is the game.
+## The bridge's own condition, for the surface. Open or shut, and nothing about who made it so.
+static func _span_open(state, room_def: Dictionary) -> String:
+	var crossing: Dictionary = room_def.get("crossing", {})
+	if crossing.is_empty():
+		return "no span"
+	if (crossing.get("surface_cells", []) as Array).is_empty():
+		return "no span"
+	return "open" if bool(state.brake().get("held", false)) else "shut"
+
 static func _span_weight(state, room_def: Dictionary) -> String:
 	var crossing: Dictionary = room_def.get("crossing", {})
 	if crossing.is_empty():
@@ -292,6 +301,11 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 		# one field the firewall allows on both sides.
 		"ending": Ending.record(state, reg),
 		"cage": _cage_seen(state.data["actors"]["under"], int(state.data["tick"]), CrossingWindow.run_up_ticks(room_def, reg.rules())),
+		# THE BRIDGE'S CONDITION, not anybody's act. The surface is told whether the span is open or shut
+		# and never that someone is holding it: the moment this screen says "your partner is holding the
+		# brake", the room stops being two people reading one world and becomes two people reading each
+		# other, which is the one thing this game is not. The bridge is up because the bridge is up.
+		"span": _span_open(state, room_def),
 		"sway": _sway(state.data["actors"]["under"], int(state.data["tick"])),
 		"events": state.events_for("surface") if not live_only else [],
 		"shop": Economy.shop(state, reg, "surface"),
