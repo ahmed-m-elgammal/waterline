@@ -194,8 +194,7 @@
       "ride_greed": 0.0,
       "id": "leaves_early",
       "label": "competent, leaves early",
-      "notes": "Competent and fast enough. Chooses to leave the bays for the brake as soon as the cage stirs, betting the room is held. The bet is the decision; this is the player who takes it and sometimes loses.",
-      "skips_rounds": true
+      "notes": "Competent and fast enough. Chooses to leave the bays for the brake as soon as the cage stirs, betting the room is held. The bet is the decision; this is the player who takes it and sometimes loses."
     },
     {
       "id": "helper_holds_at_flood",

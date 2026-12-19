@@ -124,7 +124,12 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	rs.seed = seed * 7919 + 11
 	var ru := RandomNumberGenerator.new()
 	ru.seed = seed * 7919 + 29
-	var surface := Players.Surface.new(surface_profile, rs, (reg.get_def(room).get("doors", {}) as Dictionary))
+	var repair_cells := {}
+	for rr in reg.for_room("repair", room):
+		var cell_of: Array = (rr as Dictionary).get("surface_cell", [])
+		if cell_of.size() == 2:
+			repair_cells[str((rr as Dictionary).get("id", ""))] = cell_of
+	var surface := Players.Surface.new(surface_profile, rs, (reg.get_def(room).get("doors", {}) as Dictionary), repair_cells)
 	var under := Players.Under.new(under_profile, ru, clutches, (reg.get_def(room).get("crossing", {}) as Dictionary), (opts.get("under_memory", {}) as Dictionary))
 
 	var max_ticks := int(opts.get("max_ticks", 900))

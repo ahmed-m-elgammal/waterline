@@ -112,9 +112,15 @@ class Surface extends RefCounted:
 	var heading_shaft := {}
 	var last_drop := {}
 
-	func _init(profile: Dictionary, r: RandomNumberGenerator, room_doors: Dictionary = {}) -> void:
+	var repair_cells := {}
+
+	func _init(profile: Dictionary, r: RandomNumberGenerator, room_doors: Dictionary = {}, rooms_repairs: Dictionary = {}) -> void:
 		p = profile
 		rng = r
+		# The room as a returning player knows it: a repair is fixed at a place, and that place is
+		# room content, the same class as the landing node. A client that had to learn it from a
+		# refusal would walk the whole room first, which is the failing-at-it-first shape.
+		repair_cells = rooms_repairs
 		# Where the lantern hangs, as a returning player knows the room. The projection gives the
 		# landing cell but not the node's name, so a client cannot name it without being told.
 		landing_node = str(room_doors.get("landing_node", "landing"))
@@ -154,6 +160,12 @@ class Surface extends RefCounted:
 				commit_wait = tick + int(p.get("commit_delay_ticks", 0))
 			if tick >= commit_wait:
 				var r0: Dictionary = avail[0]
+				var where: Array = repair_cells.get(str(r0.get("id", "")), [])
+				if where.size() == 2 and (int(me[0]) != int(where[0]) or int(me[1]) != int(where[1])):
+					var step := Nav.step(me, where, v.get("grid", [0, 0]), _passable(v))
+					if not step.is_empty():
+						_submit(loop, {"verb": "walk", "to": "%d,%d" % [int(step[0]), int(step[1])]})
+						return
 				var res := _submit(loop, {"verb": "commit_repair", "repair": str(r0.get("id", ""))})
 				if bool(res.get("ok", false)):
 					commits += 1
@@ -452,6 +464,7 @@ class Under extends RefCounted:
 	var order_guess := "ride_first"
 	var brake_held_once := false
 	var miss_tick := -1
+	var last_catch_tick := 0
 	var _trace_n := 0
 	var verb_counts := {}
 
@@ -515,8 +528,22 @@ class Under extends RefCounted:
 		for s2 in v.get("stations", []):
 			if bool((s2 as Dictionary).get("has_drive", false)):
 				bays += 1
+		# How many bays this player finishes before it leaves for the lift. The ladder changed what
+		# this is for: the room is held by channels, but the lantern now needs both players standing
+		# where they have to be, so a player that stays down finishing bays it cannot catch never
+		# meets the other side at all. Default is every bay the room has a drive on, capped at two,
+		# unless the profile says otherwise.
+		# The room is held by channels, and the only thing this side can see about that is its own
+		# work: a bay that has stopped catching is a bay with nothing left to give. So the player
+		# finishes its rounds and then waits for the room to go quiet before it leaves for the lift.
+		# The quiet is what tells it the last plumb has been felt; a fixed number of rounds cannot,
+		# because the bays catch when the other side drops, not when this side arrives.
 		var need_rounds := bays if bool(p.get("rounds_all", false)) else mini(2, bays)
-		if stations_worked.size() < need_rounds and not bool(p.get("skips_rounds", false)):
+		if bool(p.get("skips_rounds", false)):
+			need_rounds = 0
+		if stations_worked.size() < need_rounds:
+			return false
+		if tick - last_catch_tick < int(p.get("quiet_ticks", 60)):
 			return false
 		# What this player believes it owes the other one. knows_order is a returning player who has
 		# learned which of the two acts comes first; a first-time player guesses, and the guess is the
@@ -593,6 +620,7 @@ class Under extends RefCounted:
 			if bool((s as Dictionary).get("caught", false)):
 				caught.append(s)
 		if not caught.is_empty():
+			last_catch_tick = tick
 			var target: Dictionary = caught[0]
 			if str(p.get("station_choice", "first")) == "random":
 				target = caught[rng.randi() % caught.size()]
