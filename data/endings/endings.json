@@ -4,6 +4,24 @@
   "doc": "The endings. Each one is an account of the same thing, which is whether you were seen. Two of them are crossings and two are not, and the crossing ones differ only in whether someone spent something the room had not asked for. The copy carries no numbers: the record carries the numbers, so an ending cannot flatter a player by rounding a hold or inventing a wait. An ending that would have to guess is not here; the fallback says so instead.",
   "defs": [
     {
+      "id": "ending.the_last_repair",
+      "type": "ending",
+      "title": "There is nothing left in this town to mend",
+      "order": 40,
+      "when": [
+        "record_complete",
+        "the_last_repair_in_the_town"
+      ],
+      "lines": [
+        "Every room in this town has been mended, and yours was the last one.",
+        "That is not an achievement and it is not a dead end. It is a fact about the town: nobody who comes after you has anything here to fix.",
+        "What is left is the crossing, which was always the part that took two people."
+      ],
+      "town_lines": [
+        "There is no work left in this town for the next pair. They get the crossing and the quiet."
+      ]
+    },
+    {
       "id": "ending.stayed",
       "type": "ending",
       "title": "One of you stayed",
@@ -16,7 +34,8 @@
       "lines": [
         "You both came out at the same landing and saw each other once.",
         "One of you asked for the brake and then kept it, past the moment the other was across and past the point where it bought anything.",
-        "The room does not say which of you. It only says how long."
+        "The room does not say which of you. It only says how long.",
+        "Taking the brake while the lift stands at the landing holds a hand to its departure, whether it meant it or not. Taking it before the lift arrives leaves the letting go to the hand."
       ],
       "town_lines": [
         "The stair stays dry. Whoever comes next inherits the work and not the pair."
@@ -39,6 +58,25 @@
       ],
       "town_lines": [
         "The stair stays dry. The span stays a shortcut, and nobody has to take it."
+      ]
+    },
+    {
+      "id": "ending.span_closed",
+      "type": "ending",
+      "title": "The span closed under one of you",
+      "order": 22,
+      "when": [
+        "record_complete",
+        "finished",
+        "the_span_closed_under_somebody"
+      ],
+      "lines": [
+        "You both came out at the same landing, and one of you got there the long way round.",
+        "The span shut while somebody was still on it. They were put back on the near side and had to walk it again.",
+        "The record says when it shut. It does not say why, and it does not say who was holding it. Neither of you can know that from here, and this will not guess."
+      ],
+      "town_lines": [
+        "The stair stays dry. Whoever comes next inherits the work and not the pair."
       ]
     },
     {
@@ -95,6 +133,25 @@
       ],
       "town_lines": [
         "The town keeps nothing from this one. The room is as wet as you found it."
+      ]
+    },
+    {
+      "id": "ending.never_started",
+      "type": "ending",
+      "title": "Neither of you moved",
+      "order": 5,
+      "when": [
+        "record_complete",
+        "!finished",
+        "!anyone_acted"
+      ],
+      "lines": [
+        "You were both in the town and neither of you did anything.",
+        "This is not the same as a run that did not land. That one was a pair who tried.",
+        "Nothing here is broken. The record is whole, and what it says is that nobody moved."
+      ],
+      "town_lines": [
+        "The town keeps nothing from this one. The room is as quiet as you found it."
       ]
     },
     {

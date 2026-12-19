@@ -716,12 +716,16 @@
             "someone_stayed_past_the_crossing",
             "someone_held_a_span_nobody_used",
             "someone_held_after_the_other_stopped",
+            "the_last_repair_in_the_town",
+            "the_span_closed_under_somebody",
             "!record_complete",
             "!finished",
             "!anyone_acted",
             "!someone_stayed_past_the_crossing",
             "!someone_held_a_span_nobody_used",
-            "!someone_held_after_the_other_stopped"
+            "!someone_held_after_the_other_stopped",
+            "!the_last_repair_in_the_town",
+            "!the_span_closed_under_somebody"
           ],
           "doc": "Every clause must hold. An empty list always holds, which is why only the fallback may be empty."
         },

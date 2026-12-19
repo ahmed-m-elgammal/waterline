@@ -19,6 +19,8 @@ const NAMES := [
 	"someone_stayed_past_the_crossing",
 	"someone_held_a_span_nobody_used",
 	"someone_held_after_the_other_stopped",
+	"the_last_repair_in_the_town",
+	"the_span_closed_under_somebody",
 ]
 
 ## Every clause a designer may write: each question, and its negation.
@@ -51,14 +53,16 @@ static func of(state) -> Dictionary:
 	var finished := bool(state.crossing_complete())
 	var span := int(state.span_cleared_tick())
 
-	# Someone asked to keep holding after the surface was already across. The number the record keeps
-	# is what the player asked for, not what the mechanism made them do: a hold that outlasted the
-	# crossing because the lift window would not let go is not a choice, and calling it one would be
-	# the log flattering a player.
+	# Someone stayed past the crossing. Two numbers have to agree for that to be true: what they asked
+	# for, and what actually happened. Either one alone flatters somebody. A player who asked for 240 and
+	# let go after twenty did not stay. A player who asked for five while the cage stood at the landing
+	# and was held to its departure did not choose that either: the mechanism kept its promise about the
+	# ride. Only a hold that was asked for past the crossing and also ran past it is a stay.
 	var stayed := false
 	for a in holds:
 		var hold: Dictionary = (a as Dictionary)["hold"]
-		if span >= 0 and int(hold.get("asked_until", 0)) > span:
+		var ended := int(hold.get("ended_at", hold.get("release", 0)))
+		if span >= 0 and int(hold.get("asked_until", 0)) > span and ended > span:
 			stayed = true
 
 	# A hold on a span nobody ever stepped on. Only meaningful in a finished run: an unfinished run
@@ -80,4 +84,6 @@ static func of(state) -> Dictionary:
 		"someone_stayed_past_the_crossing": stayed,
 		"someone_held_a_span_nobody_used": unused,
 		"someone_held_after_the_other_stopped": after,
+		"the_last_repair_in_the_town": bool(state.last_repair_in_town()),
+		"the_span_closed_under_somebody": bool(state.span_forced()) and not holds.is_empty(),
 	}

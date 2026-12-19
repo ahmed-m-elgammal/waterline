@@ -649,9 +649,9 @@ func _record_meeting() -> void:
 func _interrupt_surface_walk() -> void:
 	var cell: Array = state.actor("surface")["cell"]
 	if state.is_crossing_cell(cell):
-		# Forced off the span because the brake let go. Still a departure: the span is not needed any
-		# more, whatever the reason it stopped being held.
-		state.note_span_cleared(state.tick())
+		# Forced off the span because the brake let go. Still a departure, and a different one from a
+		# walk-off: somebody was put back on the near side of a gap they were already crossing.
+		state.note_span_cleared(state.tick(), true)
 	state.set_actor("surface", {"cell": state.actor("surface")["stable_cell"], "walk": {}})
 	state.push_event("walk.interrupted", "the way across closed", ["surface"])
 
@@ -760,7 +760,12 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 			release = maxi(release, int(you.get("lift_due", release)))
 		state.set_brake({"held": true, "release_tick": release})
 		var held := _ok("hold_brake", actor, "you keep the bridge steady for %d ticks" % ticks)
-		held["hold"] = {"asked_until": state.tick() + ticks, "release": release}
+		# Three numbers, and they are three different things: what the hand asked for, what the brake was
+		# committed to, and (stamped when it lets go) when it actually came off. committed_until is kept
+		# under its own name because release is rewritten down to the early tick when somebody breaks the
+		# promise, and a rewritten commitment cannot tell a carried player from a player who asked long
+		# and gave up.
+		held["hold"] = {"asked_until": state.tick() + ticks, "committed_until": release, "release": release}
 		return held
 	# No lift is simulated here, but the span brake is the same beat: it steadies the crossing cells and,
 	# when the room authors one, a single gate. Which gate is authored, never inferred.
@@ -774,7 +779,7 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 			span["gate"] = steadies
 		state.set_brake(span)
 		var held_span := _ok("hold_brake", actor, "you hold the bridge for %d ticks" % ticks)
-		held_span["hold"] = {"asked_until": state.tick() + ticks, "release": state.tick() + ticks}
+		held_span["hold"] = {"asked_until": state.tick() + ticks, "committed_until": state.tick() + ticks, "release": state.tick() + ticks}
 		return held_span
 	var resolved := gate_id if not gate_id.is_empty() else _legacy_brake_gate()
 	if not state.fittings("gates").has(resolved):
@@ -829,6 +834,7 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 	var committed := EffectRunner.apply(state, commit_effect, ctx)
 	if not bool(committed["ok"]):
 		return _reject("commit_repair", actor, str(committed["detail"]))
+	_record_the_towns_last_repair()
 	Fitting.offer_after_saved_repair(state, r, reg, ctx)
 	# A saved repair stays successful even if a later reward fails: never mint a retry.
 	var reward_error := false
@@ -840,6 +846,18 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 	if reward_error:
 		receipt["reward_error"] = true
 	return receipt
+
+## The town's scale, not the room's. After a repair lands, if the town has nothing left to mend then
+## this session was the one that closed it, and that is worth saying out loud rather than leaving as a
+## state a pair sits in. Read from the town through the same single path the sim already uses for the
+## repair and the lantern: there is no second way into the town from here.
+func _record_the_towns_last_repair() -> void:
+	if ctx.get("town") == null or not ctx["town"].has_method("has_repair"):
+		return
+	for r in reg.of_type("repair"):
+		if not ctx["town"].has_repair(str((r as Dictionary).get("id", ""))):
+			return
+	state.note_last_repair()
 
 func _landing_node() -> String:
 	return str(_room_def().get("doors", {}).get("landing_node", "landing"))

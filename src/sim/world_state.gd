@@ -44,8 +44,10 @@ func _init() -> void:
 		"acts": [],
 		"acts_dropped": 0,
 		"span_cleared_tick": -1,
+		"span_forced": false,
 		"crossing_complete": false,
 		"crossing_complete_tick": -1,
+		"last_repair_in_town": false,
 		"session_closed": false,
 		"session_closed_at": -1,
 		"session_closed_reason": ""
@@ -276,7 +278,28 @@ func brake() -> Dictionary:
 	return data["brake"]
 
 func set_brake(values: Dictionary) -> void:
+	var was_held := bool(data["brake"].get("held", false))
 	data["brake"].merge(values, true)
+	if was_held and not bool(data["brake"].get("held", false)):
+		# The tick the brake actually let go, whatever let it go: the schedule, a hand, or the room
+		# ending. Every release path goes through here, so a hold's real end is recorded once and in one
+		# place. Without it a player could ask for 240 ticks, give up after twenty, and the record would
+		# still say they stayed.
+		note_brake_released(tick())
+
+## Stamps the live hold's real end. The request is still in the record beside it: what was asked for
+## and what was done are different numbers, and only the second one is something a player did.
+func note_brake_released(at: int) -> void:
+	var acts: Array = data["acts"]
+	for i in range(acts.size() - 1, -1, -1):
+		var act: Dictionary = acts[i]
+		if not act.has("hold"):
+			continue
+		var hold: Dictionary = act["hold"]
+		if not hold.has("ended_at"):
+			hold["ended_at"] = at
+			act["hold"] = hold
+		return
 
 func set_crossing_cells(cells: Array, physical: bool) -> void:
 	data["crossing_cells"] = cells.duplicate(true)
@@ -336,12 +359,19 @@ func acts() -> Array:
 func acts_dropped() -> int:
 	return int(data["acts_dropped"])
 
-## The tick the surface player last stepped off the crossing span. -1 when nobody ever crossed it.
-func note_span_cleared(at: int) -> void:
+## The tick the surface player last stepped off the crossing span, and whether they stepped off or were
+## put off. A span that shut under somebody is not the same as a span somebody walked off, and the
+## difference is not something a reader can recover from the tick alone.
+func note_span_cleared(at: int, forced: bool = false) -> void:
 	data["span_cleared_tick"] = at
+	if forced:
+		data["span_forced"] = true
 
 func span_cleared_tick() -> int:
 	return int(data["span_cleared_tick"])
+
+func span_forced() -> bool:
+	return bool(data["span_forced"])
 
 ## Latched, because the landing closes again the moment somebody walks away and the ending still
 ## needs to know that it opened once. The tick is kept so the ending can show the moment it claims.
@@ -354,6 +384,15 @@ func crossing_complete() -> bool:
 
 func crossing_complete_tick() -> int:
 	return int(data["crossing_complete_tick"])
+
+## The town's scale, not the room's: this session committed the town's last uncommitted repair. Latched
+## because it is true from that tick on, and never projected: what the town now is belongs to the
+## ending, not to a screen somebody is still playing on.
+func note_last_repair() -> void:
+	data["last_repair_in_town"] = true
+
+func last_repair_in_town() -> bool:
+	return bool(data["last_repair_in_town"])
 
 ## Closing the session is what unseals the ending, so only the thing that owns the session's life may
 ## call it: the landing beat when both have arrived, or the connection when a seat leaves or idles
