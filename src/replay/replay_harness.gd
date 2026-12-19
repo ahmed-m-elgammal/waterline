@@ -168,6 +168,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var lifts_late := 0
 	var lifts_boarded := 0
 	var open_at_brake := 0
+	var at_exit := {}
 	var brake_ticks := 0
 	var brake_ticks_surface_idle := 0
 	var actions_at_last_lift := 0
@@ -235,6 +236,13 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 			var svb: Dictionary = loop.view("surface")
 			if not bool(svb.get("you", {}).get("walking", false)):
 				brake_ticks_surface_idle += 1
+		var ust: Dictionary = loop.sim.state.actor("under")
+		var exit_station := str((reg.get_def(room).get("crossing", {}) as Dictionary).get("under_lift_exit_station", ""))
+		if at_exit.is_empty() and not exit_station.is_empty() and str(ust.get("station", "")) == exit_station and (ust.get("walk", {}) as Dictionary).is_empty():
+			at_exit = {"tick": tick, "channels_held": loop.sim.state.channels_held(),
+				"channels_required": loop.sim.state.channels_required(),
+				"water": float(loop.sim.state.water(room)), "lift": str(ust.get("lift", "")),
+				"room_held": bool(loop.sim.state.room_held())}
 		var uvz: Dictionary = loop.view("under")
 		var cage_z := str(uvz.get("you", {}).get("cage", ""))
 		cage_states[cage_z] = true
@@ -356,6 +364,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"lifts_boarded": lifts_boarded,
 		"open_at_brake": open_at_brake,
 		"brake_ticks": brake_ticks,
+		"at_exit": at_exit,
 		"brake_ticks_surface_idle": brake_ticks_surface_idle,
 		"harness_fault": harness_fault,
 		"under_verbs": under.verb_counts.duplicate(),
