@@ -26,6 +26,7 @@ func _init() -> void:
 		"repairs": {},
 		"wallets": {"pair": {}, "town": {}, "profile": {}},
 		"inventory": {},
+		"economy": {"surface": {}, "under": {}},
 		"tool_charges": {},
 		"unlocked": [],
 		"meta": [],
@@ -122,6 +123,36 @@ func inventory_take(tool: String, amount: int = 1) -> bool:
 
 func inventory_count(tool: String) -> int:
 	return int(data["inventory"].get(tool, 0))
+
+func economy_get(actor: String) -> Dictionary:
+	return (data["economy"].get(actor, {}) as Dictionary).duplicate(true)
+
+func economy_set(actor: String, slot: Dictionary) -> void:
+	if data["economy"].has(actor):
+		data["economy"][actor] = slot.duplicate(true)
+
+func economy_position(actor: String) -> Dictionary:
+	var result := {"tick": int(data["tick"]), "room": str(data["room"])}
+	if actor == "surface":
+		result["cell"] = (data["actors"][actor]["cell"] as Array).duplicate()
+	elif actor == "under":
+		result["local_station"] = str(data["actors"][actor]["station"])
+	return result
+
+func economy_has_unlock(id: String) -> bool:
+	return data["unlocked"].has(id)
+
+func economy_add_unlock(id: String) -> void:
+	if not economy_has_unlock(id):
+		data["unlocked"].append(id)
+
+func economy_use_legacy_charge(tool: String, maximum: int) -> void:
+	var remaining := int(data["tool_charges"].get(tool, maximum)) - 1
+	if remaining <= 0:
+		inventory_take(tool)
+		data["tool_charges"].erase(tool)
+	else:
+		data["tool_charges"][tool] = remaining
 
 # --- repairs / lanterns / events --------------------------------------------
 func repair(id: String) -> Dictionary:

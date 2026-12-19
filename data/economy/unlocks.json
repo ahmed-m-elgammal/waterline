@@ -1,6 +1,9 @@
 {
   "schema": "waterline.defs/1",
   "defs": [
+    {"id": "unlock.bench_trim", "type": "unlock", "title": "Bench trim",
+     "description": "An optional brass trim choice for the current job. No gear or access changes.",
+     "costs": [{"currency": "chit", "amount": 10}], "grants": [], "art_ref": "art.lantern"},
     {"id": "unlock.lamp_kit", "type": "unlock", "title": "Lamp kit",
      "description": "A brass lamp that burns the damp off one landing. Surface or under.",
      "costs": [{"currency": "salvage", "amount": 20}],

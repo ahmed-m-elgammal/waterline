@@ -1,6 +1,10 @@
 {
   "schema": "waterline.defs/1",
   "defs": [
+    {"id": "tool.lane_glass", "type": "tool", "title": "Lane glass", "slot": "hand", "usable_by": ["surface"], "survey": "lanes", "loadout_default": true, "read_ticks": 10, "preview_ticks": 40, "pin_ticks": 250, "carry_cells": 5, "costs": [{"currency": "service_tab", "amount": 1}], "use_costs": [{"currency": "service_tab", "amount": 2}], "effects": []},
+    {"id": "tool.tide_float", "type": "tool", "title": "Tide float", "slot": "hand", "usable_by": ["surface"], "survey": "tide", "read_ticks": 15, "preview_ticks": 40, "pin_ticks": 250, "carry_cells": 5, "costs": [{"currency": "service_tab", "amount": 1}], "use_costs": [{"currency": "service_tab", "amount": 2}], "effects": []},
+    {"id": "tool.echo_fork", "type": "tool", "title": "Echo fork", "slot": "hand", "usable_by": ["under"], "survey": "echo", "loadout_default": true, "read_ticks": 15, "preview_ticks": 40, "pin_ticks": 250, "carry_cells": 5, "costs": [{"currency": "service_tab", "amount": 1}], "use_costs": [{"currency": "service_tab", "amount": 2}], "effects": []},
+    {"id": "tool.drain_reed", "type": "tool", "title": "Drain reed", "slot": "hand", "usable_by": ["under"], "survey": "drain", "read_ticks": 15, "preview_ticks": 40, "pin_ticks": 250, "carry_cells": 5, "costs": [{"currency": "service_tab", "amount": 1}], "use_costs": [{"currency": "service_tab", "amount": 2}], "effects": []},
     {
       "id": "tool.brass_lamp",
       "type": "tool",
@@ -56,7 +60,7 @@
         }
       ],
       "art_ref": "art.drive_wheel",
-      "doc": "A reach aid. It holds a frame steady so the under player can work; it moves no machinery, by design and by test."
+      "doc": "Legacy graybox prop; never offered in a live shop and cannot act on the mechanism."
     },
     {
       "id": "tool.tally_book",

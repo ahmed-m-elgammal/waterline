@@ -349,8 +349,22 @@
         },
         "pin_ticks": {
           "kind": "int",
-          "min": 0,
-          "doc": "Ticks the tool pins a piece of machinery in place."
+          "min": 1,
+          "doc": "Ticks for which the player's private observation remains pinned; this does not pin machinery."
+        },
+        "preview_ticks": {
+          "kind": "int",
+          "min": 1,
+          "doc": "Lifetime of a free reading and the time allowed to pin it."
+        },
+        "survey": {
+          "kind": "enum",
+          "values": ["lanes", "tide", "echo", "drain"]
+        },
+        "carry_cells": {
+          "kind": "int",
+          "min": 1,
+          "doc": "Maximum same-layer grid distance from the survey origin before a reading clears."
         }
       }
     },

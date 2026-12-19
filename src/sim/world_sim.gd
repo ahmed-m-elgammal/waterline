@@ -22,7 +22,7 @@ var last_reject: String = ""
 func _init(registry, town_store = null, profile_store = null) -> void:
 	reg = registry
 	rules = reg.rules()
-	ctx = {"town": town_store, "profile": profile_store}
+	ctx = {"town": town_store, "profile": profile_store, "registry": reg}
 
 func start_session(room: String, pair_id: String, session_id: String) -> void:
 	room_id = room
@@ -83,13 +83,7 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 			"decay": float(d.get("torque_decay", 0.05)),
 			"max_torque": float(d.get("max_torque", 1.0))
 		}
-	# Persistent wallets are seeded into the session, then written back through EffectRunner.
-	if ctx.get("town") != null:
-		for cur in ctx["town"].wallet().keys():
-			state.data["wallets"]["town"][str(cur)] = int(ctx["town"].wallet()[cur])
-	if ctx.get("profile") != null:
-		for cur in ctx["profile"].wallet().keys():
-			state.data["wallets"]["profile"][str(cur)] = int(ctx["profile"].wallet()[cur])
+	Economy.setup(state, reg, ctx)
 	for r in reg.for_room("repair", room):
 		var rec: Dictionary = state.repair(str(r["id"]))
 		if ctx.get("town") != null and ctx["town"].has_repair(str(r["id"])):
@@ -118,6 +112,7 @@ func _tick() -> void:
 	_apply_brake()
 	_drain()
 	_check_repairs()
+	Economy.expire_readings(state, reg, ctx)
 
 func _advance_shafts() -> void:
 	for sid in state.data["shafts"].keys():
@@ -258,7 +253,7 @@ func submit(intent: Dictionary) -> Dictionary:
 		"use_tool":
 			return Economy.use_tool(state, str(intent.get("tool", "")), reg, ctx, actor, {"pin": bool(intent.get("pin", false))})
 		"buy":
-			return Economy.purchase(state, str(intent.get("def", "")), reg)
+			return Economy.purchase(state, str(intent.get("def", "")), reg, ctx, actor)
 	return _reject(verb, actor, "verb '%s' is declared but not implemented" % verb)
 
 func _check_param(value, spec: Dictionary) -> String:
@@ -323,11 +318,13 @@ func _do_walk(actor: String, to: String) -> Dictionary:
 		if not _cell_free("surface", cell):
 			return _reject("walk", actor, "surface cell %s is blocked or outside the room" % str(cell))
 		state.data["actors"]["surface"]["cell"] = cell
+		Economy.actor_moved(state, reg, ctx, actor)
 		return _ok("walk", actor, "surface at %s" % str(cell))
 	var stations: Array = _room_def().get("layers", {}).get("under", {}).get("stations", [])
 	for st in stations:
 		if str(st.get("id", "")) == to:
 			state.data["actors"]["under"]["station"] = to
+			Economy.actor_moved(state, reg, ctx, actor)
 			return _ok("walk", actor, "under at %s" % to)
 	return _reject("walk", actor, "no station '%s' in %s" % [to, room_id])
 
@@ -409,11 +406,33 @@ func _do_commit(actor: String, repair_id: String) -> Dictionary:
 		return _reject("commit_repair", actor, "already repaired")
 	if not bool(rec.get("available", false)):
 		return _reject("commit_repair", actor, "the room is still too wet to fix this (water %.2f)" % state.water(room_id))
-	var results := EffectRunner.apply_all(state, r.get("grants", []), ctx)
-	for res in results:
-		if not bool((res as Dictionary).get("ok", true)):
-			return _reject("commit_repair", actor, str((res as Dictionary).get("detail", "the commit did not land")))
-	return _ok("commit_repair", actor, "committed %s (%d effects)" % [repair_id, results.size()])
+	# The town is the first-claim authority, even if another session opened this room earlier.
+	if ctx.get("town") != null and ctx["town"].has_repair(repair_id):
+		return _reject("commit_repair", actor, "already repaired")
+	var grants: Array = []
+	var commit_effect: Dictionary = {}
+	for effect in r.get("grants", []):
+		if effect.get("op") == "repair.commit":
+			if not commit_effect.is_empty() or str(effect.get("repair", "")) != repair_id:
+				return _reject("commit_repair", actor, "invalid repair effect")
+			commit_effect = effect
+		else:
+			grants.append(effect)
+	if commit_effect.is_empty():
+		return _reject("commit_repair", actor, "no permanent repair effect")
+	var committed := EffectRunner.apply(state, commit_effect, ctx)
+	if not bool(committed["ok"]):
+		return _reject("commit_repair", actor, str(committed["detail"]))
+	# A valid saved repair stays successful even if a later reward store fails.
+	var reward_error := false
+	var results := EffectRunner.apply_all(state, grants, ctx)
+	for result in results:
+		if not bool(result.get("ok", false)):
+			reward_error = true
+	var receipt := _ok("commit_repair", actor, "committed %s (%d effects)" % [repair_id, results.size() + 1])
+	if reward_error:
+		receipt["reward_error"] = true
+	return receipt
 
 func _do_lantern(actor: String, node: String) -> Dictionary:
 	var doors: Dictionary = _room_def().get("doors", {})
