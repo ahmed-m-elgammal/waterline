@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 65
+const CHECKS := 69
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -43,6 +43,7 @@ func run(h) -> void:
 	_t_no_ending_without_evidence(h, reg, stayed)
 	_t_a_partial_record_gets_the_fallback(h, reg)
 	_t_the_landing_remembers_a_meeting(h, reg)
+	_t_a_run_where_nobody_moved(h, reg)
 
 # --- the vocabulary -----------------------------------------------------------
 ## An ending may only ask what the record answers. The question list lives in code and the clause list
@@ -238,6 +239,35 @@ func _t_the_landing_remembers_a_meeting(h, reg) -> void:
 	h.check(not untrodden.met(ROOM), "and the town records nothing about a meeting that did not happen")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(unfinished_path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+## Two people arrived, neither acted, and the run closed. Nothing is missing from the record: it is
+## whole, and what it says is that nobody moved. The fallback is for a record that cannot be trusted,
+## so firing it here would turn the one honest "I do not know" into a lie.
+func _t_a_run_where_nobody_moved(h, reg) -> void:
+	print("[a complete record with nobody in it is not a broken one]")
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session(ROOM, "pair.still", "sess.still")
+	sim.end_session("idle")
+	var rec := Ending.record(sim.state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.never_started", "a run nobody started is its own ending, not the fallback", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["record_complete"]) and not bool(rec["facts"]["anyone_acted"]), "and the record says it is whole and empty", str(rec["facts"]))
+
+	# Every combination of answers a whole record can give must land on a real ending. If one did not,
+	# the fallback would be standing in for a case the game can describe, which is the fault this test
+	# exists because of.
+	var uncovered: Array = []
+	var names := ["finished", "anyone_acted", "someone_stayed_past_the_crossing", "someone_held_a_span_nobody_used", "someone_held_after_the_other_stopped"]
+	for mask in range(32):
+		var facts := {"record_complete": true}
+		for i in names.size():
+			facts[names[i]] = bool(mask & (1 << i))
+		var picked := str(Ending.choose_from(facts, reg).get("id", ""))
+		if picked == "" or picked == "ending.unrecorded":
+			uncovered.append(str(mask))
+	h.check(uncovered.is_empty(), "every answer a whole record can give resolves to an ending of its own", str(uncovered))
+
+	var broken := {"record_complete": false, "finished": true, "anyone_acted": true, "someone_stayed_past_the_crossing": true, "someone_held_a_span_nobody_used": false, "someone_held_after_the_other_stopped": false}
+	h.check(str(Ending.choose_from(broken, reg).get("id", "")) == "ending.unrecorded", "and the fallback is left for the record that cannot be trusted")
 
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and

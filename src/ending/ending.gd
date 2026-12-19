@@ -65,7 +65,11 @@ static func validate(reg) -> Array:
 ## The first ending, in order, whose every clause holds. An ending that asks a question this record
 ## does not answer does not hold, so it can never be granted by evidence that was not kept.
 static func choose(state, reg) -> Dictionary:
-	var facts := Facts.of(state)
+	return choose_from(Facts.of(state), reg)
+
+## The same choice over a set of answers rather than a state, so the coverage of the shipped set can be
+## checked exhaustively instead of argued about.
+static func choose_from(facts: Dictionary, reg) -> Dictionary:
 	for d in endings(reg):
 		if _holds(d.get("when", []), facts):
 			return d

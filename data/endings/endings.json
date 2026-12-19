@@ -98,6 +98,25 @@
       ]
     },
     {
+      "id": "ending.never_started",
+      "type": "ending",
+      "title": "Neither of you moved",
+      "order": 5,
+      "when": [
+        "record_complete",
+        "!finished",
+        "!anyone_acted"
+      ],
+      "lines": [
+        "You were both in the town and neither of you did anything.",
+        "This is not the same as a run that did not land. That one was a pair who tried.",
+        "Nothing here is broken. The record is whole, and what it says is that nobody moved."
+      ],
+      "town_lines": [
+        "The town keeps nothing from this one. The room is as quiet as you found it."
+      ]
+    },
+    {
       "id": "ending.unrecorded",
       "type": "ending",
       "title": "This town has no account of it",
