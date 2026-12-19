@@ -487,8 +487,12 @@ class Under extends RefCounted:
 	var exit_arrive_tick := -1
 	var _trace_n := 0
 	var verb_counts := {}
+	## How long a hold lasts in THIS room. A fixed count is a bug the moment a room's cadence changes:
+	## L5's standing_pool staged a thirty-tick hold against a window that grew from 18 to 60, so the
+	## hold expired before its own cage opened. The room's geometry decides, the profile only overrides.
+	var room_hold_ticks := 0
 
-	func _init(profile: Dictionary, r: RandomNumberGenerator, clutches: Dictionary, crossing: Dictionary = {}, memory: Dictionary = {}) -> void:
+	func _init(profile: Dictionary, r: RandomNumberGenerator, clutches: Dictionary, crossing: Dictionary = {}, memory: Dictionary = {}, hold_ticks: int = 0) -> void:
 		p = profile
 		rng = r
 		clutch_by_station = clutches
@@ -496,6 +500,7 @@ class Under extends RefCounted:
 		# starts. The room is persistent content a player learns; nothing here is the other side's state.
 		brake_station = str(crossing.get("under_brake_station", ""))
 		exit_station = str(crossing.get("under_lift_exit_station", ""))
+		room_hold_ticks = hold_ticks
 		knows_order = bool(memory.get("knows_order", bool(p.get("knows_order", true))))
 		order_guess = str(memory.get("order_guess", "ride_first"))
 
@@ -620,11 +625,17 @@ class Under extends RefCounted:
 			return true
 		# Hold the span for the other side, through the arrival if need be.
 		if not bool(v.get("brake", {}).get("held", false)):
-			_submit(loop, {"verb": "hold_brake", "ticks": int(p.get("brake_ticks", 20))})
+			_submit(loop, {"verb": "hold_brake", "ticks": _hold_ticks(20)})
 			brake_held_once = true
 			if brake_holds < int(p.get("max_brake_holds", 99)):
 				brake_holds += 1
 		return true
+
+	## The hold a room needs: its own window and dwell, so the brake outlasts the cage it is holding for.
+	## A profile can ask for longer, never for shorter than the room's cadence.
+	func _hold_ticks(profile_default: int) -> int:
+		var want := maxi(int(p.get("brake_ticks", profile_default)), room_hold_ticks)
+		return clampi(want, 1, 240)
 
 	## The leaving rule, as a fact the harness can record at the moment a cage arrives: the work is
 	## done and every bay with a wheel on it has been worked. Not a channel count, and not a guess.
@@ -683,7 +694,7 @@ class Under extends RefCounted:
 		if brake_holds < int(p.get("max_brake_holds", 3)) and tick >= brake_ready and has_work and rng.randf() <= float(p.get("helpfulness", 0.0)):
 			if float(v.get("pressure", 1.0)) <= float(p.get("brake_trigger", 0.3)):
 				brake_ready = tick + int(p.get("brake_cooldown_ticks", 80))
-				var res := _submit(loop, {"verb": "hold_brake", "ticks": int(p.get("brake_ticks", 30))})
+				var res := _submit(loop, {"verb": "hold_brake", "ticks": _hold_ticks(30)})
 				if bool(res.get("ok", false)):
 					brake_holds += 1
 					return
