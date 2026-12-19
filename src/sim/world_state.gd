@@ -37,6 +37,7 @@ func _init() -> void:
 		"meta": [],
 		"lanterns": [],
 		"landing_improvement": "",
+		"landing_met": false,
 		"at_reveal_landing": false,
 		"events": [],
 		"rejected": [],
@@ -371,6 +372,15 @@ func advance_route(layer: String, next_tick: int) -> void:
 ## This is presentation state, not a player or a record of how a nook changed.
 func landing_improvement() -> String:
 	return str(data["landing_improvement"])
+
+## Whether this room's landing has been stood on before by two strangers. It is the town's memory of
+## an arrival and nothing about this pair: no who, no when, no count. Seeded once per session from the
+## town and set only by a meeting this session actually recorded.
+func landing_met() -> bool:
+	return bool(data["landing_met"])
+
+func set_landing_met(value: bool) -> void:
+	data["landing_met"] = value
 
 func set_landing_improvement(kind: Variant) -> void:
 	data["landing_improvement"] = kind if kind in ["sheltered_seats", "quiet_gutter"] else ""

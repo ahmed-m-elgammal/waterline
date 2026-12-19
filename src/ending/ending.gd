@@ -149,9 +149,10 @@ static func account(state) -> Array:
 ## them; it never writes one, and it never reports a memory the town does not have.
 static func town_block(state, reg) -> Dictionary:
 	var lamp := bool(state.session_lantern_placed())
+	var met := bool(state.landing_met()) if state.has_method("landing_met") else false
 	var repaired := false
 	for r in reg.for_room("repair", str(state.data["room"])):
 		var rec: Dictionary = state.repair(str(r["id"]))
 		if bool(rec.get("committed", false)) and not bool(rec.get("inherited", false)):
 			repaired = true
-	return {"lamp": lamp, "repair": repaired, "remembered": lamp or repaired}
+	return {"lamp": lamp, "repair": repaired, "met": met, "remembered": lamp or repaired or met}

@@ -4,7 +4,7 @@ extends RefCounted
 
 const SL := preload("res://src/core/defs/schema_loader.gd")
 const SaveFile := preload("res://src/meta/save_file.gd")
-const VERSION := 2
+const VERSION := 3
 const LANDING_IMPROVEMENTS := ["sheltered_seats", "quiet_gutter"]
 
 var path: String = "user://town_state.json"
@@ -69,12 +69,21 @@ func _migrate(snapshot: Dictionary, version: int) -> Dictionary:
 			var record = stored_rooms[room]
 			if not (room is String and not room.is_empty() and record is Dictionary):
 				return {}
-			if not record.has("landing_improvement"):
-				continue
-			var choice = record["landing_improvement"]
-			if not (choice is String and LANDING_IMPROVEMENTS.has(choice)):
-				return {}
-			rooms[room] = {"landing_improvement": choice}
+			var entry := {}
+			if record.has("landing_improvement"):
+				var choice = record["landing_improvement"]
+				if not (choice is String and LANDING_IMPROVEMENTS.has(choice)):
+					return {}
+				entry["landing_improvement"] = choice
+			# v2 -> v3: a meeting is the town's memory that two strangers stood at this landing. It is
+			# earned by an arrival, never assumed, so an older save keeps none and a room with only a
+			# meeting is a room the town still knows about.
+			if version >= 3 and record.has("met"):
+				if not (record["met"] is bool):
+					return {}
+				entry["met"] = record["met"]
+			if not entry.is_empty():
+				rooms[room] = entry
 	return {"version": VERSION, "town_id": town_id, "repairs": repairs,
 		"lanterns": lanterns, "wallet": old_wallet.duplicate(true), "pairs_seen": pairs,
 		"rooms": rooms}
@@ -135,6 +144,26 @@ func lanterns_in_room(room: String) -> Array:
 func landing_improvement(room: String) -> String:
 	return _data.get("rooms", {}).get(room, {}).get("landing_improvement", "")
 
+## Whether two strangers have ever stood at this room's landing together. The pair's own act,
+## remembered anonymously: no who, no when, no count. A room that has been met is a different place to
+## arrive in, and a room that has not says nothing about a pair who never got there.
+func met(room: String) -> bool:
+	return bool(_data.get("rooms", {}).get(room, {}).get("met", false))
+
+## Returns whether the write landed; callers must not mark the landing met on a false.
+func record_meeting(room: String) -> bool:
+	if not _writable or room.is_empty():
+		return false
+	if met(room):
+		return true
+	var next := _data.duplicate(true)
+	if not next.has("rooms"):
+		next["rooms"] = {}
+	if not next["rooms"].has(room):
+		next["rooms"][room] = {}
+	next["rooms"][room]["met"] = true
+	return _persist(next)
+
 ## The sim validates and spends the fitting; this call only stores the room's first choice.
 ## True means this exact choice is durable, including when retrying a saved choice.
 func commit_landing_improvement(room: String, improvement: String) -> bool:
@@ -144,7 +173,12 @@ func commit_landing_improvement(room: String, improvement: String) -> bool:
 	if not existing.is_empty():
 		return existing == improvement
 	var next := _data.duplicate(true)
-	next["rooms"][room] = {"landing_improvement": improvement}
+	if not next.has("rooms"):
+		next["rooms"] = {}
+	if not next["rooms"].has(room):
+		next["rooms"][room] = {}
+	# Merge, never replace: a later choice of fitting must not erase the meeting this room remembers.
+	next["rooms"][room]["landing_improvement"] = improvement
 	return _persist(next)
 
 func wallet() -> Dictionary:

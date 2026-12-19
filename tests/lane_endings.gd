@@ -15,6 +15,7 @@ const DefRegistry := preload("res://src/core/defs/def_registry.gd")
 const Validator := preload("res://src/core/validate/validator.gd")
 const WorldSim := preload("res://src/sim/world_sim.gd")
 const Views := preload("res://src/view/projection.gd")
+const TownStore := preload("res://src/meta/town_store.gd")
 const Ending := preload("res://src/ending/ending.gd")
 const Facts := preload("res://src/ending/facts.gd")
 
@@ -23,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 55
+const CHECKS := 65
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -41,6 +42,7 @@ func run(h) -> void:
 	_t_you_were_both_here(h, reg, nothing)
 	_t_no_ending_without_evidence(h, reg, stayed)
 	_t_a_partial_record_gets_the_fallback(h, reg)
+	_t_the_landing_remembers_a_meeting(h, reg)
 
 # --- the vocabulary -----------------------------------------------------------
 ## An ending may only ask what the record answers. The question list lives in code and the clause list
@@ -203,11 +205,45 @@ func _t_a_partial_record_gets_the_fallback(h, reg) -> void:
 	h.check(str(anonymous.get("ending", "")) == "ending.unrecorded", "an act with no layer takes every claim with it", str(anonymous.get("ending", "")))
 	h.check(not bool(anonymous["facts"]["record_complete"]), "because nobody can be said to have done it")
 
+## The town remembers a meeting, and a landing that has been stood on reads differently from one that
+## has not. The bit is the pair's own act remembered, the same rule the repair and the lamp follow: it
+## is written by the arrival, not by the ending, and it is never assumed for a pair who did not arrive.
+func _t_the_landing_remembers_a_meeting(h, reg) -> void:
+	print("[the landing remembers a meeting]")
+	var path := "user://endings_met.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var town := TownStore.new(path)
+	town.load_or_seed()
+	var fresh := WorldSim.new(reg, town, null)
+	fresh.start_session(ROOM, "pair.met", "sess.met")
+	h.check(not Views.surface(fresh.state, reg)["met"], "a landing nobody has stood on does not claim a meeting")
+	h.check(not Views.under(fresh.state, reg)["met"], "on either side")
+	var played := _play(reg, {"hold": 40, "span": true, "finish": true, "town": town})
+	h.check(played["sim"].state.landing_met(), "arriving together records the meeting in the session")
+	h.check(town.met(ROOM), "and the town holds it")
+	h.check(bool(Ending.record(played["sim"].state, reg)["town"]["met"]), "the ending reports it as something the town keeps")
+	var next := WorldSim.new(reg, town, null)
+	next.start_session(ROOM, "pair.met2", "sess.met2")
+	h.check(Views.surface(next.state, reg)["met"], "the next pair arrives at a landing that has been stood on")
+	h.check(Views.under(next.state, reg)["met"], "and both of them can feel that")
+	var reloaded := TownStore.new(path)
+	reloaded.load_or_seed()
+	h.check(reloaded.met(ROOM), "the meeting survives a reload, because it is a save and not a session")
+	var unfinished_path := "user://endings_met2.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(unfinished_path))
+	var untrodden := TownStore.new(unfinished_path)
+	untrodden.load_or_seed()
+	var unfinished := _play(reg, {"hold": 40, "span": false, "finish": false, "town": untrodden})
+	h.check(not unfinished["sim"].state.landing_met(), "a pair who never landed leave the meeting as it was")
+	h.check(not untrodden.met(ROOM), "and the town records nothing about a meeting that did not happen")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(unfinished_path))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and
 ## the tick the brake was asked for, so a caller can measure the crossing rather than assume it.
 func _play(reg, opts: Dictionary) -> Dictionary:
-	var sim := WorldSim.new(reg, null, null)
+	var sim := WorldSim.new(reg, opts.get("town", null), null)
 	sim.start_session(ROOM, "pair.ending", "sess.ending")
 	_walk(sim, "surface", "3,1")
 	_step(sim, "surface", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.north"})
@@ -241,15 +277,16 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 		_wait(sim, func() -> bool: return not bool(sim.state.brake().get("held", false)))
 		_walk(sim, "under", "st.stair")
 		_wait(sim, func() -> bool: return sim.state.at_reveal_landing())
-		_step(sim, "surface", {"verb": "place_lantern", "node": LANDING_NODE})
+		if bool(opts.get("lamp", true)):
+			_step(sim, "surface", {"verb": "place_lantern", "node": LANDING_NODE})
 	if bool(opts.get("close", true)):
 		sim.end_session("landing" if bool(opts.get("finish", false)) else "left")
 	return out
 
-## A finished crossing that nobody has closed yet. The seal test needs exactly this: the run is over in
-## the room and the ending is still not readable, because the thing that ends a session has not spoken.
+## A finished crossing with the ritual not yet done, so nothing has closed the session. The seal test
+## needs exactly this: the run is over in the room and the ending is still not readable.
 func _stayed_sim(reg):
-	return _play(reg, {"hold": 40, "span": true, "finish": true, "close": false})["sim"]
+	return _play(reg, {"hold": 40, "span": true, "finish": true, "lamp": false, "close": false})["sim"]
 
 func _drain(sim) -> void:
 	var guard := 0

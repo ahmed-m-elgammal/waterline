@@ -131,6 +131,11 @@ func _start_crossing(pair: Dictionary) -> void:
 	_crossing.start(_room, pair["pair_id"], _session_id)
 
 func _end_crossing(peer: String, reason: String) -> void:
+	# Close the run before the crossing is dropped: a seat leaving or idling out is an ending, and the
+	# fourth ending exists precisely for it. The seal holds either way, because this is the only caller
+	# outside the sim's own landing ritual.
+	if _crossing != null:
+		_crossing.end_session(reason)
 	for member: String in _seats:
 		if _connected.has(member):
 			if member == peer:

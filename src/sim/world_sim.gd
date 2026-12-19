@@ -116,6 +116,8 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 		# Older town stores still load. Only the presentation kind crosses into the session.
 		if ctx["town"].has_method("landing_improvement"):
 			state.set_landing_improvement(ctx["town"].landing_improvement(room))
+		if ctx["town"].has_method("met"):
+			state.set_landing_met(bool(ctx["town"].met(room)))
 		ctx["town"].bump_pairs()
 	state.push_event("session.started", "the room opens")
 
@@ -605,6 +607,17 @@ func _update_reveal_landing() -> void:
 		# Latched: the landing shuts again the moment somebody walks off, and the ending still needs to
 		# know that it opened once.
 		state.note_crossing_complete()
+		_record_meeting()
+
+## Two strangers stood at this landing together. That is the town's memory to keep, and it is kept the
+## same way a repair and a lantern are: write first, mark second, and never claim a memory the town did
+## not hold. It is the pair's own act rather than the ending's verdict, which is why it is written here
+## and not by the ending.
+func _record_meeting() -> void:
+	if ctx.get("town") == null or not ctx["town"].has_method("record_meeting"):
+		return
+	if bool(ctx["town"].record_meeting(room_id)):
+		state.set_landing_met(true)
 
 func _interrupt_surface_walk() -> void:
 	var cell: Array = state.actor("surface")["cell"]
@@ -799,7 +812,12 @@ func _do_lantern(actor: String, node: String) -> Dictionary:
 	if not bool(result["ok"]):
 		return _reject("place_lantern", actor, "the lantern couldn't be saved")
 	state.mark_session_lantern_placed()
-	return _ok("place_lantern", actor, "lantern hung")
+	var hung := _ok("place_lantern", actor, "lantern hung")
+	# The ritual ends the run. A pair who cannot hang a lamp is not stranded: their run closes when a
+	# seat leaves or idles out, and it closes with the crossing already latched, so they still get the
+	# account of what they did.
+	end_session("landing")
+	return hung
 
 ## The one way a session ends, and the only thing that unseals an ending. The sim does not close
 ## itself: a session that closed on a timer would publish an ending while the pair was still playing.
