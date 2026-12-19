@@ -81,6 +81,20 @@ goal and never reconsidered it, so a repair that came dry while it was walking t
 for the rest of the run. A goal is a decision, and a decision has to be revisited when the screen
 changes.
 
+The same fault twice more: a diver that had decided to walk to the lift kept walking while a catch armed
+behind it, and a surface that had decided to look around kept looking while a sluice sat at 0.00. A
+holding catch with a wheel on it now preempts every other goal on the under side, and it outranks the
+lift, which comes again.
+
+A third lesson, and the one that cost the most tonight: a player that gets cleverer about where to go can
+measure worse at what the room wants. Three times a better player scored lower, because the rooms in this
+game are not mazes to be solved, they are places to be standing in the right part of. When a change makes
+the player more purposeful, check that it has not made it busier in the wrong room.
+
+And the smallest one, which was worth two rooms: the walk takes the place, not the next cell. A player
+that asks for one step at a time spends its whole pace standing still, and at the slowest pace that is
+the difference between a finished room and a run that runs out of ticks.
+
 So when a run says a room is broken, check the player before the room. Three questions, in order: did it
 ever see the thing it says is missing; did it have a goal that stopped it looking; and did the game
 refuse it with words, or with silence. A finding that survives those three is a finding.

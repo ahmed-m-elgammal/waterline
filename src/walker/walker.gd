@@ -332,7 +332,12 @@ class Player extends RefCounted:
 			learned["wait_at_landing"] = false
 		# The work is done: the lamp is the next thing a person does, and if the room wants more
 		# channels it will say so. Pushing a sluice from half open to wide open is not a plan.
-		if _repairs_done() and not bool(learned.get("short", false)) and not _is_dead("lantern|" + _node_name()):
+		# The lamp is also the room's own answer to "how many channels does this still want". A person
+		# who has been given a number asks again once the work has moved: a count asked once is a
+		# count from before the last weight went down.
+		var stale_probe := bool(learned.get("short", false)) and tick - int(learned.get("probe_at", -100000)) > DEAD_TICKS
+		if _repairs_done() and (not bool(learned.get("short", false)) or stale_probe) \
+				and not _is_dead("lantern|" + _node_name()):
 			var lamp := _landing_goal(me)
 			if not lamp.is_empty():
 				return lamp
@@ -425,12 +430,15 @@ class Player extends RefCounted:
 
 	func _walk_cell(me: Array, cell: Array, key: String) -> Dictionary:
 		var route := Nav.path(me, cell, view.get("grid", [0, 0]), view.get("blocked", []))
-		if route.is_empty():
+		if route.is_empty() and not _same(me, cell):
 			# no way from here to there right now. A person does not keep pushing at a shut door.
 			_mark_dead(key)
 			goal = {}
 			return {}
-		return {"verb": "walk", "to": _cell_str(route[0])}
+		# The walk takes the place, not the next step. A person says "the landing" and walks there; a
+		# player that re-asks for one cell at a time spends its whole pace standing still, and at a
+		# slow pace that is the difference between a finished room and a run that runs out of time.
+		return {"verb": "walk", "to": _cell_str(cell)}
 
 	## A sluice opens when a weight goes down a shaft and somebody underneath takes the load. This
 	## player can only do the half it can see: pick a shaft whose way is still shut, get to its mouth,
@@ -560,6 +568,14 @@ class Player extends RefCounted:
 			if at == "" or at == str(view.get("you", {}).get("station", "")):
 				return {"kind": "commit", "id": rid, "cell": []}
 			return {"kind": "commit", "id": rid, "cell": [], "to": at}
+		# A catch that is holding and has a wheel on it is work in hand, and it is the only thing on
+		# this screen that runs out: the grip lets go on its own, and a weight nobody turned the wheel
+		# on is a weight thrown away. It outranks the lift, which comes again.
+		for s in view.get("stations", []):
+			var sd: Dictionary = s
+			if bool(sd.get("caught", false)) and bool(sd.get("has_drive", false)) \
+					and not bool(learned.get("open|" + str(sd.get("id", "")), false)):
+				return {"kind": "bay", "id": str(sd.get("id", ""))}
 		# A cage standing at the stop outranks a wheel that is already loaded: it is the only thing
 		# on this screen that will not wait.
 		if work_done and not exit.is_empty() and not arrived and cage == "open" and not bool(learned.get("stranded", false)):
@@ -572,11 +588,6 @@ class Player extends RefCounted:
 		if work_done and not exit.is_empty() and not arrived and cage == "swaying" and holds_done < 1 \
 				and not bool(learned.get("no_brake", false)) and not bool(learned.get("stranded", false)):
 			return {"kind": "brake"}
-		for s in view.get("stations", []):
-			var sd: Dictionary = s
-			if bool(sd.get("caught", false)) and bool(sd.get("has_drive", false)) \
-					and not bool(learned.get("open|" + str(sd.get("id", "")), false)):
-				return {"kind": "bay", "id": str(sd.get("id", ""))}
 		if not work_done or exit.is_empty() or arrived:
 			# Nothing has caught and the room is not finished: the weight is the other side's to drop.
 			return {}
@@ -584,6 +595,21 @@ class Player extends RefCounted:
 			return {}
 		if cage == "gone" or cage == "settling":
 			# The cage has gone. A person does not wait for the next one for ever: there are stairs.
+			# But a diver whose own catches are slack has not finished here, whatever the repairs say:
+			# the next weight down this shaft has to be caught, and a person who wants to be caught
+			# with it is standing at the bay rather than climbing. This room wants presence, not a
+			# search for a better place to stand.
+			if _any_catch_slack():
+				return {}
+			if str(view.get("you", {}).get("station", "")) == exit \
+					and tick - int(learned.get("stairs_at", -100000)) < DEAD_TICKS:
+				# It has climbed and the room is still not held. A person does not walk up and down
+				# the stairs looking for a better place to stand: they go back to the bay they were
+				# working and wait for the weight. Presence, not a search.
+				var post := str(learned.get("bay_last", ""))
+				if post != "" and post != exit:
+					return {"kind": "post", "id": post}
+				return {}
 			return {"kind": "stairs"}
 		if bool(learned.get("stranded", false)):
 			return {}
@@ -599,6 +625,15 @@ class Player extends RefCounted:
 
 	func _under_goal_valid() -> bool:
 		var kind := str(goal.get("kind", ""))
+		# A catch that is holding and has a wheel on it is work in hand with a clock on it, so any
+		# other goal stops being valid the moment one appears. This is what a diver walking to the
+		# lift has to notice: the weight they were waiting for has arrived behind them.
+		if kind != "bay":
+			for st2 in view.get("stations", []):
+				var sdd: Dictionary = st2
+				if bool(sdd.get("caught", false)) and bool(sdd.get("has_drive", false)) \
+						and not bool(learned.get("open|" + str(sdd.get("id", "")), false)):
+					return false
 		# A dry repair this side can take is a reason to stop what it is doing, so any other goal
 		# stops being valid the moment one appears.
 		if kind != "commit":
@@ -634,6 +669,13 @@ class Player extends RefCounted:
 							learned.erase("open|" + bid)
 						return bool(sd.get("caught", false))
 				return false
+			"post":
+				var pid := str(goal.get("id", ""))
+				for s2 in view.get("stations", []):
+					var pd: Dictionary = s2
+					if str(pd.get("id", "")) == pid:
+						return not bool(pd.get("caught", false))
+				return false
 			"exit", "exit_wait", "stairs", "be_ready", "release":
 				return str(view.get("you", {}).get("cage", "still")) != "empty"
 			"brake":
@@ -649,10 +691,16 @@ class Player extends RefCounted:
 				if to != "" and me != to:
 					return {"verb": "walk", "to": to}
 				return {"verb": "commit_repair", "repair": str(goal.get("id", ""))}
+			"post":
+				var pid2 := str(goal.get("id", ""))
+				if me != pid2:
+					return {"verb": "walk", "to": pid2}
+				return {}
 			"bay":
 				var id := str(goal.get("id", ""))
 				if me != id:
 					return {"verb": "walk", "to": id}
+				learned["bay_last"] = id
 				var torque := 0.0
 				for s in view.get("stations", []):
 					if str((s as Dictionary).get("id", "")) == id:
@@ -745,6 +793,8 @@ class Player extends RefCounted:
 				dead["shaft|" + str(intent.get("shaft", ""))] = tick - (DEAD_TICKS - SPENT_SHAFT_TICKS)
 				goal = {}
 			# A verb that worked can still be the moment the game tells this player it is stuck.
+			if verb == "walk" and str(goal.get("kind", "")) == "stairs":
+				learned["stairs_at"] = tick
 			if verb == "walk" and detail.find("already there") >= 0 and str(intent.get("to", "")) == _station_of_kind("lift_exit"):
 				learned["stranded"] = true
 				_idle("standing at the way up: the cage is here and the game says I am already there", "irrecoverable")
@@ -774,6 +824,7 @@ class Player extends RefCounted:
 					var have := _int_after(said, "has held")
 					learned["short"] = have < need
 					learned["wait_at_landing"] = false
+					learned["probe_at"] = tick
 				elif said.find("isn't ready") >= 0:
 					# "Not ready" is about the landing, not about the work. It is only a reason to
 					# stand still if this player does not already know the room wants another channel.
@@ -903,6 +954,14 @@ class Player extends RefCounted:
 			if str(sd.get("kind", "")) == kind:
 				return str(sd.get("id", ""))
 		return ""
+
+	## A bay on this side that is not holding anything. The diver's own work, on the diver's screen.
+	func _any_catch_slack() -> bool:
+		for s in view.get("stations", []):
+			var sd: Dictionary = s
+			if bool(sd.get("has_drive", false)) and not bool(sd.get("caught", false)):
+				return true
+		return false
 
 	## Every sluice this screen shows has begun to move.
 	func _all_gates_started() -> bool:

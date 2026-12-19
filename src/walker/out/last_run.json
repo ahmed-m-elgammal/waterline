@@ -1,16 +1,16 @@
 {
  "commit": "fe32327",
  "runs": 140,
- "finished": 120,
+ "finished": 128,
  "paces": "3,4,5,6,7",
  "repeats": 2,
  "node_hint": false,
  "per_room": {
   "arrival": "10/10",
   "bindery": "10/10",
-  "choke": "2/10",
+  "choke": "8/10",
   "clapper": "10/10",
-  "lantern_stair": "8/10",
+  "lantern_stair": "10/10",
   "long_weir": "0/10",
   "low_market": "10/10",
   "pump_hall": "10/10",
@@ -21,5 +21,5 @@
   "tide_weir": "10/10",
   "weir_walk": "10/10"
  },
- "note": "main at fe32327, played with what the screen shows only: no room hint, no node hint. Every stop is a run that hit the tick cap with both players still acting, or a player that ran out of patience."
+ "note": "main at fe32327, played from the screen only, no node hint. Same number at max-ticks 1400, so no room is failed by the harness clock. choke fails at pace 7 only: its sluice falls back to 0.00 faster than a pace-7 pair can get a second channel down."
 }
