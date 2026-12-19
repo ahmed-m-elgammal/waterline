@@ -736,9 +736,11 @@
             "!someone_held_a_span_nobody_used",
             "!someone_held_after_the_other_stopped",
             "!the_last_repair_in_the_town",
-            "!the_span_closed_under_somebody"
+            "!the_span_closed_under_somebody",
+            "the_diver_rode_the_lift",
+            "!the_diver_rode_the_lift"
           ],
-          "doc": "Every clause must hold. An empty list always holds, which is why only the fallback may be empty."
+          "doc": "Every clause must hold. An empty list always holds, which is why only the fallback may be empty. the_diver_rode_the_lift is the one clause that separates a pair who rode out from a pair who climbed: both hold the brake to let the other side cross, so every other clause about holding fires for a rider too, and without this the sacrifice has no price."
         },
         "lines": {
           "kind": "string_list",
