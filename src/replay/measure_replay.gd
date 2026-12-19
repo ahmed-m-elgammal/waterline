@@ -211,6 +211,8 @@ func _run_close_rate(h, args: Dictionary) -> void:
 		for i in seeds:
 			var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, surf_id).duplicate(true)
 			var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, under_id).duplicate(true)
+			if args.has("hold_until_open"):
+				up["hold_until_open"] = bool(int(str(args.get("hold_until_open"))))
 			if args.has("never_board"):
 				up["never_board"] = bool(int(str(args.get("never_board"))))
 			if args.has("wait_for_cage"):
