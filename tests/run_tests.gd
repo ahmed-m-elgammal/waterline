@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 284
+const EXPECTED_CHECKS := 292
 
 var passed := 0
 var failed := 0
@@ -80,6 +80,7 @@ func _initialize() -> void:
 	_t_cadence_is_a_floor_not_a_formula()
 	_t_under_intent_cannot_require_a_surface_id()
 	_t_crossing_validates()
+	_t_the_way_back_is_open()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -866,6 +867,33 @@ func _t_crossing_validates() -> void:
 				(r["crossing"] as Dictionary)["under_brake_station"] = "st.nowhere")
 	var issues := _validate(root)
 	check(_codes(issues).has("crossing_unknown_station"), "a crossing pointing at a missing station fails the build", str(_codes(issues)))
+
+## The way up is not one-way. A diver who rides up into a room that is not held has made a mistake the
+## game invites, because the only signal they have is that the repairs read done and a room is held by
+## channels. The mistake is recoverable, and its cost is the climb and the lift cycle they spent.
+func _t_the_way_back_is_open() -> void:
+	print("[a diver who rides up into an unheld room can come back down]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	var room: Dictionary = reg.get_def("room.shaft_nine")
+	var crossing: Dictionary = room["crossing"]
+	var brake := str(crossing["under_brake_station"])
+	var exit := str(crossing["under_lift_exit_station"])
+	check(_stand_at_brake(sim), "the diver can stand at the brake")
+	var guard := 0
+	while str(sim.state.actor("under")["lift"]) != "available" and guard < 400:
+		sim.step(1)
+		guard += 1
+	check(str(sim.state.actor("under")["lift"]) == "available", "a cage arrives")
+	check(bool(sim.submit({"verb": "walk", "actor": "under", "to": exit}).get("ok", false)), "the diver steps into the lift")
+	_arrive(sim, "under")
+	check(str(sim.state.actor("under")["station"]) == exit, "and rides to the top", str(sim.state.actor("under")["station"]))
+	check(sim.state.channels_held() < sim.state.channels_required(), "the room is not held: they left too early", "%d of %d" % [sim.state.channels_held(), sim.state.channels_required()])
+	var back: Dictionary = sim.submit({"verb": "walk", "actor": "under", "to": brake})
+	check(bool(back.get("ok", false)), "the way back down is open", str(back.get("reason", "")))
+	_arrive(sim, "under")
+	check(str(sim.state.actor("under")["station"]) == brake, "and the climb puts them back at the brake", str(sim.state.actor("under")["station"]))
+	check(sim.state.channels_held() < sim.state.channels_required(), "they learn they were wrong from the room, not from a message", "%d of %d" % [sim.state.channels_held(), sim.state.channels_required()])
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")
