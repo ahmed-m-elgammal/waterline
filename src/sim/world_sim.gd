@@ -18,6 +18,11 @@ var reg
 var state: WorldState
 var rules: Dictionary = {}
 var room_id: String = ""
+## The window and the dwell cannot change during a session, and deriving them costs two BFS over the
+## under grid. Recomputing them every tick was 95 to 97 percent of a crossing room's tick, for a number
+## that is fixed from the moment the room opens.
+var _window_ticks := -1
+var _dwell_ticks := -1
 var ctx: Dictionary = {}
 var last_reject: String = ""
 var crossing: Dictionary = {}
@@ -31,6 +36,8 @@ func _init(registry, town_store = null, profile_store = null) -> void:
 
 func start_session(room: String, pair_id: String, session_id: String) -> void:
 	room_id = room
+	_window_ticks = -1
+	_dwell_ticks = -1
 	state = WorldState.new()
 	state.initialize_session(room, pair_id, session_id)
 	last_reject = ""
@@ -131,7 +138,7 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 		if ctx["town"].has_method("met"):
 			state.set_landing_met(bool(ctx["town"].met(room)))
 		ctx["town"].bump_pairs()
-	state.push_event("session.started", "the room opens")
+	state.push_event("session.started", "the room opens", ["surface", "under"])
 
 # --- tick --------------------------------------------------------------------
 func step(ticks: int = 1) -> void:
@@ -281,7 +288,7 @@ func _apply_legacy_brake() -> void:
 		state.add_gate_open(str(b["gate"]), -0.08)
 	state.set_brake({"ticks_left": left, "held_ticks": held})
 	if left <= 0:
-		if held >= CrossingWindow.window_ticks(_room_def(), rules):
+		if held >= _lift_window():
 			state.set_actor("under", {"lift": "missed", "lift_missed": true, "lift_missed_tick": state.tick()})
 			state.push_event("lift.missed", "the lift went up without them", ["under"])
 		_release_brake()
@@ -710,10 +717,22 @@ func _interrupt_surface_walk() -> void:
 ## having to judge that they were slow. Missing one is not fatal: the next arrival is one window away,
 ## and the window is at least one and a half times the walk from the brake to the exit, so leaving in
 ## time always catches it.
+## Derived once per session and kept: the room does not change under a live session, so neither does the
+## window its geometry implies.
+func _lift_window() -> int:
+	if _window_ticks < 0:
+		_window_ticks = CrossingWindow.window_ticks(_room_def(), rules)
+	return _window_ticks
+
+func _lift_dwell() -> int:
+	if _dwell_ticks < 0:
+		_dwell_ticks = CrossingWindow.dwell_ticks(_room_def(), rules)
+	return _dwell_ticks
+
 func _advance_lift() -> void:
 	var you: Dictionary = state.actor("under")
-	var window := CrossingWindow.window_ticks(_room_def(), rules)
-	var dwell := CrossingWindow.dwell_ticks(_room_def(), rules)
+	var window := _lift_window()
+	var dwell := _lift_dwell()
 	var next_at := int(you.get("lift_next_arrival", 0))
 	if next_at <= 0:
 		next_at = state.tick() + window
@@ -959,5 +978,5 @@ func end_session(reason: String) -> bool:
 		return false
 	if not state.close_session(reason):
 		return false
-	state.push_event("session.ended", "the session closes")
+	state.push_event("session.ended", "the session closes", ["surface", "under"])
 	return true
