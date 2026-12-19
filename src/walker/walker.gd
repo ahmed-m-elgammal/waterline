@@ -259,7 +259,7 @@ class Player extends RefCounted:
 			if bool(rd.get("committed", false)) or not bool(rd.get("available", false)):
 				continue
 			var id := str(rd.get("id", ""))
-			if _is_dead("commit|" + id):
+			if _is_dead("commit|" + id) or bool(learned.get("not_mine|" + id, false)):
 				continue
 			# A dry repair is the room asking to be fixed. It does not say where it is, so a person
 			# tries it from where they stand and learns the spot from the refusal.
@@ -305,9 +305,12 @@ class Player extends RefCounted:
 		var kind := str(goal.get("kind", ""))
 		match kind:
 			"commit":
+				var cid := str(goal.get("id", ""))
+				if _is_dead("commit|" + cid) or bool(learned.get("not_mine|" + cid, false)):
+					return false
 				for r in view.get("repairs", []):
 					var rd: Dictionary = r
-					if str(rd.get("id", "")) == str(goal.get("id", "")):
+					if str(rd.get("id", "")) == cid:
 						return bool(rd.get("available", false)) and not bool(rd.get("committed", false))
 				return false
 			"shaft":
@@ -336,7 +339,7 @@ class Player extends RefCounted:
 		var kind := str(goal.get("kind", ""))
 		match kind:
 			"commit":
-				var cell: Array = goal.get("cell", [])
+				var cell: Array = learned.get("repair_cell|" + str(goal.get("id", "")), [])
 				if cell.is_empty():
 					return {"verb": "commit_repair", "repair": str(goal.get("id", ""))}
 				if _same(me, cell):
@@ -477,6 +480,18 @@ class Player extends RefCounted:
 				work_done = false
 		var exit := _station_of_kind("lift_exit")
 		var cage := str(view.get("you", {}).get("cage", "still"))
+		# A dry repair this side can take outranks a wheel: the room is asking for it.
+		for r in view.get("repairs", []):
+			var rd2: Dictionary = r
+			if bool(rd2.get("committed", false)) or not bool(rd2.get("available", false)):
+				continue
+			var rid := str(rd2.get("id", ""))
+			if _is_dead("commit|" + rid) or bool(learned.get("not_mine|" + rid, false)):
+				continue
+			var at := str(rd2.get("station", ""))
+			if at == "" or at == str(view.get("you", {}).get("station", "")):
+				return {"kind": "commit", "id": rid, "cell": []}
+			return {"kind": "commit", "id": rid, "cell": [], "to": at}
 		# A cage standing at the stop outranks a wheel that is already loaded: it is the only thing
 		# on this screen that will not wait.
 		if work_done and not exit.is_empty() and not arrived and cage == "open" and not bool(learned.get("stranded", false)):
@@ -515,7 +530,28 @@ class Player extends RefCounted:
 
 	func _under_goal_valid() -> bool:
 		var kind := str(goal.get("kind", ""))
+		# A dry repair this side can take is a reason to stop what it is doing, so any other goal
+		# stops being valid the moment one appears.
+		if kind != "commit":
+			for r in view.get("repairs", []):
+				var rd: Dictionary = r
+				if bool(rd.get("committed", false)) or not bool(rd.get("available", false)):
+					continue
+				var rid := str(rd.get("id", ""))
+				if _is_dead("commit|" + rid) or bool(learned.get("not_mine|" + rid, false)):
+					continue
+				var at := str(rd.get("station", ""))
+				if at == "" or at == str(view.get("you", {}).get("station", "")):
+					return false
 		match kind:
+			"commit":
+				var cid2 := str(goal.get("id", ""))
+				if _is_dead("commit|" + cid2) or bool(learned.get("not_mine|" + cid2, false)):
+					return false
+				for r in view.get("repairs", []):
+					if str((r as Dictionary).get("id", "")) == cid2:
+						return bool((r as Dictionary).get("available", false)) and not bool((r as Dictionary).get("committed", false))
+				return false
 			"bay":
 				for s in view.get("stations", []):
 					var sd: Dictionary = s
@@ -532,6 +568,11 @@ class Player extends RefCounted:
 		var me := str(view.get("you", {}).get("station", ""))
 		var kind := str(goal.get("kind", ""))
 		match kind:
+			"commit":
+				var to := str(goal.get("to", ""))
+				if to != "" and me != to:
+					return {"verb": "walk", "to": to}
+				return {"verb": "commit_repair", "repair": str(goal.get("id", ""))}
 			"bay":
 				var id := str(goal.get("id", ""))
 				if me != id:
@@ -634,6 +675,10 @@ class Player extends RefCounted:
 				var cell := _cell_from_text(said)
 				if not cell.is_empty():
 					learned["repair_cell|" + str(intent.get("repair", ""))] = cell
+				elif said.find("other side of the water") >= 0:
+					# Not this player's to take, at any time. A person stops asking.
+					learned["not_mine|" + str(intent.get("repair", ""))] = true
+					_mark_dead("commit|" + str(intent.get("repair", "")))
 				else:
 					_mark_dead("commit|" + str(intent.get("repair", "")))
 			"place_lantern":
