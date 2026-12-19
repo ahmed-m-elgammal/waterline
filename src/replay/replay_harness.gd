@@ -168,6 +168,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var lifts_late := 0
 	var lifts_boarded := 0
 	var open_at_brake := 0
+	var span_trace: Array = []
 	var at_exit := {}
 	var brake_ticks := 0
 	var brake_ticks_surface_idle := 0
@@ -231,6 +232,11 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 				landing_snapshot = {"tick": tick, "repairs_committed": done, "gates": gates_now,
 					"water": float(loop.sim.state.water(room)),
 					"repairs_total": reg.for_room("repair", room).size()}
+		if bool(opts.get("debug", false)) and tick % 20 == 0:
+			span_trace.append({"tick": tick, "span": str(loop.view("under").get("span", "?")),
+				"surface": str(loop.view("surface").get("you", {}).get("cell", [])),
+				"brake": bool(loop.sim.state.brake().get("held", false)),
+				"under": str(loop.sim.state.actor("under").get("station", ""))})
 		if bool(loop.sim.state.brake().get("held", false)):
 			brake_ticks += 1
 			var svb: Dictionary = loop.view("surface")
@@ -365,6 +371,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"open_at_brake": open_at_brake,
 		"brake_ticks": brake_ticks,
 		"at_exit": at_exit,
+		"span_trace": span_trace,
 		"brake_ticks_surface_idle": brake_ticks_surface_idle,
 		"harness_fault": harness_fault,
 		"under_verbs": under.verb_counts.duplicate(),
