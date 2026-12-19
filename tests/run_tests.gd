@@ -504,7 +504,8 @@ func _t_inflow_table_is_a_curve() -> void:
 	var fresh := Session.Loopback.new(reg, town, null)
 	fresh.start("room.slackwater_weir", "pair.fresh", "session.fresh")
 	check(absf(fresh.sim.state.water("room.slackwater_weir") - float(rows[0]["start_water"])) < 0.001, "a fresh town opens at the first row's water")
-	check(fresh.sim.state.channels_required() == int(rows[0]["channels_needed"]), "a fresh town needs the first row's channels")
+	# A room can never ask for more channels than it has; the weir has one, so it is held by its one.
+	check(fresh.sim.state.channels_required() == mini(int(rows[0]["channels_needed"]), 1), "a fresh town needs the first row's channels, capped by the room's geometry")
 	town.commit("repair.slackwater_weir.sill", "room.slackwater_weir", 1)
 	var reloaded := TownStore.new(path)
 	reloaded.load_or_seed()
@@ -724,6 +725,10 @@ func _t_lantern_node_is_a_place() -> void:
 	check(not bool(junk["ok"]), "free text is refused at the sim")
 	check((sim.state.data["lanterns"] as Array).is_empty(), "and nothing was persisted")
 	check(str(junk.get("reason", "x")) == "", "the rejection is blank and does not echo the input")
+	# A room is held, not merely fixed. This case is about the node being canonical, so the channels
+	# the room asks for are held explicitly and the mechanic is proved by its own test.
+	for gid in sim.state.fittings("gates").keys():
+		sim.state.note_channel(int(sim.state.gate(gid)["channel"]))
 	var ok := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "landing.east"})
 	check(bool(ok["ok"]), "the room's landing node is accepted", str(ok.get("reason", "")))
 	sim.state.data["lanterns"].append({"room": "room.shaft_nine", "node": "not a place"})

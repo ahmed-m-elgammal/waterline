@@ -58,7 +58,12 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 		behind = ctx["town"].committed_in_room(room).size()
 	var row: Dictionary = _inflow_row(behind)
 	state.set_water(room, float(row.get("start_water", 1.0)))
-	state.set_channels_required(int(row.get("channels_needed", 1)))
+	# A room can never ask for more channels than it has: the table says what the town's history makes
+	# possible, the room's own geometry says what is there. A one-channel room is held by its one.
+	var room_channels := {}
+	for g in reg.for_room("gate", room):
+		room_channels[int(g.get("channel", 0))] = true
+	state.set_channels_required(mini(int(row.get("channels_needed", 1)), maxi(1, room_channels.size())))
 
 	for g in reg.for_room("gate", room):
 		state.set_fitting("gates", str(g["id"]), {
@@ -195,7 +200,10 @@ func _transmit_torque() -> void:
 			continue
 		var gate_id := _gate_for_channel(int(c["channel"]))
 		if gate_id != "":
+			var before := float(state.gate(gate_id)["open"])
 			state.add_gate_open(gate_id, torque / float(state.gate(gate_id)["open_ticks"]))
+			if before <= 0.0 and float(state.gate(gate_id)["open"]) > 0.0:
+				state.note_channel(int(c["channel"]))
 		state.set_fitting("drives", did, {"torque": maxf(0.0, torque - float(d["decay"]))})
 
 func _apply_legacy_brake() -> void:
@@ -712,6 +720,12 @@ func _do_lantern(actor: String, node: String) -> Dictionary:
 				return _reject("place_lantern", actor, "the work isn't finished yet")
 	elif actor != "surface" or not _same_cell(surface["cell"], landing):
 		return _reject("place_lantern", actor, "you have to be at the landing to hang a lantern")
+	# A room is held, not merely fixed: it takes the number of channels the town's own history says it
+	# should. That number comes from the inflow table, so more repairs behind a room means fewer
+	# channels to hold it.
+	var needed := state.channels_required()
+	if state.channels_held() < needed:
+		return _reject("place_lantern", actor, "the room isn't held yet: it takes %d channels and the pair has held %d" % [needed, state.channels_held()])
 	if state.session_lantern_placed():
 		return _reject("place_lantern", actor, "this session's lantern is already hung")
 	var result := EffectRunner.apply(state, {"op": "lantern.place", "room": room_id, "node": node}, ctx)

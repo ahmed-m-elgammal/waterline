@@ -307,3 +307,10 @@ economy turns walking into a solo optimisation the under player can never see, a
 a walk. A tick is only when the world gets a chance to act on you, and that stays. So a route resolves
 one cell per tick, at no charge, with the crossing span re-checked on every step, which is what makes
 a bridge that closes under someone real. "Free movement" means no currency, not instant arrival.
+
+## A catch has to be real before torque is worth anything
+
+The under player turns a wheel that only stores load when a clutch has actually caught. A fixture that
+turns the wheel on a fixed schedule is asserting the clock, not the design: with free movement the
+under player reaches the bay before the plumb has finished falling, and an empty wheel stores nothing.
+Wait for the catch.

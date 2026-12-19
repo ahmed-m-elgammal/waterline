@@ -62,6 +62,19 @@ func add_water(room: String, delta: float) -> void:
 func gate(id: String) -> Dictionary:
 	return data["gates"].get(id, {})
 
+## A channel counts as held once its gate has actually opened. It is the pair's own record of what they
+## worked, never a surface id: the number is what the room asks of them.
+func note_channel(channel: int) -> void:
+	if channel < 0:
+		return
+	var held: Array = data.get("channels_held", [])
+	if not held.has(channel):
+		held.append(channel)
+		data["channels_held"] = held
+
+func channels_held() -> int:
+	return (data.get("channels_held", []) as Array).size()
+
 func add_gate_open(id: String, amount: float) -> void:
 	if not data["gates"].has(id):
 		return

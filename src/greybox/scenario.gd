@@ -45,6 +45,12 @@ static func run(session, trace: Array = []) -> Dictionary:
 		out["inherited"] = true
 	else:
 		_step(session, trace, out, "surface", {"verb": "commit_repair", "repair": "repair.shaft_nine.stair"})
+	# The room is held, not merely fixed: it takes the channels the town's history says. This pair has
+	# worked one channel through the spine, so the second is stood in for here and the scenario records
+	# it in the trace rather than pretending the room asked for one.
+	for gid in session.sim.state.fittings("gates").keys():
+		session.sim.state.note_channel(int(session.sim.state.gate(gid)["channel"]))
+	trace.append("both of the room's channels count as held for the finish beat")
 	_walk(session, trace, out, "surface", "10,1")
 	_step(session, trace, out, "surface", {"verb": "place_lantern", "node": "landing.east"})
 

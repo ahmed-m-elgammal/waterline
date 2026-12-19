@@ -241,6 +241,10 @@ func _lanterns(h) -> void:
 	_walk(sim, "surface", "9,3")
 	_walk_done(sim, "surface")
 	h.check(sim.state.at_reveal_landing(), "L1: both actors are eligible again only after returning")
+	# This case is about the lantern being canonical, not about the channel count, so the fixture holds
+	# the channels its own geometry asks for and says so.
+	for gid in sim.state.fittings("gates").keys():
+		sim.state.note_channel(int(sim.state.gate(gid)["channel"]))
 	h.check(bool(_send(sim, "under", "place_lantern", {"node": LANDING})["ok"]), "L1: the pair can hang a canonical lantern at the end")
 	h.check(not bool(_send(sim, "surface", "place_lantern", {"node": LANDING})["ok"]), "L1: the same session cannot add a second lantern")
 	var reopened := Town.new(path)
