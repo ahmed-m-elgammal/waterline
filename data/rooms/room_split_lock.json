@@ -1,0 +1,177 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "room.split_lock",
+      "type": "room",
+      "title": "The Split Lock",
+      "tier": 3,
+      "layers": {
+        "surface": {
+          "grid": [
+            13,
+            9
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              12,
+              0
+            ],
+            [
+              0,
+              8
+            ],
+            [
+              12,
+              8
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              10,
+              1
+            ],
+            [
+              10,
+              2
+            ],
+            [
+              10,
+              5
+            ],
+            [
+              10,
+              6
+            ],
+            [
+              10,
+              7
+            ]
+          ]
+        },
+        "under": {
+          "grid": [
+            13,
+            9
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              12,
+              0
+            ],
+            [
+              0,
+              8
+            ],
+            [
+              12,
+              8
+            ],
+            [
+              6,
+              2
+            ],
+            [
+              6,
+              3
+            ],
+            [
+              6,
+              4
+            ],
+            [
+              6,
+              5
+            ]
+          ],
+          "stations": [
+            {
+              "id": "st.near",
+              "cell": [
+                2,
+                5
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.far",
+              "cell": [
+                8,
+                5
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.brake",
+              "cell": [
+                8,
+                2
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.exit",
+              "cell": [
+                8,
+                0
+              ],
+              "kind": "drive_bay"
+            }
+          ]
+        }
+      },
+      "doors": {
+        "surface_entry": [
+          1,
+          1
+        ],
+        "under_entry": [
+          1,
+          7
+        ],
+        "landing": [
+          11,
+          1
+        ],
+        "landing_node": "landing.lock"
+      },
+      "repairs": [
+        "repair.split_lock.cill"
+      ],
+      "art_ref": "art.split_lock.tiles",
+      "notes": "The room where the only sentence either of them can say is where they are standing. The brake is one of the two bays, so holding it is the one thing the surface can see the under player do, and it means 'I am here, not there'. The surface answers with the plumb. The water only has to come down to a mark, so one bay is enough, and the pair have to agree on which one without a word.",
+      "crossing": {
+        "surface_cells": [
+          [
+            10,
+            3
+          ],
+          [
+            10,
+            4
+          ]
+        ],
+        "under_brake_station": "st.brake",
+        "under_lift_exit_station": "st.exit",
+        "under_lift_detour_stations": [
+          "st.brake",
+          "st.exit"
+        ],
+        "physical": true
+      },
+      "under_start_station": "st.near",
+      "channels_demanded": 1,
+      "channels_demanded_reason": "one bay brings the water to the mark, and that is the point: the pair have to agree on which one, so the room asks for one held channel and holds two bays to argue over."
+    }
+  ]
+}

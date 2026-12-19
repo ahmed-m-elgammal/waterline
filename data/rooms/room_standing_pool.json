@@ -1,0 +1,205 @@
+{
+  "schema": "waterline.defs/1",
+  "defs": [
+    {
+      "id": "room.standing_pool",
+      "type": "room",
+      "title": "The Standing Pool",
+      "tier": 3,
+      "layers": {
+        "surface": {
+          "grid": [
+            12,
+            8
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              11,
+              0
+            ],
+            [
+              0,
+              7
+            ],
+            [
+              11,
+              7
+            ],
+            [
+              5,
+              3
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              6,
+              3
+            ],
+            [
+              6,
+              4
+            ],
+            [
+              9,
+              0
+            ],
+            [
+              9,
+              1
+            ],
+            [
+              9,
+              2
+            ],
+            [
+              9,
+              4
+            ],
+            [
+              9,
+              5
+            ],
+            [
+              9,
+              6
+            ]
+          ]
+        },
+        "under": {
+          "grid": [
+            12,
+            8
+          ],
+          "blocked": [
+            [
+              0,
+              0
+            ],
+            [
+              11,
+              0
+            ],
+            [
+              0,
+              7
+            ],
+            [
+              11,
+              7
+            ],
+            [
+              5,
+              3
+            ],
+            [
+              5,
+              4
+            ],
+            [
+              6,
+              3
+            ],
+            [
+              6,
+              4
+            ],
+            [
+              9,
+              5
+            ],
+            [
+              9,
+              6
+            ]
+          ],
+          "stations": [
+            {
+              "id": "st.north",
+              "cell": [
+                3,
+                3
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.south",
+              "cell": [
+                7,
+                5
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.spill",
+              "cell": [
+                8,
+                6
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.brake",
+              "cell": [
+                10,
+                4
+              ],
+              "kind": "drive_bay"
+            },
+            {
+              "id": "st.exit",
+              "cell": [
+                10,
+                1
+              ],
+              "kind": "drive_bay"
+            }
+          ]
+        }
+      },
+      "doors": {
+        "surface_entry": [
+          1,
+          1
+        ],
+        "under_entry": [
+          1,
+          6
+        ],
+        "landing": [
+          10,
+          1
+        ],
+        "landing_node": "landing.pool"
+      },
+      "repairs": [
+        "repair.standing_pool.sill"
+      ],
+      "art_ref": "art.standing_pool.tiles",
+      "notes": "The pool that must be left standing. One repair, and it can only be worked while there is still water in the room: the sill has to be set wet and shored before the last of it goes. Water only ever leaves, so the pair who keep working past the mark lose the thing they came for, and the room never says so until the repair goes out again.",
+      "crossing": {
+        "surface_cells": [
+          [
+            9,
+            3
+          ]
+        ],
+        "under_brake_station": "st.brake",
+        "under_lift_exit_station": "st.exit",
+        "under_lift_detour_stations": [
+          "st.brake",
+          "st.exit"
+        ],
+        "physical": true
+      },
+      "under_start_station": "st.north",
+      "channels_demanded": 2,
+      "channels_demanded_reason": "the third channel is the spillway, and opening it is the one act that loses this room: the pair hold two channels to fix the sill and leave the wide one shut. It is held in the geometry rather than demanded because a room that demanded it would be asking the pair to destroy the thing they came for."
+    }
+  ]
+}
