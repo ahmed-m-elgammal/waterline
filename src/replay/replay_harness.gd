@@ -158,6 +158,11 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var lifts_late := 0
 	var lifts_boarded := 0
 	var actions_at_last_lift := 0
+	# What is still standing when the surface reaches the landing. This is the number that says whether
+	# the climb costs: repairs committed and every gate's opening at the tick the surface stops there.
+	var landing_cell: Array = (reg.get_def(room).get("doors", {}) as Dictionary).get("landing", [])
+	var landing_tick := -1
+	var landing_snapshot := {}
 	var want_timeline := bool(opts.get("timeline", false))
 	var window_ticks := CrossingWindow.window_ticks(reg.get_def(room), reg.rules())
 	while tick < max_ticks:
@@ -197,6 +202,21 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 				tick, str(uv["you"]["station"]), str(uv["you"].get("cage", "?")), str(uv["you"]["walking"]),
 				ncaught, ncom, str(sv["you"]["cell"]), str(sv["you"]["walking"]), float(sv["water"]),
 				str(gate_open), str(sh)])
+		if landing_tick < 0 and landing_cell.size() == 2:
+			var svl: Dictionary = loop.view("surface")
+			var yl: Dictionary = svl.get("you", {})
+			if not bool(yl.get("walking", false)) and int(yl.get("cell", [-1, -1])[0]) == int(landing_cell[0]) and int(yl.get("cell", [-1, -1])[1]) == int(landing_cell[1]):
+				landing_tick = tick
+				var done: Array = []
+				for rl in reg.for_room("repair", room):
+					if bool(loop.sim.state.repair(str((rl as Dictionary)["id"])).get("committed", false)):
+						done.append(str((rl as Dictionary)["id"]))
+				var gates_now := {}
+				for gl in loop.sim.state.fittings("gates").keys():
+					gates_now[str(gl)] = float(loop.sim.state.gate(str(gl)).get("open", 0.0))
+				landing_snapshot = {"tick": tick, "repairs_committed": done, "gates": gates_now,
+					"water": float(loop.sim.state.water(room)),
+					"repairs_total": reg.for_room("repair", room).size()}
 		cage_states[str(loop.view("under").get("you", {}).get("cage", ""))] = true
 		var lift_now := str(loop.sim.state.actor("under").get("lift", ""))
 		if lift_now != lift_prev:
@@ -300,6 +320,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"timeline": timeline,
 		"cage_states": cage_states.keys(),
 		"lift_log": lift_log,
+		"landing_tick": landing_tick,
+		"landing_snapshot": landing_snapshot,
 		"holds_overlapping_arrival": holds_overlapping,
 		"lifts_offered": lifts_offered,
 		"lifts_held": lifts_held,

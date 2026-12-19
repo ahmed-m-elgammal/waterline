@@ -613,8 +613,14 @@ class Under extends RefCounted:
 			return true
 		if ride:
 			# You cannot board with your hands on the brake, and the room will not tell you that:
-			# it only says the lift is not ready. Wait out the hold, then walk to the cage.
+			# it only says the lift is not ready. A player who means to ride has to let go BEFORE the
+			# cage arrives, and the only warning there is is the swaying. Letting go is a guess about
+			# whether the other side is already across, and getting it wrong puts them back on the
+			# near side, which is the bet the room is built on rather than a bug in this player.
 			if bool(v.get("brake", {}).get("held", false)):
+				if cage == "swaying" and bool(p.get("release_for_cage", true)):
+					_submit(loop, {"verb": "release_brake"})
+					return true
 				return true
 			if cage == "swaying":
 				# Not here yet. Stand ready rather than walk into a door that is still closed.

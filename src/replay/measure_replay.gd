@@ -27,6 +27,10 @@ func _initialize() -> void:
 		_run_sacrifice(h, args)
 		quit(0)
 		return
+	if args.has("close_rate"):
+		_run_close_rate(h, args)
+		quit(0)
+		return
 	if bool(args.get("sweep", false)):
 		_run_sweep(h, args)
 		quit(0)
@@ -160,6 +164,88 @@ func _room_list(args: Dictionary) -> Array:
 	reg.load_all("res://data")
 	var rot: Array = reg.rules().get("room_rotation", [])
 	return rot if not rot.is_empty() else reg.ids_of_type("room")
+
+## The close_rate experiment: gates that fall shut when nobody is turning them. Run with --close_rate
+## to impose a rate in memory on the rooms that have none (a preview, clearly not the shipped data),
+## or with --close_rate=0 to measure whatever the data authors. Reports finish, cages, the sacrifice
+## counted without the exit (a diver at the exit has already committed to the stairs), and what is
+## still standing when the surface reaches the landing.
+func _run_close_rate(h, args: Dictionary) -> void:
+	var rate := float(args.get("close_rate", 0.0))
+	var rooms: Array = _room_list(args)
+	var seeds := int(args.get("runs", 2))
+	var clock := int(args.get("clock", 900))
+	var roster := preload("res://src/replay/players.gd").load_roster()
+	var surf_id := str(args.get("surface", "helper"))
+	var under_id := str(args.get("under", "helper"))
+	var lines: Array = ["==== CLOSE_RATE %s ====  clock %d ticks, pair %s/%s, %d runs a room" % [
+		("imposed in memory at %.2f" % rate) if rate > 0.0 else "as authored", clock, surf_id, under_id, seeds]]
+	lines.append("%-20s %-10s %-6s %-6s %-6s %-8s %-8s %-7s %s" % ["room", "finished", "ticks", "cages", "rode", "missed", "at a bay", "holding", "work standing at the landing"])
+	for rid in rooms:
+		var reg := preload("res://src/core/defs/def_registry.gd").new()
+		reg.load_all("res://data")
+		if rate > 0.0:
+			for gd in reg.for_room("gate", str(rid)):
+				var gid := str((gd as Dictionary).get("id", ""))
+				if float((gd as Dictionary).get("close_rate", 0.0)) <= 0.0:
+					reg.defs[gid]["close_rate"] = rate
+		var done := 0
+		var ticks_sum := 0
+		var cages := 0
+		var rode := 0
+		var missed := 0
+		var at_bay := 0
+		var holding := 0
+		var standing := 0
+		var standing_total := 0
+		var gates_open := 0
+		var gates_all := 0
+		var gates_min := 9.0
+		var brake_st := str((reg.get_def(str(rid)).get("crossing", {}) as Dictionary).get("under_brake_station", ""))
+		var exit_st := str((reg.get_def(str(rid)).get("crossing", {}) as Dictionary).get("under_lift_exit_station", ""))
+		var kinds := {}
+		for s2 in (reg.get_def(str(rid)).get("layers", {}) as Dictionary).get("under", {}).get("stations", []):
+			kinds[str((s2 as Dictionary).get("id", ""))] = str((s2 as Dictionary).get("kind", ""))
+		for i in seeds:
+			var sp: Dictionary = preload("res://src/replay/players.gd").by_id(roster, surf_id).duplicate(true)
+			var up: Dictionary = preload("res://src/replay/players.gd").by_id(roster, under_id).duplicate(true)
+			var town := Harness.fresh_town_with([])
+			var rec: Dictionary = h.run_session(reg, town, str(rid), sp, up, int(args.get("seed", 5150)) + i, {"max_ticks": clock, "stall_ticks": 240})
+			if bool(rec["lantern"]):
+				done += 1
+				ticks_sum += int(rec["ticks"])
+			for e in rec.get("lift_log", []):
+				var ed: Dictionary = e
+				if str(ed.get("to", "")) == "available":
+					cages += 1
+				elif str(ed.get("to", "")) == "riding":
+					rode += 1
+				elif str(ed.get("to", "")) == "missed":
+					var where := str(ed.get("station", ""))
+					if where == exit_st:
+						continue
+					missed += 1
+					if bool(ed.get("brake_held", false)):
+						holding += 1
+					elif where == brake_st or kinds.get(where, "") == "drive_bay":
+						at_bay += 1
+			var snap: Dictionary = rec.get("landing_snapshot", {})
+			if not snap.is_empty():
+				standing += (snap.get("repairs_committed", []) as Array).size()
+				standing_total += int(snap.get("repairs_total", 0))
+				var gs: Dictionary = snap.get("gates", {})
+				for gk in gs.keys():
+					gates_all += 1
+					var o := float(gs[gk])
+					gates_min = minf(gates_min, o)
+					if o >= 0.5:
+						gates_open += 1
+		var avg := int(ticks_sum / maxi(1, done)) if done > 0 else clock
+		lines.append("%-20s %-10s %-6s %-6s %-6s %-8s %-8s %-7s %s" % [str(rid).replace("room.", ""),
+			("%d/%d" % [done, seeds]), ("%d" % avg) if done > 0 else ("longer than %d" % clock),
+			str(cages), str(rode), str(missed), str(at_bay), str(holding),
+			(("%d of %d repairs, %d of %d gates still walkable (min %.2f)" % [standing, standing_total, gates_open, gates_all, gates_min]) if standing_total > 0 else "no landing reached")])
+	print("\n".join(lines))
 
 ## What the stairs cost: a pair that takes them at every lift, against the session clock. The target
 ## is that the longest room puts such a pair at real risk of running out, while a pair that rides
