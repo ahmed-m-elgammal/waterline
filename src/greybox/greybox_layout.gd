@@ -7,6 +7,50 @@ static func _c(hex: String, fallback: Color) -> Color:
 		return fallback
 	return Color.from_string(hex, fallback)
 
+## THE BOTTOM LINE, one per screen, built here so a headless test can read it. A field the projection
+## carries and no screen reads is a field that looks finished: channels and sway were both declared,
+## both lint-clean, and both read by nothing, so the room's own demand and the cage's sway were on no
+## screen at all. Everything this function reads is a fact about the room; none of it is a fact about the
+## other player.
+static func readout(view: Dictionary) -> Array:
+	if view.get("layer", "") == "surface":
+		var ch: Dictionary = view.get("channels", {})
+		var bits: Array = []
+		for g in view.get("gates", []):
+			bits.append("ch%d %.2f" % [int((g as Dictionary).get("channel", 0)), float((g as Dictionary).get("open", 0.0))])
+		return [
+			"water %.2f   gates: %s   repair %s" % [
+				float(view.get("water", 0.0)),
+				"  ".join(bits),
+				"committed" if repair_committed(view) else "pending"
+			],
+			"cage %s   channels %d/%d   span %s" % [
+				str(view.get("cage", "still")),
+				int(ch.get("held", 0)),
+				int(ch.get("required", 0)),
+				str(view.get("span", "no span"))
+			]
+		]
+	var taut := 0
+	for st in view.get("stations", []):
+		if bool((st as Dictionary).get("caught", false)):
+			taut += 1
+	return [
+		"pressure %.2f   brake %s   lift %s   clutches %d taut" % [
+			float(view.get("pressure", 0.0)),
+			"held" if bool(view.get("brake", {}).get("held", false)) else "free",
+			str(view.get("you", {}).get("cage", "still")),
+			taut
+		],
+		"sway %.2f   span %s" % [float(view.get("sway", 0.0)), str(view.get("span", "no span"))]
+	]
+
+static func repair_committed(view: Dictionary) -> bool:
+	for r in view.get("repairs", []):
+		if bool((r as Dictionary).get("committed", false)):
+			return true
+	return false
+
 static func panel(view: Dictionary, origin: Vector2, cell: float) -> Array:
 	var out: Array = []
 	var pal: Dictionary = view.get("palette", {})

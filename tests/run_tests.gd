@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 362
+const EXPECTED_CHECKS := 374
 
 var passed := 0
 var failed := 0
@@ -90,6 +90,7 @@ func _initialize() -> void:
 	_t_the_gate_approach_fits_the_grip()
 	_t_the_cage_waits_for_the_other_side_where_it_matters()
 	_t_no_way_out_while_the_other_side_is_out()
+	_t_a_new_hold_does_not_read_the_last_crossing()
 	_t_the_weight_says_when_it_is_spent()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
@@ -1225,6 +1226,31 @@ func _t_no_way_out_while_the_other_side_is_out() -> void:
 		else:
 			check(bool(climb.get("ok", false)), "%s: where the surface can reach the landing unaided, the stairs stay open" % room_id, str(climb.get("reason", "")))
 
+## A CROSSING BELONGS TO THE HOLD THAT PRODUCED IT. span_cleared_tick is a fact about the past, and a
+## screen that reads it without asking which hold it belongs to says "let go, this is done" about a brake
+## that has not carried anybody yet. The greybox said exactly that at tick 152: cleared, on the first hold
+## of a crossing nobody had made.
+func _t_a_new_hold_does_not_read_the_last_crossing() -> void:
+	print("[a new hold does not read the last crossing]")
+	var reg := _reg()
+	var sim := _new_sim(reg)
+	var room: Dictionary = reg.get_def("room.shaft_nine")
+	var cells: Array = (room["crossing"] as Dictionary)["surface_cells"]
+	check(_stand_at_brake(sim), "the diver is at the brake")
+	sim.submit({"verb": "hold_brake", "actor": "under", "ticks": CrossingWindow.window_ticks(room, reg.rules()) + 20})
+	var last: Array = cells[cells.size() - 1]
+	check(_walk_to(sim, "surface", "%d,%d" % [int(last[0]), int(last[1])]), "the surface crosses")
+	var guard := 0
+	while bool(sim.state.brake().get("held", false)) and guard < 400:
+		sim.step(1)
+		guard += 1
+	check(int(sim.state.span_cleared_tick()) >= 0, "the crossing is stamped")
+	check(str(Views.under(sim.state, reg).get("span", "")) == "cleared", "with the bridge down the span still reads cleared", str(Views.under(sim.state, reg).get("span", "")))
+	sim.submit({"verb": "hold_brake", "actor": "under", "ticks": 40})
+	check(bool(sim.state.brake().get("held", false)), "the brake is held again")
+	var fresh := str(Views.under(sim.state, reg).get("span", ""))
+	check(fresh == "open", "a new hold reads open, not the last crossing's cleared", fresh)
+
 ## The weight's own condition. A dropped weight whose catch has let go is spent, and the shaft is the
 ## thing that knows it. Without this the surface cannot tell "I have not dropped it yet" from "I dropped it
 ## and it expired", which is how a pair stand in the bindery with a channel shut and no idea why.
@@ -1675,12 +1701,25 @@ func _t_the_screen_draws_what_the_projection_says() -> void:
 		check(drawn == cells, "%s draws every cell of its own board" % layer, "%d of %d" % [drawn, cells])
 		check(outside == 0, "%s draws nothing outside its own board" % layer, str(outside))
 		check(int(kinds.get("you", 0)) == 1, "%s draws exactly one player marker" % layer, str(kinds.get("you", 0)))
+		# THE BOTTOM LINE READS THE FIELDS. channels and sway were declared, lint-clean, and read by
+		# nothing: the room's own demand and the cage's sway were on no screen at all. A field with no
+		# reader looks finished, so the readout is checked against the projection it draws from.
+		var line := " | ".join(GreyboxLayout.readout(view))
+		check(line.contains("span " + str(view.get("span", ""))), "%s's readout reports the span's own state" % layer, line)
 		if layer == "surface":
+			var ch: Dictionary = view.get("channels", {})
+			check(line.contains("channels %d/%d" % [int(ch.get("held", 0)), int(ch.get("required", 0))]), "the surface's readout counts the channels the room asks for", line)
+			check(int(ch.get("required", 0)) > 0, "the room the screen is drawing asks for at least one channel", str(ch))
 			check(int(kinds.get("gate_frame", 0)) == (view.get("gates", []) as Array).size(), "surface draws one frame per gate")
 			check(int(kinds.get("shaft", 0)) == (view.get("shafts", []) as Array).size(), "surface draws one item per shaft")
 		else:
 			var stations := (view.get("stations", []) as Array).size()
 			check(int(kinds.get("station_taut", 0)) + int(kinds.get("station_slack", 0)) == stations, "under draws one item per station", str(stations))
+			check(line.contains("sway %.2f" % float(view.get("sway", 0.0))), "the under readout reports the cage's sway", line)
+			# And the readout follows the field rather than a constant: a different sway reads differently.
+			var moved := (view as Dictionary).duplicate(true)
+			moved["sway"] = float(view.get("sway", 0.0)) + 0.5
+			check(" | ".join(GreyboxLayout.readout(moved)) != line, "the under readout changes when the cage's sway changes")
 
 func _t_the_diver_learns_where_to_go() -> void:
 	print("[the diver learns where to go, not that they were wrong]")
