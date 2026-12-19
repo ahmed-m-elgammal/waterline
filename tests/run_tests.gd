@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 347
+const EXPECTED_CHECKS := 355
 
 var passed := 0
 var failed := 0
@@ -89,6 +89,7 @@ func _initialize() -> void:
 	_t_the_record_knows_whether_they_rode()
 	_t_the_gate_approach_fits_the_grip()
 	_t_the_cage_waits_for_the_other_side_where_it_matters()
+	_t_the_weight_says_when_it_is_spent()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
 	_t_event_text_does_not_leak_a_role()
@@ -1181,6 +1182,38 @@ func _t_the_cage_waits_for_the_other_side_where_it_matters() -> void:
 		guard += 1
 	var rode: Dictionary = wsim.submit({"verb": "walk", "actor": "under", "to": exit})
 	check(bool(rode.get("ok", false)), "and once they are across, the cage rises", str(rode.get("reason", "")))
+
+## The weight's own condition. A dropped weight whose catch has let go is spent, and the shaft is the
+## thing that knows it. Without this the surface cannot tell "I have not dropped it yet" from "I dropped it
+## and it expired", which is how a pair stand in the bindery with a channel shut and no idea why.
+func _t_the_weight_says_when_it_is_spent() -> void:
+	print("[the weight says its own condition]")
+	var reg := _reg()
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session("room.bindery", "pair.w", "sess.w")
+	var shaft := "shaft.bindery.east"
+	var shaft_def: Dictionary = reg.get_def(shaft)
+	var cell: Array = shaft_def.get("surface_cell", [])
+	var before: String = _shaft_weight(Views.surface(sim.state, reg), shaft)
+	check(before == "none", "a shaft nobody has dropped down reads none", before)
+	_walk_to(sim, "surface", "%d,%d" % [int(cell[0]), int(cell[1])])
+	sim.submit({"verb": "drop_plumb", "actor": "surface", "shaft": shaft})
+	check(_shaft_weight(Views.surface(sim.state, reg), shaft) == "falling", "a weight on its way down reads falling", _shaft_weight(Views.surface(sim.state, reg), shaft))
+	sim.step(int(shaft_def.get("travel_ticks", 6)) + 2)
+	check(_shaft_weight(Views.surface(sim.state, reg), shaft) == "held", "and once the catch takes it, it reads held", _shaft_weight(Views.surface(sim.state, reg), shaft))
+	# Run the catch out. The weight is still at the bottom; the catch is what has gone.
+	sim.step(int(sim.state.clutch("clutch.bindery.east").get("grip_left", 1)) + 2)
+	var spent: String = _shaft_weight(Views.surface(sim.state, reg), shaft)
+	check(spent == "spent", "and when the catch lets go, the shaft reads spent rather than gone", spent)
+	# Nothing in the reading is about the other player.
+	for leak in ["partner", "nobody", "did not", "wait"]:
+		check(not spent.contains(leak), "the weight's condition says nothing about '%s'" % leak)
+
+func _shaft_weight(view: Dictionary, shaft_id: String) -> String:
+	for s in view.get("shafts", []):
+		if str((s as Dictionary).get("id", "")) == shaft_id:
+			return str((s as Dictionary).get("weight", ""))
+	return ""
 
 func _t_meta_has_no_purchasable_power() -> void:
 	print("[the meta tree sells no power]")

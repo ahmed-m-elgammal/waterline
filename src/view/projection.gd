@@ -208,6 +208,20 @@ static func _sway(actor: Dictionary, tick: int) -> float:
 ## which way they came, or what they mean to do. A diver who works out from it that their partner is
 ## waiting to cross is reading the building, which is the game.
 ## The bridge's own condition, for the surface. Open or shut, and nothing about who made it so.
+## What this shaft's weight is doing: not dropped, falling, held by a live catch, or spent. Nothing here
+## is about a player.
+static func _weight_condition(state, shaft: Dictionary) -> String:
+	if int(shaft.get("travel_left", 0)) > 0:
+		return "falling"
+	if not bool(shaft.get("landed", false)):
+		return "none"
+	var channel := int(shaft.get("channel", 0))
+	for cid in state.fittings("clutches").keys():
+		var c: Dictionary = state.clutch(str(cid))
+		if int(c.get("channel", 0)) == channel and bool(c.get("caught", false)):
+			return "held"
+	return "spent"
+
 static func _span_open(state, room_def: Dictionary) -> String:
 	var crossing: Dictionary = room_def.get("crossing", {})
 	if crossing.is_empty():
@@ -333,7 +347,16 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 			"channel": int(s.get("channel", 0)),
 			"loaded": bool(s.get("loaded", false)),
 			"travel_left": int(s.get("travel_left", 0)),
-			"landed": bool(s.get("landed", false))
+			"landed": bool(s.get("landed", false)),
+			# THE WEIGHT'S OWN CONDITION. A dropped weight that the catch has let go of is spent, and the
+			# shaft is the thing that knows it. Without this the surface cannot tell "I have not dropped
+			# it yet" from "I dropped it and it expired", which is how a pair stand in the bindery with
+			# one channel shut and no idea that the answer is to drop again.
+			#
+			# It says what the weight is doing and never what a person did: "spent" is a fact about a
+			# catch that let go, not about a partner who did not come. The moment it says nobody came, the
+			# surface is being told about the other player's absence rather than about its own machinery.
+			"weight": _weight_condition(state, s)
 		})
 	for r in reg.for_room("repair", room):
 		var rec: Dictionary = state.repair(str(r["id"]))
