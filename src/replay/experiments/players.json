@@ -1,5 +1,5 @@
 {
-  "doc": "Scripted players for the replay harness. Tendencies, not scripts: the same profile behaves differently depending on what it can see and when its partner acts. Every player reads only its own layer's projection.",
+  "doc": "Scripted players for the replay harness. Tendencies, not scripts. Two of them are not worse players but uninformed ones: they do not know the order of the two acts at the end (hold the brake, then ride up, never the other way), and they find out by failing. That is the knowledge state a real first-time pair is in.",
   "players": [
     {
       "id": "cautious",
@@ -7,18 +7,19 @@
       "act_every_ticks": 8,
       "turns": 2,
       "brake_trigger": 0.5,
-      "brake_ticks": 40,
+      "brake_ticks": 20,
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 12,
-      "give_up_ticks": 600,
+      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.1,
       "grip_first": true,
       "notes": "Slow hands, checks everything, holds the brake early and long. The partner who makes the crossing happen.",
       "max_brake_holds": 3,
-      "brake_cooldown_ticks": 70
+      "brake_cooldown_ticks": 70,
+      "hold_retries": 60
     },
     {
       "id": "fast",
@@ -37,7 +38,8 @@
       "grip_first": false,
       "notes": "Six turns a press, commits the instant a repair reads dry, holds the brake late and briefly.",
       "max_brake_holds": 3,
-      "brake_cooldown_ticks": 90
+      "brake_cooldown_ticks": 90,
+      "hold_retries": 60
     },
     {
       "id": "helper",
@@ -45,18 +47,19 @@
       "act_every_ticks": 4,
       "turns": 3,
       "brake_trigger": 0.6,
-      "brake_ticks": 40,
+      "brake_ticks": 20,
       "helpfulness": 1.0,
       "commit_probability": 1.0,
       "commit_delay_ticks": 0,
-      "give_up_ticks": 600,
+      "give_up_ticks": 420,
       "shaft_choice": "nearest",
       "station_choice": "first",
       "wander_chance": 0.0,
       "grip_first": true,
       "notes": "Competent and generous: the brake goes on early and stays on long enough for the other side to cross.",
       "max_brake_holds": 4,
-      "brake_cooldown_ticks": 60
+      "brake_cooldown_ticks": 60,
+      "hold_retries": 60
     },
     {
       "id": "never_helps",
@@ -75,7 +78,8 @@
       "grip_first": true,
       "notes": "Does the work and never touches the brake. The partner who leaves you on the wrong side.",
       "max_brake_holds": 0,
-      "brake_cooldown_ticks": 9999
+      "brake_cooldown_ticks": 9999,
+      "hold_retries": 60
     },
     {
       "id": "wanderer",
@@ -83,18 +87,19 @@
       "act_every_ticks": 5,
       "turns": 3,
       "brake_trigger": 0.35,
-      "brake_ticks": 30,
+      "brake_ticks": 20,
       "helpfulness": 0.5,
       "commit_probability": 0.8,
       "commit_delay_ticks": 6,
-      "give_up_ticks": 520,
+      "give_up_ticks": 420,
       "shaft_choice": "random",
       "station_choice": "random",
       "wander_chance": 0.5,
       "grip_first": true,
       "notes": "Takes the long way. Drops whichever weight it happens to be near; holds the brake when it feels like it.",
       "max_brake_holds": 2,
-      "brake_cooldown_ticks": 110
+      "brake_cooldown_ticks": 110,
+      "hold_retries": 60
     },
     {
       "id": "clumsy",
@@ -113,7 +118,58 @@
       "grip_first": true,
       "notes": "One turn at a time and a brake that is let go before anyone can use it.",
       "max_brake_holds": 2,
-      "brake_cooldown_ticks": 120
+      "brake_cooldown_ticks": 120,
+      "hold_retries": 60
+    },
+    {
+      "act_every_ticks": 4,
+      "turns": 3,
+      "brake_trigger": 0.45,
+      "brake_ticks": 20,
+      "helpfulness": 1.0,
+      "commit_probability": 1.0,
+      "commit_delay_ticks": 0,
+      "give_up_ticks": 600,
+      "shaft_choice": "nearest",
+      "station_choice": "first",
+      "wander_chance": 0.1,
+      "grip_first": true,
+      "max_brake_holds": 3,
+      "brake_cooldown_ticks": 70,
+      "walk_wait_ticks": 2,
+      "hold_retries": 200,
+      "patrol_wait_ticks": 90,
+      "commit_walk_ticks": 40,
+      "knows_order": false,
+      "ride_greed": 0.65,
+      "id": "first_time",
+      "label": "first time",
+      "notes": "Competent, and does not know the order of the end. Rides up as soon as the lift is there, which sometimes means before the other side has crossed. Learns by failing, not by being worse."
+    },
+    {
+      "act_every_ticks": 4,
+      "turns": 3,
+      "brake_trigger": 0.7,
+      "brake_ticks": 20,
+      "helpfulness": 1.0,
+      "commit_probability": 1.0,
+      "commit_delay_ticks": 0,
+      "give_up_ticks": 600,
+      "shaft_choice": "nearest",
+      "station_choice": "first",
+      "wander_chance": 0.1,
+      "grip_first": true,
+      "max_brake_holds": 3,
+      "brake_cooldown_ticks": 70,
+      "walk_wait_ticks": 2,
+      "hold_retries": 200,
+      "patrol_wait_ticks": 90,
+      "commit_walk_ticks": 40,
+      "knows_order": false,
+      "ride_greed": 0.15,
+      "id": "first_time_brake",
+      "label": "first time, holds first",
+      "notes": "Same ignorance, opposite guess: holds the brake long and misses their own lift, then takes the stairs, which also lets the bridge go. The other half of not knowing."
     }
   ]
 }

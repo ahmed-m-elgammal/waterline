@@ -123,8 +123,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	rs.seed = seed * 7919 + 11
 	var ru := RandomNumberGenerator.new()
 	ru.seed = seed * 7919 + 29
-	var surface := Players.Surface.new(surface_profile, rs)
-	var under := Players.Under.new(under_profile, ru, clutches)
+	var surface := Players.Surface.new(surface_profile, rs, (reg.get_def(room).get("doors", {}) as Dictionary))
+	var under := Players.Under.new(under_profile, ru, clutches, (reg.get_def(room).get("crossing", {}) as Dictionary), (opts.get("under_memory", {}) as Dictionary))
 
 	var max_ticks := int(opts.get("max_ticks", 900))
 	var stall_ticks := int(opts.get("stall_ticks", 240))
@@ -134,6 +134,7 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 	var reason := "timeout"
 	var all_repairs: Array = reg.for_room("repair", room)
 	var grace := -1
+	var ascent_seen := false
 	while tick < max_ticks:
 		loop.tick(1)
 		tick += 1
@@ -146,6 +147,22 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 			grace += 1
 			if grace > 45:
 				break
+		if bool(opts.get("debug", false)) and tick % 100 == 0:
+			var uv: Dictionary = loop.view("under")
+			var sv: Dictionary = loop.view("surface")
+			var ncaught := 0
+			for st in uv["stations"]:
+				if bool((st as Dictionary)["caught"]):
+					ncaught += 1
+			var ncom := 0
+			for r in uv["repairs"]:
+				if bool((r as Dictionary)["committed"]):
+					ncom += 1
+			print("T%d under=%s lift=%s walking=%s caught=%d done=%d | surface=%s walking=%s water=%.2f" % [
+				tick, str(uv["you"]["station"]), str(uv["you"]["lift"]), str(uv["you"]["walking"]),
+				ncaught, ncom, str(sv["you"]["cell"]), str(sv["you"]["walking"]), float(sv["water"])])
+		if st_at_reveal(loop):
+			ascent_seen = true
 		if grace < 0 and tick % 8 == 0:
 			var sig := _progress(loop.sim.state, room)
 			if sig != last_sig:
@@ -179,7 +196,8 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"stations": under.stations_worked.duplicate(),
 		"brake_holds": under.brake_holds,
 		"turns": under.turns_done,
-		"crossed": surface.lantern_done,
+		"crossed": surface.reached_landing,
+		"ascent": ascent_seen,
 		"lantern": surface.lantern_done,
 		"gave_up": surface.gave_up,
 		"lift_missed": bool(st.data["actors"]["under"].get("lift_missed", false)),
@@ -189,6 +207,18 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"rejected_tail": (st.data["rejected"] as Array).slice(maxi(0, (st.data["rejected"] as Array).size() - 6)),
 		"tide": tide
 	}
+
+func st_at_reveal(loop) -> bool:
+	return bool(loop.sim.state.at_reveal_landing())
+
+func _last_reason(state, verb: String) -> String:
+	var out := ""
+	var n := 0
+	for r in (state.data["rejected"] as Array):
+		if str((r as Dictionary).get("verb", "")) == verb:
+			n += 1
+			out = str((r as Dictionary).get("reason", ""))
+	return "%d x %s" % [n, out]
 
 func _progress(state, room: String) -> String:
 	var committed := 0
@@ -369,6 +399,44 @@ func _town_snapshot(town, rooms: Array, reg, i: int) -> Dictionary:
 		"pairs_seen": town.pairs_seen()
 	}
 
+# --- learning curve ----------------------------------------------------------
+## What a first-time pair's second run looks like. Same two players, same room, fresh town, run K
+## times in a row. The under player starts not knowing the order of the two acts and learns only
+## from what happened: success means the order was right, failure flips the guess.
+func learning_curve(cfg: Dictionary) -> Dictionary:
+	var reg := DefRegistry.new()
+	reg.load_all("res://data")
+	var roster := Players.load_roster(str(cfg.get("roster_path", "res://src/replay/experiments/players.json")))
+	var room := str(cfg.get("room", "room.shaft_nine"))
+	var runs := int(cfg.get("runs", 3))
+	var seed0 := int(cfg.get("seed", 5150))
+	var out: Array = []
+	for pair in (cfg.get("pairs", []) as Array):
+		var pr: Array = pair
+		var sp := Players.by_id(roster, str(pr[0]))
+		var up := Players.by_id(roster, str(pr[1]))
+		var memory := {"knows_order": false, "order_guess": "ride_first"}
+		var attempts: Array = []
+		for k in range(runs):
+			var town := fresh_town_with([])
+			var rec := run_session(reg, town, room, sp, up, seed0 + k * 7, {
+				"max_ticks": int(cfg.get("max_ticks", 900)),
+				"stall_ticks": int(cfg.get("stall_ticks", 240)),
+				"tide": float(cfg.get("tide", 0.0)),
+				"under_memory": memory.duplicate()
+			})
+			var made_it := bool(rec["lantern"])
+			attempts.append({"attempt": k + 1, "lantern": made_it, "crossed": bool(rec["crossed"]),
+				"ascent": bool(rec["ascent"]), "ticks": int(rec["ticks"]),
+				"guess": str(memory.get("order_guess", "")), "knew": bool(memory.get("knows_order", false)),
+				"reason": str(rec["reason"])})
+			if made_it:
+				memory["knows_order"] = true
+			else:
+				memory["order_guess"] = "brake_first" if str(memory["order_guess"]) == "ride_first" else "ride_first"
+		out.append({"surface": str(pr[0]), "under": str(pr[1]), "attempts": attempts})
+	return {"name": str(cfg.get("name", "learning")), "room": room, "pairs": out}
+
 # --- partner matrix ----------------------------------------------------------
 ## The clean experiment for "is the other player the content": a full surface x under matrix with
 ## the seed, the room and the town state held fixed. Every difference in a row comes from the
@@ -385,11 +453,13 @@ func partner_matrix(cfg: Dictionary) -> Dictionary:
 		var seed := int(pd.get("seed", 7))
 		var repairs: Array = pd.get("repairs", [])
 		var tide := float(pd.get("tide", 0.0))
-		var town := fresh_town_with(repairs)
 		var grid: Array = []
 		for sp in roster:
 			var row: Array = []
 			for up in roster:
+				# A fresh town per pair: a probe has to hold the town still, or the later pairs
+				# inherit the earlier ones' repairs and the matrix measures the order instead.
+				var town := fresh_town_with(repairs)
 				var rec := run_session(reg, town, room, sp, up, seed, {"tide": tide, "max_ticks": int(cfg.get("max_ticks", 900)), "stall_ticks": int(cfg.get("stall_ticks", 240))})
 				row.append({
 					"surface": str((sp as Dictionary).get("id", "")),
@@ -398,6 +468,7 @@ func partner_matrix(cfg: Dictionary) -> Dictionary:
 					"completed": rec["completed"],
 					"lantern": rec["lantern"],
 					"crossed": rec["crossed"],
+					"ascent": rec.get("ascent", false),
 					"lift_missed": rec["lift_missed"],
 					"brake_holds": rec["brake_holds"],
 					"channels": rec["channels"],

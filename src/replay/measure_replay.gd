@@ -19,6 +19,10 @@ func _initialize() -> void:
 		_run_one(h, args)
 		quit(0)
 		return
+	if bool(args.get("learning", false)):
+		_run_learning(h)
+		quit(0)
+		return
 	if bool(args.get("probes", false)):
 		_run_probes(h)
 		quit(0)
@@ -60,6 +64,25 @@ func load_config(profile: String) -> Dictionary:
 	if not bool(r["ok"]):
 		return {"name": profile}
 	return r["data"]
+
+func _run_learning(h) -> void:
+	var lc: Dictionary = h.learning_curve(load_config("learning"))
+	var lines: Array = ["==== FIRST-TIME PAIR LEARNING: %s ====" % str(lc["room"])]
+	lines.append("%-16s %-18s %s" % ["surface", "under", "run1 run2 run3   (L = lantern placed, ticks)"])
+	var made := [0, 0, 0]
+	for p2 in lc["pairs"]:
+		var pd: Dictionary = p2
+		var cells: Array = []
+		for a in pd["attempts"]:
+			var ad: Dictionary = a
+			cells.append("%s%-5s" % ["L" if bool(ad["lantern"]) else "-", "(%d)" % int(ad["ticks"])])
+			if bool(ad["lantern"]):
+				made[int(ad["attempt"]) - 1] += 1
+		lines.append("%-16s %-18s %s" % [str(pd["surface"]), str(pd["under"]), " ".join(cells)])
+	var n := (lc["pairs"] as Array).size()
+	lines.append("")
+	lines.append("pairs that made it: run 1 = %d/%d, run 2 = %d/%d, run 3 = %d/%d" % [made[0], n, made[1], n, made[2], n])
+	print("\n".join(lines))
 
 func _run_probes(h) -> void:
 	var cfg := load_config("probes")
