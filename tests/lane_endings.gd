@@ -24,7 +24,7 @@ const REPAIR := "repair.shaft_nine.stair"
 const LANDING_NODE := "landing.east"
 
 ## Declared so a lane file that stops running cannot pass quietly.
-const CHECKS := 88
+const CHECKS := 91
 
 func run(h) -> void:
 	var reg := DefRegistry.new()
@@ -48,6 +48,7 @@ func run(h) -> void:
 	_t_letting_go_early_is_not_a_stay(h, reg, stayed)
 	_t_the_span_closed_under_somebody(h, reg)
 	_t_a_hold_the_cage_carried(h, reg)
+	_t_breaking_the_promise(h, reg)
 	_t_the_set_is_a_set(h, reg)
 
 # --- the vocabulary -----------------------------------------------------------
@@ -394,6 +395,18 @@ func _t_a_hold_the_cage_carried(h, reg) -> void:
 	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "and the record does not call that a stay")
 	h.check(str(rec.get("ending", "")) != "ending.stayed", "so the ending it earns is not the stay", str(rec.get("ending", "")))
 
+## The override. A player who means to break the promise can, and the record stamps the tick they did
+## it rather than the tick they had asked for. That is the number an ending needs: not what was
+## promised, not what was asked, but when the hand actually came off.
+func _t_breaking_the_promise(h, reg) -> void:
+	print("[the promise can be broken, and the record stamps when]")
+	var played := _play(reg, {"hold": 30, "span": true, "span_path": ["8,0"], "stop": true, "finish": false, "cage_away": false, "release_after": 3})
+	var sim: Variant = played["sim"]
+	var row := _hold_row({"account": Ending.account(sim.state)})
+	h.check(not row.is_empty() and int(row["held"].get("ended_at", -1)) > int(row["held"]["asked_until"]) - 30, "the record stamps the tick the promise was broken", str(row.get("held", {})))
+	h.check(int(row["held"].get("ended_at", -1)) == int(played["hold_tick"]) + 3, "and it is the tick the hand came off, not the tick it had asked for", str(row.get("held", {})))
+	h.check(sim.state.span_forced(), "and the span shut under the surface, because that is what breaking it does")
+
 # --- helpers ------------------------------------------------------------------
 ## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and
 ## the tick the brake was asked for, so a caller can measure the crossing rather than assume it.
@@ -437,7 +450,12 @@ func _play(reg, opts: Dictionary) -> Dictionary:
 		var path: Array = opts.get("span_path", ["10,0"] if bool(opts.get("span", true)) else ["8,1"])
 		for waypoint in path:
 			_walk(sim, "surface", str(waypoint))
-		_walk(sim, "surface", "10,1")
+		if not bool(opts.get("stop", false)):
+			_walk(sim, "surface", "10,1")
+		if int(opts.get("release_after", 0)) > 0:
+			# The override, taken while the run is still live: a closed session takes no more intents.
+			_wait(sim, func() -> bool: return sim.state.tick() >= int(out["hold_tick"]) + int(opts["release_after"]))
+			_step(sim, "under", {"verb": "release_brake"})
 	if bool(opts.get("finish", false)):
 		_step(sim, "surface", {"verb": "commit_repair", "repair": REPAIR})
 		_wait(sim, func() -> bool: return not bool(sim.state.brake().get("held", false)))
