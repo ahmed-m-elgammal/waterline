@@ -335,7 +335,8 @@ class Player extends RefCounted:
 		# The lamp is also the room's own answer to "how many channels does this still want". A person
 		# who has been given a number asks again once the work has moved: a count asked once is a
 		# count from before the last weight went down.
-		var stale_probe := bool(learned.get("short", false)) and tick - int(learned.get("probe_at", -100000)) > DEAD_TICKS
+		var stale_probe := bool(learned.get("short", false)) \
+				and int(learned.get("drop_total", 0)) > int(learned.get("probe_drops", 0))
 		if _repairs_done() and (not bool(learned.get("short", false)) or stale_probe) \
 				and not _is_dead("lantern|" + _node_name()):
 			var lamp := _landing_goal(me)
@@ -788,6 +789,7 @@ class Player extends RefCounted:
 				learned["drop_gate|" + dsid] = _gate_open_of(_channel_of_shaft(dsid))
 				learned["drop_tick|" + dsid] = tick
 				learned["drop_count|" + dsid] = int(learned.get("drop_count|" + dsid, 0)) + 1
+				learned["drop_total"] = int(learned.get("drop_total", 0)) + 1
 				# That weight is spent. Dropping another on the same shaft before it has been taken
 				# would only reset the catch underneath and throw away the load already on the wheel.
 				dead["shaft|" + str(intent.get("shaft", ""))] = tick - (DEAD_TICKS - SPENT_SHAFT_TICKS)
@@ -825,6 +827,7 @@ class Player extends RefCounted:
 					learned["short"] = have < need
 					learned["wait_at_landing"] = false
 					learned["probe_at"] = tick
+					learned["probe_drops"] = int(learned.get("drop_total", 0))
 				elif said.find("isn't ready") >= 0:
 					# "Not ready" is about the landing, not about the work. It is only a reason to
 					# stand still if this player does not already know the room wants another channel.
