@@ -42,4 +42,10 @@ shopt -u nullglob globstar
 echo "== greybox boots and runs the proof =="
 run_godot "greybox" --headless --path . res://scenes/greybox.tscn --quit-after 400 -- --ci --fresh
 
+echo "== two-process host smoke (real ENet, two separate connections) =="
+if ! GODOT="$GODOT" bash tools/net_process_smoke.sh; then
+  echo "CI FAILED: the two-process host smoke did not pass"
+  exit 1
+fi
+
 echo "== ci ok =="
