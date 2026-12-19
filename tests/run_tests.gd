@@ -24,7 +24,7 @@ const ClockRules := preload("res://src/core/clock_rules.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 255
+const EXPECTED_CHECKS := 257
 
 var passed := 0
 var failed := 0
@@ -51,6 +51,7 @@ func _initialize() -> void:
 	_t_new_channel_is_data_only()
 	_t_no_tool_can_finish_a_room()
 	_t_live_only_is_a_performance_mode()
+	_t_a_room_a_diver_cannot_finish_fails_the_build()
 	_t_the_diver_learns_where_to_go()
 	_t_the_carriage_and_the_override()
 	_t_catch_belongs_to_the_bay()
@@ -1000,6 +1001,18 @@ func _t_live_only_is_a_performance_mode() -> void:
 ## cage is standing commits you to its departure, and release_brake gets you out on any tick anyway.
 ## A client must be able to see its own state well enough to act without failing at it first. The diver
 ## walks station to station, so the repair they may commit says which station, and the refusal names it.
+## A room must be completable by a diver who does not know it. The static stand-in is the round over the
+## bays against the grip window, and it has to be able to fail or it is decoration.
+func _t_a_room_a_diver_cannot_finish_fails_the_build() -> void:
+	print("[a room a diver cannot finish fails the build]")
+	var clean := _validate(_copy_data("case_completable_clean"))
+	check(not _codes(clean).has("room_not_completable_by_a_diver"), "the shipped rooms are completable by a diver", str(_codes(clean)))
+	var tight := _copy_data("case_completable_tight")
+	_mutate(tight, "rules/session_rules.json", func(d):
+		(d["defs"][0]["clutch"] as Dictionary)["default_grip_ticks"] = 10)
+	var issues := _validate(tight)
+	check(_codes(issues).has("room_not_completable_by_a_diver"), "a room whose round outlasts a catch fails the build", str(_codes(issues)))
+
 func _t_the_diver_learns_where_to_go() -> void:
 	print("[the diver learns where to go, not that they were wrong]")
 	var reg := _reg()

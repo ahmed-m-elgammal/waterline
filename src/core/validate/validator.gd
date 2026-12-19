@@ -384,6 +384,52 @@ func _check_semantics() -> void:
 		if not parked.is_empty():
 			_add("error", "shaft_on_lift_exit", "room/%s" % rid, "'%s' is this room's lift exit and it is also a work bay (%s). A workable bay must not be parked on the lift exit: the exit is a one-way door, so a body that walks there to work a catch cannot walk back, and the channel is dead in play. Move the bay. If you are tempted to move the exit instead, know that it changes the brake-to-exit walk and therefore the derived lift window." % [exit4, ", ".join(parked)])
 
+	# A room must be completable by a diver who does not know it. The one static check that stands in for
+	# walking it: the round over the bays, which is what a diver does, has to fit inside the grip window,
+	# or catches expire before the round is done and the room cannot be held no matter how it is played.
+	# The tour is greedy, so it is an upper bound on a good diver rather than a lower one, and the shipped
+	# rooms sit at a third of the window or less.
+	for room in reg.of_type("room"):
+		var rid_c := str(room.get("id", ""))
+		var under_c: Dictionary = room.get("layers", {}).get("under", {})
+		var cells_c: Dictionary = {}
+		for st in under_c.get("stations", []):
+			cells_c[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		var blocked_c: Dictionary = {}
+		for b in under_c.get("blocked", []):
+			blocked_c[str(b)] = true
+		var bays: Array = []
+		for d in reg.for_room("drive", rid_c):
+			var at := str((d as Dictionary).get("under_station", ""))
+			if cells_c.has(at) and not bays.has(at):
+				bays.append(at)
+		if bays.is_empty():
+			continue
+		var brake_c := str((room.get("crossing", {}) as Dictionary).get("under_brake_station", ""))
+		var cur: Array = cells_c.get(brake_c, cells_c[bays[0]])
+		var remaining: Array = bays.duplicate()
+		var total := 0
+		while not remaining.is_empty():
+			var best := ""
+			var best_d := -1
+			for b2 in remaining:
+				var dd := _cell_distance(cur, cells_c[b2], under_c.get("grid", [0, 0]), blocked_c)
+				if dd >= 0 and (best_d < 0 or dd < best_d):
+					best_d = dd
+					best = str(b2)
+			if best.is_empty():
+				_add("error", "room_not_completable_by_a_diver", "room/%s" % rid_c, "a working bay cannot be reached from %s, so a diver cannot work it" % (brake_c if not brake_c.is_empty() else "the entry"))
+				break
+			total += best_d
+			cur = cells_c[best]
+			remaining.erase(best)
+		if remaining.is_empty():
+			var grip := int((reg.rules().get("clutch", {}) as Dictionary).get("default_grip_ticks", 400))
+			var pace_c := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
+			var ticks_c := total * maxi(1, pace_c)
+			if ticks_c > grip:
+				_add("error", "room_not_completable_by_a_diver", "room/%s" % rid_c, "the round over %d bays is %d cells, %d ticks at the slowest pace, and a catch lasts %d: catches expire before the round is done, so no diver can hold this room" % [bays.size(), total, ticks_c, grip])
+
 	# A repair the under layer may commit has to say which station it is fixed at, because the under
 	# player walks station to station and a cell is the surface's language. A warning while the rooms
 	# catch up; it becomes an error once every repair that lists 'under' authors one.
