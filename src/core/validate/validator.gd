@@ -299,6 +299,9 @@ func _check_semantics() -> void:
 	for node in reg.of_type("meta"):
 		_check_meta(node, [])
 
+	# Content pipeline: fixtures, repair places, and a room that pays once.
+	_check_content()
+
 	# Town seed must have the keys the store reads.
 	if reg.town_seed.is_empty():
 		_add("error", "missing_town_seed", "data/town", "no town seed document (schema waterline.town/1) found")
@@ -403,3 +406,131 @@ func _check_meta(node: Dictionary, trail: Array) -> void:
 		var next := trail.duplicate()
 		next.append(nid)
 		_check_meta(req, next)
+
+# --- content pipeline (L5) ---------------------------------------------------
+## A fixture is a place a tool lives, not a mechanic. It may not stand inside the room's machinery:
+## a rack beside the thing the whole room is about invites the player to think the tool can do the
+## job. Clearance is a room field so one number governs the room.
+func _check_content() -> void:
+	_check_fixtures()
+	_check_repair_places()
+	_check_payouts()
+
+func _layer_cells(room: Dictionary, layer: String) -> Dictionary:
+	var l: Dictionary = room.get("layers", {}).get(layer, {})
+	return {"grid": l.get("grid", [0, 0]), "blocked": l.get("blocked", []), "stations": l.get("stations", [])}
+
+func _station_cells(room: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for st in _layer_cells(room, "under")["stations"]:
+		if typeof(st) == TYPE_DICTIONARY:
+			out[str(st.get("id", ""))] = st.get("cell", [])
+	return out
+
+## Every positioned thing a fixture must keep away from, per layer. The brake is the gate at the
+## crossing's brake station, so it needs no field of its own.
+func _machinery_cells(room: Dictionary) -> Dictionary:
+	var rid := str(room.get("id", ""))
+	var stations := _station_cells(room)
+	var surface: Array = []
+	var under: Array = []
+	for g in reg.for_room("gate", rid):
+		surface.append(g.get("surface_cell", []))
+		under.append(stations.get(str(g.get("under_station", "")), []))
+	for s in reg.for_room("shaft", rid):
+		surface.append(s.get("surface_cell", []))
+		under.append(stations.get(str(s.get("under_station", "")), []))
+	for c in reg.for_room("clutch", rid):
+		under.append(stations.get(str(c.get("under_station", "")), []))
+	for d in reg.for_room("drive", rid):
+		under.append(stations.get(str(d.get("under_station", "")), []))
+	for r in reg.for_room("repair", rid):
+		if r.has("surface_cell"):
+			surface.append(r["surface_cell"])
+		if r.has("under_station"):
+			under.append(stations.get(str(r.get("under_station", "")), []))
+	var crossing: Dictionary = room.get("crossing", {})
+	if typeof(crossing) == TYPE_DICTIONARY and not crossing.is_empty():
+		under.append(stations.get(str(crossing.get("under_brake_station", "")), []))
+	return {"surface": surface, "under": under}
+
+func _check_fixtures() -> void:
+	for room in reg.of_type("room"):
+		var rid := str(room.get("id", ""))
+		var clearance := int(room.get("fixture_clearance", 2))
+		var machinery := _machinery_cells(room)
+		for f in reg.for_room("fixture", rid):
+			var fid := str(f.get("id", ""))
+			var layer := str(f.get("layer", "surface"))
+			var cell = f.get("cell", [])
+			var l := _layer_cells(room, layer)
+			_check_cell_inside(cell, l["grid"], "fixture/%s cell" % fid)
+			if typeof(cell) != TYPE_ARRAY or cell.size() != 2:
+				continue
+			for b in l["blocked"]:
+				if typeof(b) == TYPE_ARRAY and int(b[0]) == int(cell[0]) and int(b[1]) == int(cell[1]):
+					_add("error", "fixture_on_blocked", "fixture/%s" % fid, "fixture sits on blocked cell %s of the %s layer" % [str(cell), layer])
+			for n in machinery.get(layer, []):
+				if typeof(n) != TYPE_ARRAY or n.size() != 2:
+					continue
+				var gap := maxi(absi(int(cell[0]) - int(n[0])), absi(int(cell[1]) - int(n[1])))
+				if gap <= clearance:
+					_add("error", "fixture_too_close", "fixture/%s" % fid, "fixture at %s is %d cells from machinery at %s; the room keeps %d" % [str(cell), gap, str(n), clearance])
+
+## A repair that names a place must name a real one.
+func _check_repair_places() -> void:
+	for r in reg.of_type("repair"):
+		var rid := str(r.get("id", ""))
+		var room: Dictionary = reg.get_def(str(r.get("room", "")))
+		if room.is_empty():
+			continue
+		if r.has("surface_cell"):
+			_check_cell_inside(r["surface_cell"], _layer_cells(room, "surface")["grid"], "repair/%s surface_cell" % rid)
+		if r.has("under_station"):
+			var ids: Array = []
+			for st in _layer_cells(room, "under")["stations"]:
+				if typeof(st) == TYPE_DICTIONARY:
+					ids.append(str(st.get("id", "")))
+			if not ids.has(str(r["under_station"])):
+				_add("error", "unknown_station", "repair/%s" % rid, "under_station '%s' is not a station of room '%s'" % [str(r["under_station"]), str(room.get("id", ""))])
+
+## A room pays once, and the payout rides on a repair the town records. That record is the whole
+## anti-farm rule: commit the repair and it can never be committed again, so the payout can never
+## fire again. A repair that pays without carrying its own repair.commit, or without being
+## permanent, breaks it: the town never files it and the next pair is paid a second time.
+func _check_payouts() -> void:
+	var payers: Dictionary = {}
+	for did in reg.defs.keys():
+		var d: Dictionary = reg.defs[did]
+		var t := str(d.get("type", ""))
+		var grants = d.get("grants", [])
+		if typeof(grants) != TYPE_ARRAY:
+			continue
+		var pays: Array = []
+		for e in grants:
+			if typeof(e) != TYPE_DICTIONARY or str(e.get("op", "")) != "wallet.grant":
+				continue
+			pays.append(str(e.get("currency", "")))
+		if pays.is_empty():
+			continue
+		if t != "repair":
+			for cur in pays:
+				var c: Dictionary = reg.get_def(str(cur))
+				if bool(c.get("role_private", false)):
+					_add("error", "payout_outside_repair", "%s/%s" % [t, str(did)], "only a repair may pay %s: anything else pays every time it is used, bought or granted" % str(cur))
+			continue
+		var room_id := str(d.get("room", ""))
+		for cur in pays:
+			var key := room_id + "|" + str(cur)
+			if payers.has(key):
+				_add("error", "room_pays_twice", "repair/%s" % str(did), "room '%s' already pays %s from '%s'; one room pays once, from its first checkpoint" % [room_id, str(cur), str(payers[key])])
+			else:
+				payers[key] = str(did)
+		var self_commit := false
+		for e in grants:
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("op", "")) == "repair.commit" and str(e.get("repair", "")) == str(did):
+				self_commit = true
+		if not self_commit:
+			_add("error", "payout_without_commit", "repair/%s" % str(did), "a repair that pays must carry repair.commit for itself, or the town never files it and the next pair is paid again")
+		if not bool(d.get("permanent", false)):
+			_add("error", "payout_not_permanent", "repair/%s" % str(did), "a repair that pays must be permanent, or the town's record cannot stop a second payout")

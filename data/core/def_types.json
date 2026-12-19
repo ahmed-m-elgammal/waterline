@@ -109,6 +109,11 @@
               "min": 1
             }
           }
+        },
+        "fixture_clearance": {
+          "kind": "int",
+          "min": 0,
+          "doc": "Cells of clearance a fixture must keep from the room's machinery, measured Chebyshev on the layer grid. Default 2 when absent."
         }
       }
     },
@@ -291,6 +296,14 @@
         "art_ref": {
           "kind": "id_ref",
           "of": "art_ref"
+        },
+        "surface_cell": {
+          "kind": "cell",
+          "doc": "Where the surface player stands to work this repair. Optional; when present the fixture clearance rule protects it."
+        },
+        "under_station": {
+          "kind": "string",
+          "doc": "The under-side station this repair is worked from. Optional; must name a station of the room."
         }
       }
     },
@@ -589,6 +602,41 @@
         },
         "auto_commit_repairs": {
           "kind": "bool"
+        }
+      }
+    },
+    "fixture": {
+      "doc": "A place in a room where a tool rack or station sits. Content only: it moves nothing and finishes nothing. Placed in the room's fittings file.",
+      "fields": {
+        "room": {
+          "kind": "id_ref",
+          "of": "room",
+          "required": true
+        },
+        "layer": {
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "surface",
+            "under"
+          ]
+        },
+        "cell": {
+          "kind": "cell",
+          "required": true
+        },
+        "tool": {
+          "kind": "id_ref",
+          "of": "tool",
+          "doc": "The tool that lives here. Optional: a fixture with no tool is a rack waiting for one."
+        },
+        "label": {
+          "kind": "string",
+          "doc": "Player-facing text, e.g. 'rack' or 'survey mark'."
+        },
+        "art_ref": {
+          "kind": "id_ref",
+          "of": "art_ref"
         }
       }
     }
