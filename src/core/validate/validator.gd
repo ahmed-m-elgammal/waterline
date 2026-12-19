@@ -511,7 +511,18 @@ func _check_semantics() -> void:
 		var entry_l: Array = (room.get("doors", {}) as Dictionary).get("surface_entry", [0, 0])
 		var reach_l: Dictionary = _reachable_from(surf_l.get("grid", [0, 0]), blocked_l, entry_l)
 		if not reach_l.has(_cell_key(landing_l)):
-			_room_warning("landing_needs_the_brake", rid_l, "the landing %s cannot be reached from the surface entry with the brake off, so the surface can only stand on it while the diver holds a brake they must release to ride: the pair cannot both leave" % str(landing_l))
+			# A SCREEN, NOT A VERDICT. This finds rooms where the surface's route to the landing depends on
+			# the brake, which is worth looking at, and it cannot tell a room that is impossible from a
+			# room that has one order. long_weir is the worked example: its landing is unreachable with the
+			# span shut and the room finishes, because the crossing happens while the brake is held and the
+			# surface stays on the landing after it comes off. Hand-played through the real sim, all three
+			# rooms this flags finish. The verdict comes from a run, not from this.
+			_room_warning("landing_needs_the_brake", rid_l, "the surface's route to the landing %s depends on the brake being held. That is a screen, not a verdict: it can be one order rather than a deadlock. long_weir is the same shape and finishes. Play it before changing it." % str(landing_l))
+		# A landing with no name is a landing nobody can hang a lamp on: place_lantern takes the room's
+		# landing_node, and a room that authors none falls back to the literal 'landing', which a client
+		# cannot know. doors.landing names the cell; this names the place.
+		if str((room.get("doors", {}) as Dictionary).get("landing_node", "")).is_empty():
+			_room_warning("landing_has_no_node", rid_l, "the room has a landing cell but no doors.landing_node, so the lantern hangs by a name the room never gave it")
 
 	# doors.under_entry and under_start_station are two ways of saying where the diver begins. They agree
 	# in every shipped room only because a lane made them agree by hand; nothing makes the next room
