@@ -387,6 +387,12 @@ func _check_semantics() -> void:
 	# A room must be completable by a diver who does not know it. The one static check that stands in for
 	# walking it: the round over the bays, which is what a diver does, has to fit inside the grip window,
 	# or catches expire before the round is done and the room cannot be held no matter how it is played.
+	#
+	# WHAT THIS DOES NOT PROVE. The tour is greedy and it is a floor on a good diver, not a ceiling on a
+	# bad one: a room can pass this and still be unpleasant, and a room can pass this and still be
+	# unbeatable for a reason this rule cannot see. It caught nothing on the night every room was
+	# unbeatable, because the fault was in a clock this rule does not measure. A green rule is not a
+	# green room.
 	# The tour is greedy, so it is an upper bound on a good diver rather than a lower one, and the shipped
 	# rooms sit at a third of the window or less.
 	for room in reg.of_type("room"):
@@ -429,6 +435,55 @@ func _check_semantics() -> void:
 			var ticks_c := total * maxi(1, pace_c)
 			if ticks_c > grip:
 				_add("error", "room_not_completable_by_a_diver", "room/%s" % rid_c, "the round over %d bays is %d cells, %d ticks at the slowest pace, and a catch lasts %d: catches expire before the round is done, so no diver can hold this room" % [bays.size(), total, ticks_c, grip])
+
+	# A room whose work to finish, at the slowest acceptable pace, exceeds the session clock is over
+	# budget. This measures the session, not the lift: the lift window is the commute between arrivals
+	# and a half, the grip window is the bay round, and this is how long a pair may sit in the room
+	# before the session closes on them. Three clocks, three rules, and confusing any two of them has
+	# already produced one wrong ruling tonight.
+	for room in reg.of_type("room"):
+		var rid_b := str(room.get("id", ""))
+		var under_b: Dictionary = room.get("layers", {}).get("under", {})
+		var cells_b: Dictionary = {}
+		for st in under_b.get("stations", []):
+			cells_b[str((st as Dictionary).get("id", ""))] = (st as Dictionary).get("cell", [])
+		var blocked_b: Dictionary = {}
+		for b in under_b.get("blocked", []):
+			blocked_b[str(b)] = true
+		var bays_b: Array = []
+		for d in reg.for_room("drive", rid_b):
+			var at_b := str((d as Dictionary).get("under_station", ""))
+			if cells_b.has(at_b) and not bays_b.has(at_b):
+				bays_b.append(at_b)
+		if bays_b.is_empty():
+			continue
+		var cur_b: Array = cells_b.get(str((room.get("crossing", {}) as Dictionary).get("under_brake_station", "")), cells_b[bays_b[0]])
+		var left_b: Array = bays_b.duplicate()
+		var cells_walked := 0
+		var reachable := true
+		while not left_b.is_empty():
+			var best_b := ""
+			var best_db := -1
+			for b3 in left_b:
+				var dd_b := _cell_distance(cur_b, cells_b[b3], under_b.get("grid", [0, 0]), blocked_b)
+				if dd_b >= 0 and (best_db < 0 or dd_b < best_db):
+					best_db = dd_b
+					best_b = str(b3)
+			if best_b.is_empty():
+				reachable = false
+				break
+			cells_walked += best_db
+			cur_b = cells_b[best_b]
+			left_b.erase(best_b)
+		if not reachable:
+			continue
+		var pace_b := int((reg.rules().get("pace", {}) as Dictionary).get("slowest_ticks_per_action", 4))
+		var work_ticks := cells_walked * maxi(1, pace_b)
+		var pairing_b: Dictionary = reg.rules().get("pairing", {})
+		var clock_seconds := int(pairing_b.get("idle_timeout_seconds", 120))
+		var clock_ticks := ClockRules.ticks_for_seconds(clock_seconds, int(reg.rules().get("tick_hz", 10)))
+		if work_ticks > clock_ticks:
+			_room_warning("room_over_the_session_clock", rid_b, "the bay round is %d cells, %d ticks at the slowest pace, and a session closes after %d ticks (%d seconds): the room cannot be finished inside one session" % [cells_walked, work_ticks, clock_ticks, clock_seconds])
 
 	# A repair the under layer may commit has to say which station it is fixed at, because the under
 	# player walks station to station and a cell is the surface's language. A warning while the rooms
