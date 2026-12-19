@@ -1,0 +1,360 @@
+extends RefCounted
+## The endings lane owns this file. CI discovers it automatically: any res://tests/lane_*.gd with
+## run(harness) is executed, so this lane never edits run_tests.gd or ci.sh.
+##
+## What this proves: an ending is an account of what the two players did rather than a verdict on
+## whether they won; every ending shipped can actually be reached by playing the real room through the
+## real sim; an ending cannot be granted by an act the log did not record; a run whose record is not
+## whole gets the fallback instead of a flattering guess; and the ending stays sealed until the session
+## is over, so it can never be read as a stethoscope on the other player.
+##
+## The room is Shaft Nine and the play is the one the greybox runs, with the two choices that decide
+## the ending varied: how long the brake is asked for, and whether the surface takes the span.
+
+const DefRegistry := preload("res://src/core/defs/def_registry.gd")
+const Validator := preload("res://src/core/validate/validator.gd")
+const WorldSim := preload("res://src/sim/world_sim.gd")
+const Views := preload("res://src/view/projection.gd")
+const Ending := preload("res://src/ending/ending.gd")
+const Facts := preload("res://src/ending/facts.gd")
+
+const ROOM := "room.shaft_nine"
+const REPAIR := "repair.shaft_nine.stair"
+const LANDING_NODE := "landing.east"
+
+## Declared so a lane file that stops running cannot pass quietly.
+const CHECKS := 55
+
+func run(h) -> void:
+	var reg := DefRegistry.new()
+	reg.load_all("res://data")
+	_t_the_language_is_closed(h, reg)
+	_t_sealed_until_the_run_is_over(h, reg)
+	var stayed := _play(reg, {"hold": 40, "span": true, "finish": true})
+	_t_one_of_you_stayed(h, reg, stayed)
+	_t_the_plain_crossing(h, reg, stayed)
+	var round := _play(reg, {"hold": 40, "span": false, "finish": true})
+	_t_you_held_it_and_they_came_round(h, reg, round)
+	var holding := _play(reg, {"hold": 40, "span": false, "finish": false})
+	_t_one_of_you_kept_holding(h, reg, holding)
+	var nothing := _play(reg, {"hold": 0, "span": false, "finish": false})
+	_t_you_were_both_here(h, reg, nothing)
+	_t_no_ending_without_evidence(h, reg, stayed)
+	_t_a_partial_record_gets_the_fallback(h, reg)
+
+# --- the vocabulary -----------------------------------------------------------
+## An ending may only ask what the record answers. The question list lives in code and the clause list
+## lives in the schema, so this test is the clamp that stops the two drifting apart.
+func _t_the_language_is_closed(h, reg) -> void:
+	print("[an ending may only ask what the record answers]")
+	h.check(Ending.validate(reg).is_empty(), "the shipped endings validate", str(Ending.validate(reg)))
+	var declared: Array = (reg.def_types.get("ending", {}).get("fields", {}).get("when", {}) as Dictionary).get("of_enum", [])
+	var known := Facts.clauses()
+	var a := declared.duplicate()
+	var b := known.duplicate()
+	a.sort()
+	b.sort()
+	h.check(a == b, "the schema's clause list is exactly the recorder's", "schema %d, recorder %d" % [a.size(), b.size()])
+	h.check(Ending.endings(reg).size() >= 5, "the shipped set has an ending for every case", str(Ending.endings(reg).size()))
+	var fallbacks := 0
+	var with_copy := 0
+	for d in Ending.endings(reg):
+		if (d.get("when", []) as Array).is_empty():
+			fallbacks += 1
+		if not (d.get("lines", []) as Array).is_empty() and not (d.get("town_lines", []) as Array).is_empty():
+			with_copy += 1
+	h.check(fallbacks == 1, "exactly one ending claims every run, so a run always has one", str(fallbacks))
+	h.check(with_copy == Ending.endings(reg).size(), "every ending has an account and a line for the next pair", str(with_copy))
+
+	# A designer writes a clause the record cannot answer. Data validation refuses it, and the chooser
+	# refuses it too, because an unknown question is answered no rather than probably.
+	var root := _copy_data("case_unrecorded_question")
+	_mutate(root, "endings/endings.json", func(d):
+		(d["defs"] as Array).append({"id": "ending.invented", "type": "ending", "title": "Invented",
+			"order": 99, "when": ["someone_waited_patiently"], "lines": ["It happened."], "town_lines": ["Nothing."]}))
+	var issues := _validate(root)
+	var codes: Array = []
+	for i in issues:
+		codes.append(str((i as Dictionary).get("code", "")))
+	h.check(codes.has("bad_enum"), "a clause nothing records fails the build", str(codes))
+	var bad_reg := _registry_of(root)
+	var own := Ending.validate(bad_reg)
+	var own_codes: Array = []
+	for i in own:
+		own_codes.append(str((i as Dictionary).get("code", "")))
+	h.check(own_codes.has("ending_asks_an_unrecorded_question"), "the endings module names the invented question too", str(own_codes))
+	h.check(str(Ending.choose(_stayed_sim(reg).state, bad_reg).get("id", "")) != "ending.invented",
+		"an ending asking an unrecorded question can never be granted, even unvalidated")
+	_clean_data(root)
+
+# --- the seal -----------------------------------------------------------------
+func _t_sealed_until_the_run_is_over(h, reg) -> void:
+	print("[the ending is sealed while the run is live]")
+	var sim: Variant = _stayed_sim(reg).state
+	h.check(Ending.record(sim, reg).is_empty(), "a finished crossing that has not been closed has no ending yet")
+	h.check(not sim.session_closed(), "and the session reads as live")
+	h.check(not JSON.stringify(Views.surface(sim, reg)).to_lower().contains("ending"), "the surface screen carries no ending")
+	h.check(not JSON.stringify(Views.under(sim, reg)).to_lower().contains("ending"), "the under screen carries no ending")
+
+# --- the endings themselves ---------------------------------------------------
+func _t_one_of_you_stayed(h, reg, played: Dictionary) -> void:
+	print("[one of you stayed]")
+	var sim: Variant = played["sim"]
+	var rec := Ending.record(sim.state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.stayed", "a hold that outlives the crossing is its own ending", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["finished"]), "and the record shows the crossing")
+	h.check(bool(rec["facts"]["someone_stayed_past_the_crossing"]), "and shows the hold past the crossing")
+	h.check(int(sim.state.span_cleared_tick()) > 0, "the tick the surface stepped off the span is recorded, not inferred", str(sim.state.span_cleared_tick()))
+	var hold := _hold_row(rec)
+	h.check(not hold.is_empty(), "the account keeps the hold as an act with its span", str(hold))
+	h.check(not hold.is_empty() and int(hold["held"]["asked_until"]) > int(sim.state.span_cleared_tick()),
+		"the number it keeps is what the player asked for", str(hold.get("held", {})))
+	var town: Dictionary = rec["town"]
+	h.check(bool(town["lamp"]) and bool(town["repair"]) and bool(town["remembered"]), "the town holds a lamp and a dry stair", str(town))
+	h.check(not _has_digits(rec["lines"]), "the account carries no numbers of its own", str(rec["lines"]))
+	var marks: Dictionary = rec["marks"]
+	h.check(marks["span_cleared_at"] != null and marks["crossing_at"] != null, "the record marks the moments its claims point at", str(marks))
+	h.check(marks["span_cleared_at"] != null and not hold.is_empty() and int(hold["held"]["released_at"]) > int(marks["span_cleared_at"]),
+		"and the number behind the claim is in the record for anyone to check", str(marks))
+	var layers := {}
+	for row in rec["account"]:
+		layers[str((row as Dictionary)["layer"])] = true
+	h.check(layers.has("surface") and layers.has("under"), "both halves of the run are in the account", str(layers.keys()))
+	h.check(_in_order(rec["account"]), "and the account is in the order it happened")
+
+## The same room, the same pair, one tick of brake less: the hold ends as the crossing does, and the
+## ending changes. The cost is read off the room rather than written here, so a room that moves does
+## not quietly turn this test into a number.
+func _t_the_plain_crossing(h, reg, stayed: Dictionary) -> void:
+	print("[neither of you reached for more]")
+	var cost := int(stayed["sim"].state.span_cleared_tick()) - int(stayed["hold_tick"])
+	h.check(cost > 0, "the span costs a real number of ticks to cross", str(cost))
+	var tight := _play(reg, {"hold": cost, "span": true, "finish": true})
+	var rec := Ending.record(tight["sim"].state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.plain_crossing", "a hold that ends when the crossing ends is the plain one", str(rec.get("ending", "")))
+	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "and the record does not call it a stay")
+	h.check(int(tight["sim"].state.span_cleared_tick()) == int(tight["hold_tick"]) + cost, "the surface still crossed on the span", "%d vs %d" % [int(tight["sim"].state.span_cleared_tick()), int(tight["hold_tick"]) + cost])
+	h.check(str(rec.get("ending", "")) != str(Ending.record(stayed["sim"].state, reg).get("ending", "")), "one tick of brake separates two different accounts")
+
+func _t_you_held_it_and_they_came_round(h, reg, played: Dictionary) -> void:
+	print("[you held it and they came the other way]")
+	var rec := Ending.record(played["sim"].state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.came_round", "a hold on a span nobody stepped on is its own ending", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["someone_held_a_span_nobody_used"]), "and the record says the span went unused")
+	h.check(int(played["sim"].state.span_cleared_tick()) == -1, "no crossing was recorded, so none is claimed", str(played["sim"].state.span_cleared_tick()))
+	h.check(rec["marks"]["span_cleared_at"] == null, "and the mark says so rather than showing a zero", str(rec["marks"]))
+
+func _t_one_of_you_kept_holding(h, reg, played: Dictionary) -> void:
+	print("[one of you kept holding]")
+	var sim: Variant = played["sim"]
+	var rec := Ending.record(sim.state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.kept_holding", "a hold outliving the other player's last act is its own ending", str(rec.get("ending", "")))
+	h.check(not bool(rec["facts"]["finished"]), "and the record shows no crossing")
+	h.check(bool(rec["facts"]["someone_held_after_the_other_stopped"]), "and shows the hold running past the surface's last act")
+	h.check(not bool(rec["town"]["remembered"]), "an unfinished run leaves the town nothing", str(rec["town"]))
+	h.check(str(rec["closed_because"]) == "left", "the ending knows why the run ended", str(rec["closed_because"]))
+
+func _t_you_were_both_here(h, reg, played: Dictionary) -> void:
+	print("[you were both here and it did not land]")
+	var rec := Ending.record(played["sim"].state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.did_not_land", "a run where nobody held anything is its own ending", str(rec.get("ending", "")))
+	h.check(bool(rec["facts"]["anyone_acted"]) and not bool(rec["facts"]["finished"]), "and the record shows acts without a crossing")
+	h.check(_hold_row(rec).is_empty(), "there is no hold in the account to claim")
+	h.check(not bool(rec["town"]["remembered"]), "and the town keeps nothing from it", str(rec["town"]))
+
+# --- the honesty rules --------------------------------------------------------
+## The one that matters: take the act out of the record and the ending it supported is gone. Not
+## because the fact is unknown and assumed false, but because an ending may not be granted by
+## something the log did not keep.
+func _t_no_ending_without_evidence(h, reg, stayed: Dictionary) -> void:
+	print("[an ending cannot be granted by an act the log did not record]")
+	var sim: Variant = stayed["sim"]
+	h.check(str(Ending.record(sim.state, reg).get("ending", "")) == "ending.stayed", "the run ends as a stay while the hold is in the record")
+	var kept: Array = []
+	for a in sim.state.acts():
+		if not (a as Dictionary).has("hold"):
+			kept.append(a)
+	var removed: int = sim.state.acts().size() - kept.size()
+	sim.state.data["acts"] = kept
+	h.check(removed == 1, "exactly one hold was in the record", str(removed))
+	var rec := Ending.record(sim.state, reg)
+	h.check(str(rec.get("ending", "")) != "ending.stayed", "with the hold gone the stay is not granted", str(rec.get("ending", "")))
+	h.check(str(rec.get("ending", "")) == "ending.plain_crossing", "it falls to the account the rest of the record supports", str(rec.get("ending", "")))
+	h.check(not bool(rec["facts"]["someone_stayed_past_the_crossing"]), "and the fact reads false rather than unknown")
+	h.check(_hold_row(rec).is_empty(), "the account does not mention a hold it does not have")
+	h.check(bool(rec["facts"]["record_complete"]), "a whole record missing one act is still a whole record")
+
+func _t_a_partial_record_gets_the_fallback(h, reg) -> void:
+	print("[a record that is not whole gets the fallback]")
+	var played: Dictionary = _play(reg, {"hold": 40, "span": true, "finish": true})
+	var sim: Variant = played["sim"]
+	h.check(str(Ending.record(sim.state, reg).get("ending", "")) == "ending.stayed", "the run starts as a stay")
+	sim.state.data["acts_dropped"] = 1
+	var rec := Ending.record(sim.state, reg)
+	h.check(str(rec.get("ending", "")) == "ending.unrecorded", "a dropped act takes every claim with it", str(rec.get("ending", "")))
+	h.check(not bool(rec["facts"]["record_complete"]), "and the record says why")
+	h.check(str(rec.get("title", "")) == "This town has no account of it", "the fallback says so in its own words", str(rec.get("title", "")))
+
+	# An act with no author is not evidence either. A future lane that writes into the ledger without a
+	# layer must not be able to make an ending claim a player did it.
+	var second: Variant = _play(reg, {"hold": 40, "span": true, "finish": true})["sim"]
+	second.state.data["acts"].append({"tick": 0, "verb": "walk", "ok": true})
+	var anonymous := Ending.record(second.state, reg)
+	h.check(str(anonymous.get("ending", "")) == "ending.unrecorded", "an act with no layer takes every claim with it", str(anonymous.get("ending", "")))
+	h.check(not bool(anonymous["facts"]["record_complete"]), "because nobody can be said to have done it")
+
+# --- helpers ------------------------------------------------------------------
+## The play the greybox runs, with the two choices that decide the ending varied. Returns the sim and
+## the tick the brake was asked for, so a caller can measure the crossing rather than assume it.
+func _play(reg, opts: Dictionary) -> Dictionary:
+	var sim := WorldSim.new(reg, null, null)
+	sim.start_session(ROOM, "pair.ending", "sess.ending")
+	_walk(sim, "surface", "3,1")
+	_step(sim, "surface", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.north"})
+	sim.step(10)
+	_walk(sim, "under", "st.west")
+	_step(sim, "under", {"verb": "grip_clutch", "clutch": "clutch.shaft_nine.west"})
+	_step(sim, "under", {"verb": "turn_wheel", "turns": 4})
+	sim.step(20)
+	_step(sim, "under", {"verb": "turn_wheel", "turns": 4})
+	sim.step(20)
+	_drain(sim)
+	_walk(sim, "surface", "7,2")
+	_step(sim, "surface", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.south"})
+	sim.step(10)
+	_walk(sim, "under", "st.east")
+	_step(sim, "under", {"verb": "grip_clutch", "clutch": "clutch.shaft_nine.east"})
+	_step(sim, "under", {"verb": "turn_wheel", "turns": 4})
+	sim.step(20)
+	_step(sim, "under", {"verb": "turn_wheel", "turns": 4})
+	sim.step(20)
+	var out := {"sim": sim, "hold_tick": -1}
+	if int(opts.get("hold", 0)) > 0:
+		out["hold_tick"] = sim.state.tick()
+		_step(sim, "under", {"verb": "hold_brake", "ticks": int(opts["hold"])})
+		# The span is the only way onto row 0, so a player who takes it has to be held for. The other
+		# route is one cell down and always open.
+		_walk(sim, "surface", "10,0" if bool(opts.get("span", true)) else "8,1")
+		_walk(sim, "surface", "10,1")
+	if bool(opts.get("finish", false)):
+		_step(sim, "surface", {"verb": "commit_repair", "repair": REPAIR})
+		_wait(sim, func() -> bool: return not bool(sim.state.brake().get("held", false)))
+		_walk(sim, "under", "st.stair")
+		_wait(sim, func() -> bool: return sim.state.at_reveal_landing())
+		_step(sim, "surface", {"verb": "place_lantern", "node": LANDING_NODE})
+	if bool(opts.get("close", true)):
+		sim.end_session("landing" if bool(opts.get("finish", false)) else "left")
+	return out
+
+## A finished crossing that nobody has closed yet. The seal test needs exactly this: the run is over in
+## the room and the ending is still not readable, because the thing that ends a session has not spoken.
+func _stayed_sim(reg):
+	return _play(reg, {"hold": 40, "span": true, "finish": true, "close": false})["sim"]
+
+func _drain(sim) -> void:
+	var guard := 0
+	while sim.state.water(ROOM) > 0.08 and guard < 400:
+		sim.step(1)
+		guard += 1
+
+func _wait(sim, condition: Callable) -> void:
+	var guard := 0
+	while not bool(condition.call()) and guard < 300:
+		sim.step(1)
+		guard += 1
+
+func _step(sim, layer: String, intent: Dictionary) -> Dictionary:
+	var full := {"actor": layer}
+	full.merge(intent)
+	return sim.submit(full)
+
+func _walk(sim, layer: String, to: String) -> bool:
+	var r: Dictionary = sim.submit({"verb": "walk", "actor": layer, "to": to})
+	if not bool(r.get("ok", false)):
+		return false
+	_wait(sim, func() -> bool: return (sim.state.actor(layer).get("walk", {}) as Dictionary).is_empty())
+	return true
+
+func _hold_row(rec: Dictionary) -> Dictionary:
+	for row in rec.get("account", []):
+		if (row as Dictionary).has("held"):
+			return row
+	return {}
+
+func _has_digits(lines: Array) -> bool:
+	for line in lines:
+		for ch in str(line):
+			if ch in "0123456789":
+				return true
+	return false
+
+## The account is the run in order. An account that reshuffles its acts is a summary, not a record.
+func _in_order(rows: Array) -> bool:
+	var last := -1
+	for row in rows:
+		var at := int((row as Dictionary).get("tick", 0))
+		if at < last:
+			return false
+		last = at
+	return true
+
+func _registry_of(root: String) -> DefRegistry:
+	var reg := DefRegistry.new()
+	reg.load_all(root)
+	return reg
+
+func _validate(root: String) -> Array:
+	var reg := _registry_of(root)
+	var v := Validator.new()
+	return v.validate(reg)
+
+func _copy_data(case_name: String) -> String:
+	var root := "user://endings_cases/" + case_name
+	_clean_data(root)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(root))
+	for p in _json_files("res://data"):
+		var rel := str(p).replace("res://data/", "")
+		var target := root + "/" + rel
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(target.get_base_dir()))
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(str(p)), ProjectSettings.globalize_path(target))
+	return root
+
+func _json_files(dir_path: String) -> Array:
+	var out: Array = []
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		return out
+	d.list_dir_begin()
+	var name := d.get_next()
+	while name != "":
+		var path := dir_path + "/" + name
+		if d.current_is_dir():
+			out.append_array(_json_files(path))
+		elif name.ends_with(".json"):
+			out.append(path)
+		name = d.get_next()
+	d.list_dir_end()
+	return out
+
+func _mutate(root: String, rel: String, edit: Callable) -> void:
+	var path := root + "/" + rel
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	edit.call(parsed)
+	var w := FileAccess.open(path, FileAccess.WRITE)
+	if w == null:
+		return
+	w.store_string(JSON.stringify(parsed, "  ", true))
+	w.close()
+
+func _clean_data(root: String) -> void:
+	var full := ProjectSettings.globalize_path(root)
+	if not DirAccess.dir_exists_absolute(full):
+		return
+	for p in _json_files(root):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))

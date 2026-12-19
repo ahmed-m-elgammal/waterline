@@ -255,6 +255,34 @@ func submit(intent: Dictionary) -> Dictionary:
 	if state == null:
 		return {"ok": false, "verb": verb, "reason": "no active session"}
 	var actor := str(intent.get("actor", ""))
+	var result := _dispatch(verb, actor, intent)
+	_note_act(actor, verb, intent, result)
+	return result
+
+## The record. Every intent is an act, refused or not: a run where one player kept reaching for
+## something while the other had already stopped is made of refusals as much as of successes, and an
+## ending that only counts the successes cannot see it. The target and the hold span ride along
+## because they are the two things an ending needs and neither can be recovered afterwards.
+func _note_act(actor: String, verb: String, intent: Dictionary, result: Dictionary) -> void:
+	if not ["surface", "under"].has(actor):
+		return
+	var act := {"tick": state.tick(), "actor": actor, "verb": verb, "ok": bool(result.get("ok", false))}
+	var target := _act_target(intent)
+	if not target.is_empty():
+		act["target"] = target
+	if not bool(result.get("ok", false)):
+		act["refused"] = str(result.get("reason", ""))
+	if result.has("hold"):
+		act["hold"] = result["hold"]
+	state.note_act(act)
+
+func _act_target(intent: Dictionary) -> String:
+	for key in ["to", "shaft", "clutch", "repair", "node", "tool", "def"]:
+		if intent.has(key) and typeof(intent[key]) == TYPE_STRING:
+			return str(intent[key])
+	return ""
+
+func _dispatch(verb: String, actor: String, intent: Dictionary) -> Dictionary:
 	var spec: Dictionary = reg.intents.get(verb, {})
 	if spec.is_empty():
 		return _reject(verb, actor, "unknown verb '%s'" % verb)
@@ -534,6 +562,7 @@ func _advance_walk(actor: String) -> void:
 	var steps: Array = walk["steps"]
 	var next: Dictionary = steps[0]
 	var cell: Array = next["cell"]
+	var was_on_span := actor == "surface" and state.is_crossing_cell(you["cell"])
 	if actor == "surface":
 		if not _walkable(actor, cell):
 			# A span can move out of reach before the walk completes. Return to the
@@ -543,6 +572,10 @@ func _advance_walk(actor: String) -> void:
 		if not state.is_crossing_cell(cell):
 			state.set_actor(actor, {"stable_cell": cell})
 	state.set_actor(actor, {"cell": cell})
+	if was_on_span and not state.is_crossing_cell(cell):
+		# The moment the span stops being needed. An ending may not infer this from a gap in the log:
+		# it is the tick the surface stopped standing on the thing the brake holds open.
+		state.note_span_cleared(state.tick())
 	if next.has("station"):
 		var station := str(next["station"])
 		state.set_actor(actor, {"station": station})
@@ -568,8 +601,17 @@ func _update_reveal_landing() -> void:
 	# is still populated while a route is in flight, so a client claim cannot fake the reveal.
 	var at_under := str(under["station"]) == str(authored.get("under_lift_exit_station", "")) and (under.get("walk", {}) as Dictionary).is_empty()
 	state.set_reveal_landing(at_surface and at_under)
+	if at_surface and at_under and not state.crossing_complete():
+		# Latched: the landing shuts again the moment somebody walks off, and the ending still needs to
+		# know that it opened once.
+		state.note_crossing_complete()
 
 func _interrupt_surface_walk() -> void:
+	var cell: Array = state.actor("surface")["cell"]
+	if state.is_crossing_cell(cell):
+		# Forced off the span because the brake let go. Still a departure: the span is not needed any
+		# more, whatever the reason it stopped being held.
+		state.note_span_cleared(state.tick())
 	state.set_actor("surface", {"cell": state.actor("surface")["stable_cell"], "walk": {}})
 	state.push_event("walk.interrupted", "the way across closed", ["surface"])
 
@@ -653,7 +695,12 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 			# current cycle. Even a short request cannot free their hands in time.
 			release = maxi(release, int(you["lift_due"]))
 		state.set_brake({"held": true, "release_tick": release})
-		return _ok("hold_brake", actor, "you keep the bridge steady for %d ticks" % (release - state.tick()))
+		var held := _ok("hold_brake", actor, "you keep the bridge steady for %d ticks" % (release - state.tick()))
+		# What the player asked for and what the mechanism made them do are different numbers, and the
+		# record keeps both. A hold that outlasted the crossing because the lift window would not let go
+		# is not a choice, and no ending may call it one.
+		held["hold"] = {"asked_until": state.tick() + ticks, "release": release}
+		return held
 	# No lift is simulated here, but the span brake is the same beat: it steadies the crossing cells and,
 	# when the room authors one, a single gate. Which gate is authored, never inferred.
 	var station := _brake_station()
@@ -665,7 +712,9 @@ func _do_brake(actor: String, gate_id: String, ticks: int) -> Dictionary:
 		if not steadies.is_empty():
 			span["gate"] = steadies
 		state.set_brake(span)
-		return _ok("hold_brake", actor, "you hold the bridge for %d ticks" % ticks)
+		var held_span := _ok("hold_brake", actor, "you hold the bridge for %d ticks" % ticks)
+		held_span["hold"] = {"asked_until": state.tick() + ticks, "release": state.tick() + ticks}
+		return held_span
 	var resolved := gate_id if not gate_id.is_empty() else _legacy_brake_gate()
 	if not state.fittings("gates").has(resolved):
 		return _reject("hold_brake", actor, "there is no brake to hold here")
@@ -751,3 +800,15 @@ func _do_lantern(actor: String, node: String) -> Dictionary:
 		return _reject("place_lantern", actor, "the lantern couldn't be saved")
 	state.mark_session_lantern_placed()
 	return _ok("place_lantern", actor, "lantern hung")
+
+## The one way a session ends, and the only thing that unseals an ending. The sim does not close
+## itself: a session that closed on a timer would publish an ending while the pair was still playing.
+## Whoever owns the session's life calls this, which is the landing beat when both have arrived, or the
+## connection when a seat leaves or idles out. The first close wins.
+func end_session(reason: String) -> bool:
+	if state == null:
+		return false
+	if not state.close_session(reason):
+		return false
+	state.push_event("session.ended", "the session closes")
+	return true

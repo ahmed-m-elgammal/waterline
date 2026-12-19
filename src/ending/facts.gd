@@ -1,0 +1,83 @@
+extends RefCounted
+## The closed set of questions an ending may ask, and the only place they are answered.
+##
+## An ending is allowed to say what happened only because something recorded it. So every question
+## here is answerable from the record and from nothing else: the acts ledger (who did what, when), the
+## two things the sim latches (the surface left the span, the crossing completed), and the session
+## close. A question that cannot be answered from those does not belong in this file. An ending that
+## asks one anyway fails validation, and if validation were ever skipped the chooser would still
+## refuse to grant it, because an unknown question is answered "no" here, never "probably".
+##
+## The vocabulary in `NAMES` must match the `of_enum` list on the ending def type in
+## data/core/def_types.json. The lane test asserts the two are the same list, so a recorder added here
+## without a schema line, or a clause added to the schema with nothing behind it, fails the build.
+
+const NAMES := [
+	"record_complete",
+	"finished",
+	"anyone_acted",
+	"someone_stayed_past_the_crossing",
+	"someone_held_a_span_nobody_used",
+	"someone_held_after_the_other_stopped",
+]
+
+## Every clause a designer may write: each question, and its negation.
+static func clauses() -> Array:
+	var out: Array = []
+	for name in NAMES:
+		out.append(str(name))
+		out.append("!" + str(name))
+	return out
+
+## The record, read once, as yes-or-no answers. Nothing here looks at a projection, at an event note,
+## or at anything a player said: an event says what a layer could perceive, and the perception is not
+## the act. The acts ledger is the only place an act is attributed to a layer, so it is the only place
+## an ending may read one.
+static func of(state) -> Dictionary:
+	var acts: Array = state.acts()
+	var holds: Array = []
+	var surface_last := -1
+	var complete := int(state.acts_dropped()) == 0
+	for a in acts:
+		var act: Dictionary = a
+		if not ["surface", "under"].has(str(act.get("actor", ""))):
+			# An act with no layer is not an act by a player, and an ending may not lean on it.
+			complete = false
+		if str(act.get("actor", "")) == "surface":
+			surface_last = maxi(surface_last, int(act.get("tick", 0)))
+		if act.has("hold"):
+			holds.append(act)
+
+	var finished := bool(state.crossing_complete())
+	var span := int(state.span_cleared_tick())
+
+	# Someone asked to keep holding after the surface was already across. The number the record keeps
+	# is what the player asked for, not what the mechanism made them do: a hold that outlasted the
+	# crossing because the lift window would not let go is not a choice, and calling it one would be
+	# the log flattering a player.
+	var stayed := false
+	for a in holds:
+		var hold: Dictionary = (a as Dictionary)["hold"]
+		if span >= 0 and int(hold.get("asked_until", 0)) > span:
+			stayed = true
+
+	# A hold on a span nobody ever stepped on. Only meaningful in a finished run: an unfinished run
+	# where the surface never crossed has not shown what the hold was for.
+	var unused := finished and not holds.is_empty() and span < 0
+
+	# Unfinished, and one of them was still acting after the other had stopped. Both halves are
+	# recorded acts; the gap between them is not evidence and is not read.
+	var after := false
+	if not finished and surface_last >= 0:
+		for a in holds:
+			if int(((a as Dictionary)["hold"] as Dictionary).get("release", 0)) > surface_last:
+				after = true
+
+	return {
+		"record_complete": complete,
+		"finished": finished,
+		"anyone_acted": not acts.is_empty(),
+		"someone_stayed_past_the_crossing": stayed,
+		"someone_held_a_span_nobody_used": unused,
+		"someone_held_after_the_other_stopped": after,
+	}
