@@ -51,16 +51,9 @@ static func plan(ci, r: Rect2, town, rooms: Array, light: Dictionary, zoom: floa
 	Sketch.glow(ci, moon, r.size.x * 1.15, Color(0.62, 0.72, 0.78, 0.16), 26)
 	Sketch.glow(ci, moon, r.size.x * 0.42, Color(0.78, 0.86, 0.90, 0.10), 20)
 
-	# The streets: a grid the eye can follow, wet, and lit only by the sky.
-	var g := 0.105
-	var i := 0
-	while i * g < 1.0:
-		var sx := _w2s(Vector2(i * g, 0.0), r, zoom, centre).x
-		var sw := maxf(1.6, unit * 0.012)
-		ci.draw_rect(Rect2(sx, r.position.y, sw * 1.35, r.size.y), Color(0.008, 0.011, 0.014, 0.60))
-		var sy := _w2s(Vector2(0.0, i * g), r, zoom, centre).y
-		ci.draw_rect(Rect2(r.position.x, sy, r.size.x, sw * 1.35), Color(0.008, 0.011, 0.014, 0.50))
-		i += 1
+	# No streets are drawn. A street is the dark space between two blocks: the moment a line is drawn
+	# for it, the town becomes a plan with blocks laid on it, and the player has no context on this
+	# screen to correct that reading with. The blocks sit in a grid and the grid is the gap between them.
 
 	# The banks, a little lighter than the ground, so the town has an edge to stand on.
 	var steps := 26
@@ -124,7 +117,7 @@ static func plan(ci, r: Rect2, town, rooms: Array, light: Dictionary, zoom: floa
 ## courtyard or two, and the windows that say whether the room underneath has been mended. A town from
 ## above is a texture of roofs, so a block is dense: five scattered rectangles read as debris.
 static func _blocks(ci, a: Vector2, unit: float, room: String, repaired: bool, lantern: bool, pal: Dictionary, seed: int) -> void:
-	var span := unit * 0.20
+	var span := unit * 0.165
 	var cols := 4
 	var rows := 3
 	var cw := span / float(cols)
