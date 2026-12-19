@@ -115,6 +115,7 @@ func _disconnect_test() -> void:
 	_check(_send(host, "a", {"verb": "drop_plumb", "shaft": "shaft.shaft_nine.north"}), "surface drops the plumb")
 	host.tick(10)
 	_check(_send(host, "b", {"verb": "walk", "to": "st.west"}), "under finds their drive")
+	host.tick(40)
 	_check(_send(host, "b", {"verb": "turn_wheel", "turns": 4.0, "actor": "surface"}), "integer JSON input turns the wheel for its real owner")
 	host.tick(20)
 	_check(_send(host, "b", {"verb": "turn_wheel", "turns": 4}), "under keeps the drive turned")

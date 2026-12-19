@@ -122,6 +122,10 @@
           "kind": "id_ref",
           "of": "gate",
           "doc": "The gate a room's handbrake steadies, authored and never inferred. Required when a room declares a crossing brake station but is not a physical crossing; a gate that merely shares the brake station is not a coupling."
+        },
+        "under_start_station": {
+          "kind": "string",
+          "doc": "Where the under player starts. Authored, never stations[0]: array order must not decide whether a player can move, and it may not be the lift exit, because the way back is closed."
         }
       }
     },

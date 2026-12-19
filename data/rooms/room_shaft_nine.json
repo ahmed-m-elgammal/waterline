@@ -134,6 +134,14 @@
                 3
               ],
               "kind": "drive_bay"
+            },
+            {
+              "id": "st.stair",
+              "cell": [
+                2,
+                3
+              ],
+              "kind": "lift_exit"
             }
           ]
         }
@@ -186,14 +194,15 @@
           ]
         ],
         "under_brake_station": "st.east",
-        "under_lift_exit_station": "st.west",
+        "under_lift_exit_station": "st.stair",
         "under_lift_detour_stations": [
           "st.east",
-          "st.west"
+          "st.stair"
         ],
         "lift_window_ticks": 30
       },
-      "brake_gate": "gate.shaft_nine.east"
+      "brake_gate": "gate.shaft_nine.east",
+      "under_start_station": "st.east"
     },
     {
       "id": "room.low_market",
@@ -302,7 +311,8 @@
         "repair.low_market.floor"
       ],
       "art_ref": "art.low_market.tiles",
-      "notes": "Second room, added to prove the content pipeline: one channel, one bay."
+      "notes": "Second room, added to prove the content pipeline: one channel, one bay.",
+      "under_start_station": "st.market"
     }
   ]
 }

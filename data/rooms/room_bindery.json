@@ -209,7 +209,8 @@
           "st.west"
         ],
         "lift_window_ticks": 30
-      }
+      },
+      "under_start_station": "st.bind"
     }
   ]
 }

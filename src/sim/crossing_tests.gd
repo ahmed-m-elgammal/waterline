@@ -169,7 +169,8 @@ func _crossing_cost(h) -> void:
 	var hold := _stage(reg)
 	var lift := _stage(reg)
 	h.check(hold.state.actor("surface")["cell"] == [6, 3] and hold.state.actor("under")["station"] == "st.crank", "L1: both reach the crossing setup through their own geometry", str({"surface": hold.state.actor("surface"), "under": hold.state.actor("under")}))
-	h.check(Views.under(hold.state, reg)["you"]["lift"] == "available", "L1: lift window opens when the work is dry")
+	# The screen gives the body's reading, not the sim's state name: a swaying cage is the way up.
+	h.check(Views.under(hold.state, reg)["you"]["cage"] == "swaying", "L1: the cage sways when the work is dry")
 	var short_hold := _brake(hold, 1)
 	h.check(bool(short_hold["ok"]), "L1: local handbrake works with no surface identifier")
 	h.check(not hold.state.brake().has("reward"), "L1: no reward is attached to the hold")
@@ -185,10 +186,10 @@ func _crossing_cost(h) -> void:
 	# The design is that the holder crosses sooner, not that a route costs a particular number of
 	# ticks. Asserting 3 * WALK_TICKS asserts the clock.
 	h.check(short_walk < long_walk, "L1: the holder takes the shorter route on the surface", "short %d vs long %d" % [short_walk, long_walk])
-	h.check(lift_ticks == WALK_TICKS and Views.under(lift.state, reg)["you"]["lift"] == "arrived", "L1: the lift really carries its rider to the exit")
+	h.check(lift_ticks == WALK_TICKS and Views.under(lift.state, reg)["you"]["cage"] == "empty", "L1: the lift really carries its rider to the exit")
 	hold.step(LIFT_WINDOW)
 	h.check(not hold.state.surface_cell_accessible([7, 3]), "L1: the span becomes impassable when the hold ends")
-	h.check(Views.under(hold.state, reg)["you"]["lift"] == "missed", "L1: even a short hold latches until the lift leaves")
+	h.check(Views.under(hold.state, reg)["you"]["cage"] == "gone", "L1: even a short hold latches until the lift leaves")
 	h.check(_walk(hold, "under", "st.exit"), "L1: missing the lift starts a different route, not a lockout")
 	hold.step(lift_ticks)
 	h.check(Views.under(hold.state, reg)["you"]["station"] != "st.exit", "L1: the walk cannot reach the exit in lift time")

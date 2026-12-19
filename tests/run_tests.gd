@@ -534,7 +534,7 @@ func _t_a_walker_can_see_itself() -> void:
 	_arrive(sim, "surface")
 	var done: Dictionary = Views.surface(sim.state, reg)["you"]
 	check(not bool(done["walking"]) and int(done["steps_left"]) == 0, "arriving clears the walker's own state", str(done))
-	sim.submit({"verb": "walk", "actor": "under", "to": "st.east"})
+	sim.submit({"verb": "walk", "actor": "under", "to": "st.west"})
 	var under_mid: Dictionary = Views.under(sim.state, reg)["you"]
 	check(bool(under_mid["walking"]) and int(under_mid["steps_left"]) > 0, "the under player sees its own route too", str(under_mid))
 	check(not JSON.stringify(Views.under(sim.state, reg)).to_lower().contains("channel"), "the under view still learns nothing about channels")

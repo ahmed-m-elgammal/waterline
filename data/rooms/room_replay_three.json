@@ -215,7 +215,8 @@
         ],
         "lift_window_ticks": 30
       },
-      "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does."
+      "notes": "Three walls, three gates, three routes, and a fourth channel that drives nothing but the bridge brake. The surface cannot reach the landing until the walls are open, and the landing itself is a crossing cell, so the lantern only goes up while the brake is held. The water has to come down twice: the sump reads dry long before the pump does.",
+      "under_start_station": "st.brake"
     },
     {
       "id": "room.tide_weir",
@@ -381,7 +382,8 @@
         "repair.tide_weir.steps"
       ],
       "art_ref": "art.low_market.tiles",
-      "notes": "No crossing at all: this room isolates the channel puzzle from the brake. Three partial gates, so no single channel can dry the sill before the clutch lets go; the second repair needs the water driven almost to nothing."
+      "notes": "No crossing at all: this room isolates the channel puzzle from the brake. Three partial gates, so no single channel can dry the sill before the clutch lets go; the second repair needs the water driven almost to nothing.",
+      "under_start_station": "st.north"
     },
     {
       "id": "room.weir_walk",
@@ -521,7 +523,8 @@
         ],
         "lift_window_ticks": 30
       },
-      "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held."
+      "notes": "The smallest room that still needs two people: one wall, two channels, and a landing you can only stand on while the brake is held.",
+      "under_start_station": "st.far"
     }
   ]
 }

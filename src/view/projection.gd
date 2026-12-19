@@ -60,6 +60,22 @@ static func _landing_improvement(state) -> String:
 		return ""
 	return str(state.landing_improvement())
 
+## The lift is felt, not named. The under player should learn in two runs that a swaying cage means the
+## way up is there, and should not be able to read the rule off the screen in one glance. The sim keeps
+## its own state names; the screen gets what the body would know.
+static func _felt_cage(lift: String) -> String:
+	match lift:
+		"available":
+			return "swaying"
+		"riding":
+			return "rising"
+		"arrived":
+			return "empty"
+		"missed":
+			return "gone"
+		_:
+			return "still"
+
 ## A client must be able to see its own state well enough to act without failing at it first. A walker
 ## that learns it is in transit only by being rejected will guess, and every lane that builds against a
 ## guessing client builds a guess. This is the walker's own motion and nothing about the other side.
@@ -151,7 +167,7 @@ static func under(state, reg) -> Dictionary:
 		"grid": (layer.get("grid", [0, 0]) as Array).duplicate(),
 		"blocked": (layer.get("blocked", []) as Array).duplicate(true),
 		"pressure": state.water(room),
-		"you": {"station": str(under_actor.get("station", "")), "lift": str(under_actor.get("lift", "waiting")), "lift_missed": bool(under_actor.get("lift_missed", false)),
+		"you": {"station": str(under_actor.get("station", "")), "cage": _felt_cage(str(under_actor.get("lift", "waiting"))),
 			"walking": _own_walk(under_actor)["walking"], "steps_left": _own_walk(under_actor)["steps_left"]},
 		"brake": {"held": bool(state.data["brake"].get("held", false))},
 		"nook": _landing_improvement(state),

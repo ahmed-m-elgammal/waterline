@@ -65,8 +65,6 @@
       "pressure",
       "you",
       "station",
-      "lift",
-      "lift_missed",
       "brake",
       "held",
       "stations",
@@ -99,7 +97,8 @@
       "remaining_ticks",
       "nook",
       "walking",
-      "steps_left"
+      "steps_left",
+      "cage"
     ]
   },
   "forbidden_keys": {

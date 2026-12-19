@@ -47,7 +47,7 @@ func start_session(room: String, pair_id: String, session_id: String) -> void:
 	state.set_actor("surface", {"cell": entry.duplicate(), "stable_cell": entry.duplicate()})
 	var stations: Array = room_def.get("layers", {}).get("under", {}).get("stations", [])
 	if crossing.is_empty() and not stations.is_empty():
-		state.set_actor("under", {"station": str(stations[0].get("id", ""))})
+		state.set_actor("under", {"station": _start_station(room_def, stations)})
 	else:
 		state.set_actor("under", {"cell": (doors.get("under_entry", [0, 0]) as Array).duplicate()})
 
@@ -433,6 +433,24 @@ func _inflow_row(repairs_behind: int) -> Dictionary:
 		if int((r as Dictionary).get("repairs", 0)) <= repairs_behind:
 			chosen = r
 	return chosen
+
+## Where the under player begins is room data, never array position: a station list that happens to put
+## the lift exit first used to strand the player, because the way back from the exit is closed.
+func _start_station(room_def: Dictionary, stations: Array) -> String:
+	var authored := str(room_def.get("under_start_station", ""))
+	var exit_station := str((room_def.get("crossing", {}) as Dictionary).get("under_lift_exit_station", ""))
+	var ids: Array = []
+	for s in stations:
+		ids.append(str((s as Dictionary).get("id", "")))
+	if not authored.is_empty() and ids.has(authored) and authored != exit_station:
+		return authored
+	var brake := str((room_def.get("crossing", {}) as Dictionary).get("under_brake_station", ""))
+	if ids.has(brake) and brake != exit_station:
+		return brake
+	for id in ids:
+		if str(id) != exit_station:
+			return str(id)
+	return str(ids[0]) if not ids.is_empty() else ""
 
 func _walk_ticks() -> int:
 	return 1
