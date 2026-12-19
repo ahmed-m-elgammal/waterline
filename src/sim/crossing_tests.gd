@@ -325,7 +325,12 @@ func _lanterns(h) -> void:
 	var surface := Views.surface(sim.state, reg)
 	h.check(surface["lanterns"].is_empty(), "L1: old noncanonical lantern text is never projected")
 	var denied := _send(sim, "surface", "place_lantern", {"node": "private message"})
-	h.check(not bool(denied["ok"]) and str(denied["reason"]).is_empty(), "L1: arbitrary lantern text is silently refused")
+	# A refusal that says nothing is a refusal a player cannot act on, and this was the last verb in the
+	# game: every room names its landing and the projection never carried the name, so every pair in
+	# every room was refused here and told nothing. The refusal names the room's own node now, and it
+	# does not echo the text the player sent.
+	var denied_reason := str(denied["reason"])
+	h.check(not bool(denied["ok"]) and denied_reason.contains("landing") and not denied_reason.contains("private message"), "L1: arbitrary lantern text is refused with the name of the room's landing, not echoed")
 	_brake(sim)
 	_walk(sim, "surface", "9,3")
 	_walk_done(sim, "surface")

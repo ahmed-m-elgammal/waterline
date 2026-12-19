@@ -997,7 +997,12 @@ func _landing_node() -> String:
 
 func _do_lantern(actor: String, node: String) -> Dictionary:
 	if node != _landing_node():
-		return _reject("place_lantern", actor, "")
+		# A refusal that does not say the name is a refusal a player cannot act on, and the node is a
+		# place in this room, not a secret: the surface player is standing on the landing when they hang
+		# the lamp. Checked first, so this used to hide every other reason the landing would have given.
+		# The player's own text is not echoed back: it is free text they typed, and a refusal is not a
+		# place to repeat it. The name is enough to act on.
+		return _reject("place_lantern", actor, "this room's landing is called '%s'" % _landing_node())
 	var doors: Dictionary = _room_def().get("doors", {})
 	var landing: Array = doors.get("landing", [])
 	var surface := state.actor("surface")

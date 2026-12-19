@@ -1051,7 +1051,11 @@ func _t_lantern_node_is_a_place() -> void:
 	var junk := sim.submit({"verb": "place_lantern", "actor": "surface", "node": "buy my course at example dot com"})
 	check(not bool(junk["ok"]), "free text is refused at the sim")
 	check((sim.state.data["lanterns"] as Array).is_empty(), "and nothing was persisted")
-	check(str(junk.get("reason", "x")) == "", "the rejection is blank and does not echo the input")
+	# It used to be blank. A blank refusal is what made the last verb in the game unusable in every
+	# room: the node was never carried on the screen, so the player guessed, and a guess was told nothing.
+	# The refusal names the landing and still does not echo what was sent.
+	var junk_reason := str(junk.get("reason", ""))
+	check(junk_reason.contains("landing") and not junk_reason.contains("buy my course"), "the rejection names the landing and does not echo the input", junk_reason)
 	# A room is held, not merely fixed. This case is about the node being canonical, so the channels
 	# the room asks for are held explicitly and the mechanic is proved by its own test.
 	for gid in sim.state.fittings("gates").keys():

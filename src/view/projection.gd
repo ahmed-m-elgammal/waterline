@@ -232,7 +232,11 @@ static func surface(state, reg, live_only: bool = false) -> Dictionary:
 			"steps_left": _own_walk(state.data["actors"]["surface"])["steps_left"]},
 		"landing_state": _landing_state(state),
 		"doors": {"surface_entry": (room_def.get("doors", {}).get("surface_entry", []) as Array).duplicate(),
-			"landing": (room_def.get("doors", {}).get("landing", []) as Array).duplicate()},
+			"landing": (room_def.get("doors", {}).get("landing", []) as Array).duplicate(),
+			# The name the last verb in the game takes. Without it a player has to guess a string, and
+			# guessing is the only verb in this game that is refused in silence. It is a place in the
+			# room, not a secret: the player is standing on it.
+			"landing_node": str(room_def.get("doors", {}).get("landing_node", "landing"))},
 		"gates": [],
 		"shafts": [],
 		"repairs": [],
