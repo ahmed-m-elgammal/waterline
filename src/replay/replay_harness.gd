@@ -286,7 +286,9 @@ func run_session(reg, town, room: String, surface_profile: Dictionary, under_pro
 		"lifts_offered": lifts_offered,
 		"lifts_boarded": lifts_boarded,
 		"harness_fault": harness_fault,
-		"under_verbs": under.verb_counts.duplicate()
+		"under_verbs": under.verb_counts.duplicate(),
+		"exit_walk_tick": under.exit_walk_tick,
+		"exit_arrive_tick": under.exit_arrive_tick
 	}
 
 func st_at_reveal(loop) -> bool:

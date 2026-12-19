@@ -476,6 +476,8 @@ class Under extends RefCounted:
 	var brake_held_once := false
 	var miss_tick := -1
 	var last_catch_tick := 0
+	var exit_walk_tick := -1
+	var exit_arrive_tick := -1
 	var _trace_n := 0
 	var verb_counts := {}
 
@@ -521,6 +523,8 @@ class Under extends RefCounted:
 		# station, so that is how it knows it is up. The cage is not the way to know, because a cage
 		# that goes up empty reads the same as one you are standing in.
 		if me == exit_station:
+			if exit_arrive_tick < 0:
+				exit_arrive_tick = tick
 			arrived_reveal = true
 			return true
 		var cage := str(v.get("you", {}).get("cage", "still"))
@@ -601,6 +605,8 @@ class Under extends RefCounted:
 			if cage == "swaying":
 				# Not here yet. Stand ready rather than walk into a door that is still closed.
 				return true
+			if exit_walk_tick < 0:
+				exit_walk_tick = tick
 			_submit(loop, {"verb": "walk", "to": exit_station})
 			return true
 		# Hold the span for the other side, through the arrival if need be.
