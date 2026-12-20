@@ -50,6 +50,10 @@ Nothing else exists. A lane that needs a new directory says so first.
    `crossing.exit_station_is_a_work_bay` and say why, and a reader should treat that flag as the room
    admitting it asks a diver to walk to the exit and away from it repeatedly: a place worth returning to,
    or a room that will feel like a chore.
+   **And if no room ever declares it, the flag comes out.** When the room set is closed, whoever closes it
+   checks one thing: does any room set this field, yes or no. If no, delete the field and the validator
+   branch together, in one commit. A mechanism nothing uses is worse than a feature nothing has, because
+   it reads as a supported shape and is really an unused branch.
 
 2. **Only the sim writes state.** L2 and L3 expose functions the sim calls; they do not reach into
    `WorldState.data` from anywhere else. Every mutation goes through a `WorldState` method.
