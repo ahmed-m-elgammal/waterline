@@ -5,6 +5,7 @@ extends SceneTree
 
 const Harness := preload("res://src/replay/replay_harness.gd")
 const Report := preload("res://src/replay/replay_report.gd")
+const Session := preload("res://src/net/session.gd")
 
 var passed := 0
 var failed := 0
@@ -18,6 +19,14 @@ func _check(cond: bool, name: String, detail: String = "") -> void:
 		failed += 1
 		failures.append(name + ("" if detail == "" else " (" + detail + ")"))
 		print("  FAIL " + name + ("" if detail == "" else " (" + detail + ")"))
+
+class StubLoop extends RefCounted:
+	var submitted: Array = []
+	func submit(_who: String, intent: Dictionary) -> Dictionary:
+		submitted.append(intent)
+		return {"ok": false}
+	func view(_who: String) -> Dictionary:
+		return {}
 
 func _initialize() -> void:
 	print("[replay harness]")
@@ -185,12 +194,155 @@ func _initialize() -> void:
 		_check(moved, "room %s: the lift actually runs" % str((rd2 as Dictionary).get("id", "")), str(cages))
 	print("  note  rooms declaring a physical crossing: %d" % physical_rooms)
 
+	# 8a. A DIVER THAT GOES DOWN AND COMES BACK UP CAN STILL LEAVE. The exit stopped being a terminus,
+	# and the player's arrival latch was written when it was one: it stayed set for the session, so a
+	# diver that climbed back down to work a bay could never attempt the ascent again. Nothing walked
+	# that path in fourteen rooms, which is why the fix moved no numbers, so the path is walked here.
+	_t_diver_can_come_back_down(h, reg)
+
+	# 8b. THE PLAYER'S ARRIVAL LATCH CLEARS. The sim-level check above proves the descent is open; this
+	# one proves the player will take it. The latch used to stay set for the session, so a diver that
+	# came back down would never attempt the ascent again. It is fed two views directly, because the
+	# thing being tested is the latch and not the walk.
+	_t_arrival_latch_clears()
+
 	# 8. (removed) The lift exit used to be a terminus, and the check that no work bay shared its
 	# station was written because a diver sent there to work a catch could never walk back. The way
 	# back down is open now, so a room whose exit is also a work bay is not a trap, and the
 	# assertion was testing the old world. Deleted rather than left passing.
 
 	_finish()
+
+
+## The exit is a station now, so a diver can leave it, come back down, work, and leave again. This walks
+## the real sim: the surface reaches the landing, the diver rides up, walks back down to a bay, works it,
+## walks back up and leaves. Twice, in fact: once down and up, and then a second descent and a second
+## bay, because the latch this guards used to make the second ascent impossible.
+func _t_diver_can_come_back_down(h, reg) -> void:
+	# The room comes from the rotation, never from here: a room id in GDScript is a room a designer
+	# cannot add without a programmer, and this harness plays whatever the game ships.
+	var room := ""
+	for rid in (reg.rules().get("room_rotation", []) as Array):
+		var rd0: Dictionary = reg.get_def(str(rid))
+		var cr0: Dictionary = rd0.get("crossing", {})
+		if cr0.is_empty():
+			continue
+		var bays0 := 0
+		for stn0 in (rd0.get("layers", {}) as Dictionary).get("under", {}).get("stations", []):
+			if str((stn0 as Dictionary).get("kind", "")) == "drive_bay" and str((stn0 as Dictionary).get("id", "")) != str(cr0.get("under_lift_exit_station", "")) and str((stn0 as Dictionary).get("id", "")) != str(cr0.get("under_brake_station", "")):
+				bays0 += 1
+		if bays0 >= 2 and ((rd0.get("doors", {}) as Dictionary).get("landing", []) as Array).size() == 2:
+			room = str(rid)
+			break
+	if room == "":
+		_check(false, "the exit is a station, not a terminus", "no shipped room has two bays and a landing")
+		return
+	var s = Session.Loopback.new(reg, null, null)
+	s.start(room, "pair.down", "sess.down")
+	var st = s.sim.state
+	var room_def: Dictionary = reg.get_def(room)
+	var crossing: Dictionary = room_def.get("crossing", {})
+	var brake := str(crossing.get("under_brake_station", ""))
+	var exit_st := str(crossing.get("under_lift_exit_station", ""))
+	var landing: Array = (room_def.get("doors", {}) as Dictionary).get("landing", [])
+	var bays: Array = []
+	for stn in (room_def.get("layers", {}) as Dictionary).get("under", {}).get("stations", []):
+		var sid := str((stn as Dictionary).get("id", ""))
+		if str((stn as Dictionary).get("kind", "")) == "drive_bay" and sid != exit_st and sid != brake:
+			bays.append(sid)
+	if bays.is_empty() or landing.size() != 2:
+		_check(false, "the exit is a station, not a terminus", "no room to walk the sequence in")
+		return
+
+	# the diver holds the bridge so the surface can reach the landing
+	s.submit("under", {"verb": "walk", "to": brake})
+	_wait_idle(s, "under", 300)
+	s.submit("under", {"verb": "hold_brake", "ticks": 60})
+	s.submit("surface", {"verb": "walk", "to": "%d,%d" % [int(landing[0]), int(landing[1])]})
+	_wait_idle(s, "surface", 300)
+	_check(_same_cell(st.actor("surface")["cell"], landing), "the surface reaches the landing for the descent check")
+	# let go, wait for a cage, ride up
+	s.submit("under", {"verb": "release_brake"})
+	var rode := false
+	for i in 400:
+		if str(st.actor("under")["lift"]) == "available":
+			var r: Dictionary = s.submit("under", {"verb": "walk", "to": exit_st})
+			if bool(r.get("ok", false)):
+				rode = true
+				break
+		s.tick(1)
+	_wait_idle(s, "under", 300)
+	_check(rode and str(st.actor("under")["station"]) == exit_st, "the diver reaches the exit for the descent check", str(st.actor("under")["station"]))
+
+	# DOWN: the way back is open while the room is not held, and the arrival latch must not block it
+	var down: Dictionary = s.submit("under", {"verb": "walk", "to": str(bays[0])})
+	_wait_idle(s, "under", 400)
+	_check(bool(down.get("ok", false)), "a diver can walk back down off the exit", str(down.get("reason", "")))
+	_check(str(st.actor("under")["station"]) == str(bays[0]), "the diver stands at the bay it walked back down to", str(st.actor("under")["station"]))
+
+	# UP AGAIN: the second ascent, which the old latch made impossible
+	var up_ok := false
+	s.submit("under", {"verb": "walk", "to": brake})
+	_wait_idle(s, "under", 400)
+	for i in 600:
+		if str(st.actor("under")["lift"]) == "available":
+			var r2: Dictionary = s.submit("under", {"verb": "walk", "to": exit_st})
+			if bool(r2.get("ok", false)):
+				up_ok = true
+				break
+		s.tick(1)
+	_wait_idle(s, "under", 400)
+	_check(up_ok and str(st.actor("under")["station"]) == exit_st, "the diver leaves again after coming back down", str(st.actor("under")["station"]))
+
+	# AND ONCE MORE: a second descent and a second bay, because one round trip could be luck
+	var down2: Dictionary = s.submit("under", {"verb": "walk", "to": str(bays[bays.size() - 1])})
+	_wait_idle(s, "under", 400)
+	_check(bool(down2.get("ok", false)), "the diver can come back down a second time", str(down2.get("reason", "")))
+	var up2 := false
+	s.submit("under", {"verb": "walk", "to": brake})
+	_wait_idle(s, "under", 400)
+	for i in 600:
+		if str(st.actor("under")["lift"]) == "available":
+			var r3: Dictionary = s.submit("under", {"verb": "walk", "to": exit_st})
+			if bool(r3.get("ok", false)):
+				up2 = true
+				break
+		s.tick(1)
+	_wait_idle(s, "under", 400)
+	_check(up2 and str(st.actor("under")["station"]) == exit_st, "the diver leaves after a second descent")
+
+func _wait_idle(s, who: String, limit: int) -> void:
+	var guard := 0
+	while guard < limit and not (s.sim.state.actor(who).get("walk", {}) as Dictionary).is_empty():
+		s.tick(1)
+		guard += 1
+
+func _same_cell(a: Array, b: Array) -> bool:
+	return a.size() == 2 and b.size() == 2 and int(a[0]) == int(b[0]) and int(a[1]) == int(b[1])
+
+
+## The latch, on its own: at the exit it is set, and the moment the diver is somewhere else it clears so
+## the ascent is attempted again.
+func _t_arrival_latch_clears() -> void:
+	var Players := preload("res://src/replay/players.gd")
+	var roster: Array = Players.load_roster()
+	var prof: Dictionary = Players.by_id(roster, "helper").duplicate(true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var u = Players.Under.new(prof, rng, {}, {"under_brake_station": "st.brake", "under_lift_exit_station": "st.exit"}, {}, 40)
+	var at_exit := {"you": {"station": "st.exit", "cage": "gone", "walking": false}, "stations": [], "repairs": [], "span": "no span", "brake": {"held": false}}
+	var at_bay := {"you": {"station": "st.bay", "cage": "gone", "walking": false}, "stations": [], "repairs": [], "span": "no span", "brake": {"held": false}}
+	var loop := StubLoop.new()
+	u._try_ascent(loop, 100, at_exit, "st.exit")
+	_check(bool(u.arrived_reveal), "the diver records that it has arrived at the exit")
+	u._try_ascent(loop, 140, at_bay, "st.bay")
+	_check(not bool(u.arrived_reveal), "the arrival latch clears when the diver is somewhere else")
+	# And with a bay still to work, the player is free to work it: the ascent path does not claim the
+	# diver has already left. That is what the old latch made impossible.
+	var with_work := {"you": {"station": "st.bay", "cage": "gone", "walking": false},
+		"stations": [{"id": "st.bay", "kind": "drive_bay", "has_drive": true}],
+		"repairs": [], "span": "no span", "brake": {"held": false}}
+	_check(not bool(u._try_ascent(loop, 144, with_work, "st.bay")), "and the diver is free to work a bay after coming back down")
 
 func _finish() -> void:
 	print("replay harness: %d passed, %d failed" % [passed, failed])
