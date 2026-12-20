@@ -43,6 +43,14 @@ Nothing else exists. A lane that needs a new directory says so first.
    diver's judgement about their partner, and the surface may not be told that anyone is holding, because
    the bridge is up because the bridge is up.
 
+1b. **A work bay on the lift exit must be declared.** The lift exit used to be a one-way door: a body
+   sent there to work a catch could never walk back, so a drive or clutch parked on the exit station was
+   a trap and the build refused it. The way back down is open now, so the shape is legal, and it is still
+   not allowed by accident. A room that parks a work bay on its exit must set
+   `crossing.exit_station_is_a_work_bay` and say why, and a reader should treat that flag as the room
+   admitting it asks a diver to walk to the exit and away from it repeatedly: a place worth returning to,
+   or a room that will feel like a chore.
+
 2. **Only the sim writes state.** L2 and L3 expose functions the sim calls; they do not reach into
    `WorldState.data` from anywhere else. Every mutation goes through a `WorldState` method.
 3. **Data, not code.** A new room, gate, shaft, clutch, drive, repair, tool, currency, unlock, meta

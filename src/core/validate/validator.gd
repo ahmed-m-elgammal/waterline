@@ -395,8 +395,13 @@ func _check_semantics() -> void:
 			for thing in reg.for_room(kind, rid):
 				if str((thing as Dictionary).get("under_station", "")) == exit4:
 					parked.append(str((thing as Dictionary).get("id", "")))
-		if not parked.is_empty():
-			_add("error", "shaft_on_lift_exit", "room/%s" % rid, "'%s' is this room's lift exit and it is also a work bay (%s). A workable bay must not be parked on the lift exit: the exit is a one-way door, so a body that walks there to work a catch cannot walk back, and the channel is dead in play. Move the bay. If you are tempted to move the exit instead, know that it changes the brake-to-exit walk and therefore the derived lift window." % [exit4, ", ".join(parked)])
+		# THE EXIT IS NOT A ONE-WAY DOOR ANY MORE, SO THIS IS LEGAL AND MUST BE DELIBERATE. It used to be a
+		# trap: a body sent to the exit to work a catch could never walk back, and the channel was dead. The
+		# way back down is open now (7cc31c2), so the shape is allowed, but a room that takes it on is
+		# asking a diver to walk to the exit and away from it repeatedly. So the build refuses it unless
+		# the room says so in as many words: caught by default, visible when chosen, never silently allowed.
+		if not parked.is_empty() and not bool(crossing4.get("exit_station_is_a_work_bay", false)):
+			_add("error", "shaft_on_lift_exit", "room/%s" % rid, "'%s' is this room's lift exit and it is also a work bay (%s). That is legal now that the way back down is open, but it is not allowed by accident: declare crossing.exit_station_is_a_work_bay on this room and say in its doc why a diver should walk to the exit and away from it. If you would rather move the bay, do that; if you are tempted to move the exit instead, know that it changes the brake-to-exit walk and therefore the derived lift window." % [exit4, ", ".join(parked)])
 
 	# A room must be completable by a diver who does not know it. The one static check that stands in for
 	# walking it: the round over the bays, which is what a diver does, has to fit inside the grip window,

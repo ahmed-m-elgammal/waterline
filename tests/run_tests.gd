@@ -28,7 +28,7 @@ const GreyboxLayout := preload("res://src/greybox/greybox_layout.gd")
 const TMP := "user://waterline_tests"
 ## Tripwire: the suite must run exactly this many assertions. A parse error, a missing file or a test
 ## that aborts halfway changes this number and fails the build instead of quietly going green.
-const EXPECTED_CHECKS := 385
+const EXPECTED_CHECKS := 388
 
 var passed := 0
 var failed := 0
@@ -92,6 +92,7 @@ func _initialize() -> void:
 	_t_no_way_out_while_the_other_side_is_out()
 	_t_the_bridge_holds_under_somebody_and_cleared_waits_for_the_landing()
 	_t_the_greybox_shows_the_divers_read()
+	_t_a_work_bay_on_the_exit_must_be_declared()
 	_t_the_weight_says_when_it_is_spent()
 	_t_meta_has_no_purchasable_power()
 	_t_surface_accessor_is_one_way()
@@ -1289,6 +1290,32 @@ func _t_the_greybox_shows_the_divers_read() -> void:
 	var surface := {"layer": "surface", "read": {"value": "held", "waiting": false, "right": true}}
 	line = " | ".join(GreyboxLayout.readout(surface))
 	check(not line.contains("read:"), "and the surface never shows it, whatever the view is handed", line)
+
+## A WORK BAY ON THE LIFT EXIT IS LEGAL AND MUST BE DELIBERATE. The exit was a one-way door, so a bay
+## parked on it was a trap and the build refused it. The way back down is open now, so the shape is
+## allowed, but a room that takes it on is asking a diver to walk to the exit and away from it
+## repeatedly. The build catches it by default and clears it only when the room declares it.
+func _t_a_work_bay_on_the_exit_must_be_declared() -> void:
+	print("[a work bay on the exit must be declared]")
+	var root := _copy_data("case_exit_bay")
+	_mutate(root, "rooms/room_shaft_nine.json", func(d):
+		for r in d["defs"]:
+			if str(r.get("id", "")) == "room.shaft_nine":
+				(r["crossing"] as Dictionary)["under_lift_exit_station"] = "st.west")
+	_mutate(root, "rooms/fittings_shaft_nine.json", func(d):
+		for f in d["defs"]:
+			if str(f.get("id", "")).begins_with("clutch."):
+				f["under_station"] = "st.west")
+	var issues := _validate(root)
+	check(_codes(issues).has("shaft_on_lift_exit"), "a bay parked on the exit fails the build unless it is declared", str(_codes(issues)))
+	_mutate(root, "rooms/room_shaft_nine.json", func(d):
+		for r in d["defs"]:
+			if str(r.get("id", "")) == "room.shaft_nine":
+				(r["crossing"] as Dictionary)["exit_station_is_a_work_bay"] = true)
+	var declared := _validate(root)
+	check(not _codes(declared).has("shaft_on_lift_exit"), "and declaring it in the room data clears the refusal", str(_codes(declared)))
+	# The shipped rooms do not take it on, so nothing in the game is relying on the escape hatch.
+	check(not _codes(_validate("res://data")).has("shaft_on_lift_exit"), "no shipped room parks a bay on its exit")
 
 ## The weight's own condition.## The weight's own condition. A dropped weight whose catch has let go is spent, and the shaft is the
 ## thing that knows it. Without this the surface cannot tell "I have not dropped it yet" from "I dropped it

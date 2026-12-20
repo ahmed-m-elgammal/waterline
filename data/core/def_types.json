@@ -113,6 +113,10 @@
               "kind": "bool",
               "doc": "True when the crossing is a real traverse with a brake and a lift. Explicit so a room is not classified by accident of geometry. Legacy rooms leave it unset."
             },
+            "exit_station_is_a_work_bay": {
+              "kind": "bool",
+              "doc": "Declare that this room deliberately parks a drive or clutch on the lift exit station. The exit stopped being a one-way door when the way back down opened, so the shape is legal; it is not allowed by accident, because it asks a diver to walk to the exit and away from it repeatedly and that had better be a place worth returning to. Without this the build refuses the room."
+            },
             "lift_window_reason": {
               "kind": "string",
               "doc": "Why this room's window is not the derived one. Required when lift_window_ticks is authored."
