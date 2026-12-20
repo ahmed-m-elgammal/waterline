@@ -574,11 +574,12 @@ class Under extends RefCounted:
 	func _try_ascent(loop, tick: int, v: Dictionary, me: String) -> bool:
 		if exit_station == "" or brake_station == "":
 			return false
-		if arrived_reveal:
-			return true
-		# The exit is a terminus: walking anywhere from it is refused. A player can see its own
-		# station, so that is how it knows it is up. The cage is not the way to know, because a cage
-		# that goes up empty reads the same as one you are standing in.
+		# The exit is a station, not a terminus: the way back down is open, and a diver who comes back
+		# down to work a bay it left is playing correctly. So arriving is remembered, and it stops
+		# being true the moment the diver is somewhere else, or the ascent would never be attempted a
+		# second time and a diver that climbed back down could never leave again.
+		if me != exit_station and arrived_reveal:
+			arrived_reveal = false
 		if me == exit_station:
 			if exit_arrive_tick < 0:
 				exit_arrive_tick = tick
@@ -864,14 +865,8 @@ class Under extends RefCounted:
 				turns_done += 1
 			return
 		var sts: Array = v.get("stations", [])
-		# The exit is a terminus and the sim refuses every walk off it. A player that patrols to it
-		# parks itself for the rest of the session, so it is never a destination unless it is the ride.
-		if exit_station != "":
-			var work_sts: Array = []
-			for s6 in sts:
-				if str((s6 as Dictionary).get("id", "")) != exit_station:
-					work_sts.append(s6)
-			sts = work_sts
+		# The exit is a station like any other now: the way back down is open, so a diver that patrols
+		# to it is not parked for the session and there is nothing to exclude it for.
 		if sts.is_empty():
 			return
 		# Nothing caught. Stand still and feel for the next one. A catch is one-shot per selection and
