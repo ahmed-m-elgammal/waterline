@@ -185,24 +185,10 @@ func _initialize() -> void:
 		_check(moved, "room %s: the lift actually runs" % str((rd2 as Dictionary).get("id", "")), str(cages))
 	print("  note  rooms declaring a physical crossing: %d" % physical_rooms)
 
-	# 8. the lift exit is a terminus: the sim refuses every walk off it. So a room whose exit is
-	# also a work bay strands the under player the first time it goes there to work a catch. That is
-	# not a player problem and it is not visible from a finish rate, so it is checked here.
-	for rd3 in reg.of_type("room"):
-		var cr3: Dictionary = (rd3 as Dictionary).get("crossing", {})
-		if cr3.is_empty():
-			continue
-		var rid3 := str((rd3 as Dictionary).get("id", ""))
-		var exit3 := str(cr3.get("under_lift_exit_station", ""))
-		if exit3 == "":
-			continue
-		var work_bays := {}
-		for f in reg.for_room("drive", rid3):
-			work_bays[str((f as Dictionary).get("under_station", ""))] = true
-		for f2 in reg.for_room("clutch", rid3):
-			work_bays[str((f2 as Dictionary).get("under_station", ""))] = true
-		_check(not work_bays.has(exit3),
-			"room %s: the lift exit is not also a work bay" % rid3, exit3)
+	# 8. (removed) The lift exit used to be a terminus, and the check that no work bay shared its
+	# station was written because a diver sent there to work a catch could never walk back. The way
+	# back down is open now, so a room whose exit is also a work bay is not a trap, and the
+	# assertion was testing the old world. Deleted rather than left passing.
 
 	_finish()
 
